@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <Version>1.0.3</Version>
+    <!-- What Windows shows in the program's properties (Details): the product and who makes it. -->
+    <Product>CryptDrive</Product>
+    <Company>hinatamaxxx</Company>
+    <Authors>hinatamaxxx</Authors>
+    <Copyright>© hinatamaxxx</Copyright>
+    <!-- Every restore checks the packages, the ones they bring along too, against NuGet's advisories. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+</Project>

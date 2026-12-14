@@ -1,0 +1,15 @@
+# Text files are stored with LF in the repository. The working tree follows each
+# machine's own setting (core.autocrlf / core.eol), so Windows checkouts keep CRLF
+# as before; CRLF copies on Linux no longer show up as changes.
+* text=auto
+
+# Binary assets: never convert.
+*.png binary
+*.ico binary
+*.ttf binary
+*.gif binary
+*.webp binary
+*.mp4 binary
+
+# Encrypted demo vaults: preserve exact byte lengths matching manifest.json (including masterkey.cryptomator).
+docs/demo-vault/** -text

@@ -1,0 +1,702 @@
+CryptDrive 利用規約・ソースコード閲覧ライセンス（個人・法人・業務利用可・再配布および転売禁止）
+CryptDrive License Agreement (Personal and Business Use Permitted; Redistribution and Resale Prohibited)
+
+Copyright (c) hinatamaxxx. All rights reserved.
+
+================================================================================
+日本語
+================================================================================
+
+本ライセンスは、CryptDrive のソースコード、ドキュメント、ビルド用スクリプト、実行ファイル、
+およびインストーラー（以下「本ソフトウェア」）に適用されます。
+本ライセンスで明示的に許諾されていない権利は、すべて著作権者に留保されます。
+
+1. 許諾されること
+   (a) 公式配布版の利用（個人・法人・業務利用可）:
+       著作権者が公式の販売窓口（Microsoft Store 等）で提供する製品版を購入した利用者（個人・個人事業主・法人・団体を含みます）は、
+       プライベート用途だけでなく、社内および業務上の目的でも本ソフトウェアをインストールして使用できます。
+       1 ライセンスにつき、購入者本人または法人内の使用者 1 名が管理する PC で利用できます。
+   (b) ソースコードの閲覧・監査と自分用のビルド:
+       公開リポジトリのソースコードは、誰でも閲覧・監査できます。
+       また、利用者自身が使用する PC の上で、ソースコードから自らビルドして使用することを許諾します（個人用途・業務用途を問いません）。
+       ただし、ビルドした実行ファイル・インストーラー・パッケージまたは改変版を、第三者へ配布・公開・共有・販売することは禁止します（第2条）。
+       ビルド不要ですぐに自動更新付きで利用したい場合は、Microsoft Store から入手してください。
+
+2. 禁止されること（再配布・転売および違法用途の禁止）
+   (a) 再配布の禁止:
+       本ソフトウェアの実行ファイル、インストーラー、更新パッケージ、または改変版は、
+       有償・無償やソースコードかビルド済みかを問わず、第三者へ配布・公開・譲渡・貸与・共有してはなりません。
+       公式リポジトリや公式販売ページへのリンクを共有することは自由です。
+   (b) 再販・商用提供・同梱の禁止:
+       本ソフトウェアまたはその派生物を販売・再許諾・賃貸することや、有償・無償を問わずサービスやホスティングとして第三者に提供することは禁止します。
+       他の製品やサービスへ同梱・組み込んで配布または販売することも禁止します。
+   (c) 著作権表示およびライセンスの保全:
+       本ソフトウェアに含まれる著作権表示および本ライセンスの文言を、削除または変更してはなりません。
+   (d) 違法用途への使用禁止:
+       本ソフトウェアを、法令に違反するコンテンツの保存・配布・共有、その他第三者の権利を侵害する違法な目的で使用してはなりません。
+
+3. 無保証・免責
+   本ソフトウェアは「現状のまま」（AS IS）で提供されます。
+   商品性、特定目的への適合性、不具合の不存在を含め、明示・黙示を問わず一切の保証はありません。
+   本ソフトウェアの利用または利用不能から生じた損害（データの消失・破損、業務の中断、Google ドライブ等の外部サービスにおける制限やアカウント措置を含みます）について、
+   著作権者は法令で許される最大限の範囲で責任を負いません。
+   ただし、著作権者の故意または重大な過失による損害、および消費者契約法その他の法令により免責や責任制限が認められない場合は、この限りではありません。
+
+4. バックアップの責任
+   本ソフトウェアは、暗号化された保管庫データを取り扱います。
+   パスワードおよび回復キーをすべて紛失した場合、データを復元する手段はありません。
+   重要なデータは、利用者自身の責任で必ず別の媒体や手段にもバックアップを保管してください。
+
+5. 第三者ソフトウェア
+   本ソフトウェアは、MIT License に基づく第三者ソフトウェア（.NET Runtime、Vanara、GitHub Octicons）を利用しています。
+   これらの部品には本ライセンスではなく、各ソフトウェアの MIT License（THIRD-PARTY-NOTICES.txt 参照）が適用されます。
+
+6. 終了および優先言語
+   本ライセンスの条件に違反した場合、本ライセンスに基づく利用許諾は自動的に終了します。
+   日本語文と翻訳文（英語その他の言語版）の間に差異が生じた場合は、日本語文（正本）が優先します。
+
+7. 準拠法
+   本ライセンスは日本法に準拠し、日本法に従って解釈されます。
+
+================================================================================
+English
+================================================================================
+
+This license applies to the source code, documentation, build scripts, executables, and installers of
+CryptDrive (the "Software"). All rights not expressly granted in this license are reserved by the
+copyright holder.
+
+1. Permitted Uses
+   (a) Official Distribution (Personal and Business Use Permitted):
+       Individuals, sole proprietors, companies, and organizations that purchase the full version from
+       an authorized store (such as Microsoft Store) may install and use the Software for personal
+       and internal business purposes. One license covers the PCs managed by the purchaser or by one
+       designated user within an organization.
+   (b) Source Code Review and Building It for Your Own Use:
+       Anyone may view and audit the source code in the public repository. You may also build the
+       Software from the source code yourself and use it on the PCs you use, for personal or business
+       purposes alike. However, you may not distribute, publish, share, or sell the executables,
+       installers, packages, or modified versions you build to any third party (Section 2). If you
+       prefer ready-to-use installation with automatic updates, obtain CryptDrive from Microsoft Store.
+
+2. Prohibitions (No Redistribution, Resale, or Unlawful Use)
+   (a) No Redistribution:
+       You may not distribute, publish, transfer, lend, or share executables, installers, update
+       packages, or modified versions, in source or binary form, with any third party, whether for a
+       fee or free of charge. Sharing links to the official repository or official store page is
+       always permitted.
+   (b) No Resale, Commercial Offering, or Bundling:
+       You may not sell, sublicense, rent, or offer the Software or any derivative as a service or
+       hosted service, whether for a fee or free of charge. You may not bundle or embed the Software
+       into another product or service for distribution or sale to third parties.
+   (c) Preservation of Notices:
+       You may not remove or alter any copyright notices or the text of this license.
+   (d) No Unlawful Use:
+       You may not use the Software to store, distribute, or share unlawful content, or for any
+       unlawful purpose that infringes the rights of others.
+
+3. Disclaimer of Warranty and Limitation of Liability
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR ABSENCE OF DEFECTS. TO THE MAXIMUM EXTENT
+   PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY DAMAGES OR CLAIMS ARISING
+   FROM THE USE OR INABILITY TO USE THE SOFTWARE (INCLUDING DATA LOSS, DATA CORRUPTION, BUSINESS
+   INTERRUPTION, OR RESTRICTIONS OR ACCOUNT ACTIONS BY EXTERNAL SERVICES SUCH AS GOOGLE DRIVE).
+   HOWEVER, THIS EXCLUSION DOES NOT APPLY TO DAMAGES CAUSED BY THE COPYRIGHT HOLDER'S WILLFUL
+   MISCONDUCT OR GROSS NEGLIGENCE, OR WHERE EXCLUSION OR LIMITATION OF LIABILITY IS NOT PERMITTED
+   UNDER THE CONSUMER CONTRACT ACT OF JAPAN OR OTHER APPLICABLE LAW.
+
+4. Backup Responsibility
+   The Software manages encrypted vault data. If you lose both your password and recovery key, your
+   data cannot be recovered. You are solely responsible for maintaining independent backups of all
+   important data.
+
+5. Third-Party Software
+   The Software uses third-party components (.NET Runtime, Vanara, and GitHub Octicons) provided
+   under the MIT License. Those components are governed by their respective MIT Licenses (see
+   THIRD-PARTY-NOTICES.txt), not by this license.
+
+6. Termination and Governing Text
+   Any breach of these terms automatically terminates your rights under this license. If there is any
+   discrepancy between the Japanese original and any translation (English or other language versions),
+   the Japanese text (original) prevails.
+
+7. Governing Law
+   This license is governed by and construed in accordance with the laws of Japan.
+
+================================================================================
+简体中文
+================================================================================
+
+本许可协议适用于 CryptDrive 的源代码、文档、构建脚本、可执行文件以及安装程序（以下简称“本软件”）。
+本许可协议未明确授予的一切权利，均由著作权人保留。
+
+1. 许可范围
+   (a) 官方发行版的使用（允许个人、企业及商业使用）：
+       通过著作权人官方销售渠道（Microsoft Store 等）购买正式版的用户（包括个人、个体经营者、企业及团体），
+       不仅可用于私人用途，亦可在公司内部及商业业务中安装并使用本软件。
+       每份许可证可供购买者本人或企业内的 1 名使用者在其本人管理的电脑上使用。
+   (b) 源代码的查阅、审计与自用构建：
+       任何人均可以查阅并审计公开仓库中的源代码。
+       同时，允许用户在自己使用的电脑上自行从源代码构建并使用本软件（不限个人用途或商业用途）。
+       但是，禁止向第三方分发、公开、共享或出售自行构建的可执行文件、安装程序、软件包或修改版本（参见第 2 条）。
+       如需免去自行构建并即时获取自动更新，请通过 Microsoft Store 获取。
+
+2. 禁止事项（禁止再分发、转售及用于违法用途）
+   (a) 禁止再分发：
+       无论收费或免费、源代码或已构建版本，均不得将本软件的可执行文件、安装程序、更新包或修改版本向第三方分发、公开、转让、出借或共享。
+       您可以自由分享指向官方仓库或官方销售页面的链接。
+   (b) 禁止转售、商业托管及捆绑：
+       禁止出售、再许可或出租本软件或其衍生作品，亦禁止无论收费或免费地将其作为在线服务或托管服务提供给第三方。
+       禁止将本软件捆绑或集成到其他产品或服务中进行分发或销售。
+   (c) 保留版权声明与许可文本：
+       不得删除或修改本软件中包含的版权声明及本许可协议文本。
+   (d) 禁止用于违法用途：
+       不得将本软件用于存储、分发或共享违反法律法规的内容，或用于侵害第三方权利的任何违法目的。
+
+3. 无担保与免责声明
+   本软件按“现状”（AS IS）提供。
+   著作权人不提供任何明示或默示的担保，包括但不限于适销性、特定用途适用性及无缺陷担保。
+   在法律允许的最大范围内，著作权人对因使用或无法使用本软件而造成的任何损害（包括但不限于数据丢失或损坏、业务中断，以及 Google 云端硬盘等外部服务的限制或账户处置）不承担任何责任。
+   但是，因著作权人的故意或重大过失导致的损害，以及依据日本《消费者契约法》或其他相关法律法规不允许免责或限制责任的情形，不在此限。
+
+4. 备份责任
+   本软件处理经加密的保险库数据。
+   若同时遗失密码及恢复密钥，将没有任何手段可以恢复数据。
+   重要数据请务必由用户自行负责，在独立介质或通过其他方式妥善备份。
+
+5. 第三方软件
+   本软件使用了基于 MIT License 发布的第三方软件（.NET Runtime、Vanara、GitHub Octicons）。
+   这些组件不适用本许可协议，而分别适用各自的 MIT License（详见 THIRD-PARTY-NOTICES.txt）。
+
+6. 终止与优先语言
+   若违反本许可协议的任何条款，依据本许可协议授予的使用许可将自动终止。
+   本译文仅供参考；如日文原文与译文（英文及其他语言版本）之间存在差异，以日文正本为准。
+
+7. 准据法
+   本许可协议适用日本法律，并依照日本法律进行解释。
+
+================================================================================
+繁體中文
+================================================================================
+
+本授權條款適用於 CryptDrive 之原始碼、文件、建置腳本、執行檔及安裝程式（以下簡稱「本軟體」）。
+凡本授權條款未明示授予之權利，均由著作權人保留。
+
+1. 授權事項
+   (a) 官方散布版之使用（允許個人、企業及商業使用）：
+       自著作權人官方銷售管道（Microsoft Store 等）購買正式版之使用者（包含個人、獨資商號、法人及團體），
+       除個人私用外，亦得於公司內部及業務用途安裝並使用本軟體。
+       每份授權限供購買者本人或法人內部 1 名使用者所管理之電腦使用。
+   (b) 原始碼檢視、稽核與自用建置：
+       公開儲存庫中之原始碼可供任何人檢視與稽核。
+       此外，亦授權使用者於自身使用之電腦上，自行從原始碼建置並使用本軟體（不限個人用途或業務用途）。
+       惟禁止將建置產生之執行檔、安裝程式、封裝套件或修改版本散布、公開、分享或販售予任何第三方（詳見第 2 條）。
+       若希望無須自行建置並享有自動更新功能，請自 Microsoft Store 取得官方版本。
+
+2. 禁止事項（禁止再散布、轉售及違法用途）
+   (a) 禁止再散布：
+       無論有償或無償，亦不論為原始碼或已建置完成之版本，
+       皆不得將本軟體之執行檔、安裝程式、更新套件或修改版本散布、公開、讓與、出借或分享予第三方。
+       分享官方儲存庫或官方銷售頁面之連結則不受限制。
+   (b) 禁止轉售、商業提供與搭售：
+       禁止販售、再授權或出租本軟體或其衍生作品，亦禁止以有償或無償之服務或託管形式提供予第三方。
+       同時禁止將本軟體搭售或整合至其他產品或服務中進行散布或販售。
+   (c) 著作權聲明與授權條款之完整保留：
+       不得刪除或變更本軟體中所包含之著作權聲明及本授權條款文字。
+   (d) 禁止用於違法用途：
+       不得將本軟體用於儲存、散布或分享違反法令之內容，或其他侵害第三方權利之違法目的。
+
+3. 無擔保與免責聲明
+   本軟體係依「現狀」（AS IS）提供。
+   不論明示或默示，均不提供任何擔保，包括但不限於適售性、特定目的之適用性及無瑕疵之擔保。
+   因使用或無法使用本軟體所生之任何損害（包括資料遺失或毀損、業務中斷，以及 Google 雲端硬碟等外部服務之限制或帳戶處分），
+   著作權人於法令允許之最大範圍內概不負責。
+   惟因著作權人之故意或重大過失所致之損害，以及依日本《消費者契約法》或其他法令不得免責或限制責任者，不在此限。
+
+4. 備份責任
+   本軟體處理經加密之保管庫資料。
+   若同時遺失密碼與復原金鑰，將無任何方式可復原資料。
+   重要資料請務必由使用者自行負責，另行備份至其他媒體或管道妥善保存。
+
+5. 第三方軟體
+   本軟體使用依據 MIT License 授權之第三方軟體（.NET Runtime、Vanara、GitHub Octicons）。
+   該等元件不適用本授權條款，而各自適用其 MIT License（請參閱 THIRD-PARTY-NOTICES.txt）。
+
+6. 終止與優先語言
+   若違反本授權條款之規定，依本授權條款授予之使用權將自動終止。
+   若日文原文與翻譯版本（包含英文、繁體中文及其他語言版本）之間有所差異，以日文原文（正本）為準。
+
+7. 準據法
+   本授權條款以日本法為準據法，並依日本法解釋之。
+
+================================================================================
+한국어
+================================================================================
+
+본 라이선스는 CryptDrive의 소스 코드, 문서, 빌드용 스크립트, 실행 파일
+및 설치 프로그램(이하 '본 소프트웨어')에 적용됩니다.
+본 라이선스에서 명시적으로 허가되지 않은 모든 권리는 저작권자에게 유보됩니다.
+
+1. 허가되는 사항
+   (a) 공식 배포판의 사용 (개인·법인·업무용 사용 가능):
+       저작권자가 공식 판매처(Microsoft Store 등)에서 제공하는 정식 버전을 구매한 이용자(개인, 개인사업자, 법인, 단체 포함)는
+       개인적인 용도뿐만 아니라 사내 및 업무상 목적으로도 본 소프트웨어를 설치하여 사용할 수 있습니다.
+       1개의 라이선스당 구매자 본인 또는 법인 내 사용자 1명이 관리하는 PC에서 사용할 수 있습니다.
+   (b) 소스 코드 열람·감사 및 본인 사용 목적의 빌드:
+       공개 리포지토리의 소스 코드는 누구나 열람하고 감사할 수 있습니다.
+       또한 이용자 본인이 사용하는 PC에서 소스 코드를 직접 빌드하여 사용하는 것을 허가합니다(개인 용도·업무 용도 무관).
+       단, 빌드한 실행 파일·설치 프로그램·패키지 또는 수정본을 제3자에게 배포·공개·공유·판매하는 것은 금지됩니다(제2조).
+       빌드 없이 자동 업데이트와 함께 바로 이용하려면 Microsoft Store에서 다운로드해 주십시오.
+
+2. 금지되는 사항 (재배포·전매 및 불법 용도 금지)
+   (a) 재배포 금지:
+       본 소프트웨어의 실행 파일, 설치 프로그램, 업데이트 패키지 또는 수정본은
+       유상·무상 여부 및 소스 코드 또는 빌드 완료 여부를 불문하고 제3자에게 배포·공개·양도·대여·공유해서는 안 됩니다.
+       공식 리포지토리나 공식 판매 페이지의 링크를 공유하는 것은 자유입니다.
+   (b) 재판매·상업적 제공·번들링 금지:
+       본 소프트웨어 또는 그 파생물을 판매·재허가·임대하거나, 유상·무상을 불문하고 서비스나 호스팅 형태로 제3자에게 제공하는 것은 금지됩니다.
+       다른 제품이나 서비스에 번들링하거나 통합하여 배포 또는 판매하는 것도 금지됩니다.
+   (c) 저작권 표시 및 라이선스 보전:
+       본 소프트웨어에 포함된 저작권 표시 및 본 라이선스 문구를 삭제하거나 변경해서는 안 됩니다.
+   (d) 불법 용도 사용 금지:
+       본 소프트웨어를 법령에 위반되는 콘텐츠의 저장·배포·공유, 기타 제3자의 권리를 침해하는 불법적인 목적으로 사용해서는 안 됩니다.
+
+3. 무보증 및 면책
+   본 소프트웨어는 '있는 그대로'(AS IS) 제공됩니다.
+   상품성, 특정 목적에의 적합성, 결함의 부존재를 포함하여 명시적·묵시적 여부를 불문하고 어떠한 보증도 하지 않습니다.
+   본 소프트웨어의 사용 또는 사용 불가로 인해 발생한 손해(데이터 손실·손상, 업무 중단, Google 드라이브 등 외부 서비스의 제한이나 계정 조치 포함)에 대해
+   저작권자는 법령이 허용하는 최대 범위 내에서 책임을 지지 않습니다.
+   단, 저작권자의 고의 또는 중대한 과실로 인한 손해 및 일본 소비자계약법 기타 법령에 따라 면책이나 책임 제한이 인정되지 않는 경우에는 그러하지 아니합니다.
+
+4. 백업의 책임
+   본 소프트웨어는 암호화된 보관함 데이터를 취급합니다.
+   비밀번호와 복구 키를 모두 분실한 경우 데이터를 복구할 수 있는 수단은 없습니다.
+   중요한 데이터는 이용자 본인의 책임하에 반드시 다른 매체나 수단에도 백업을 보관해 주십시오.
+
+5. 제3자 소프트웨어
+   본 소프트웨어는 MIT License에 기반한 제3자 소프트웨어(.NET Runtime, Vanara, GitHub Octicons)를 사용합니다.
+   이러한 구성 요소에는 본 라이선스가 아닌 각 소프트웨어의 MIT License(THIRD-PARTY-NOTICES.txt 참조)가 적용됩니다.
+
+6. 종료 및 우선 언어
+   본 라이선스의 조건을 위반한 경우, 본 라이선스에 따른 이용 허가는 자동으로 종료됩니다.
+   일본어 원문과 번역문(영어 및 기타 언어판) 사이에 차이가 발생한 경우 일본어 원문(정본)이 우선합니다.
+
+7. 준거법
+   본 라이선스는 일본법에 준거하며, 일본법에 따라 해석됩니다.
+
+================================================================================
+Español
+================================================================================
+
+Esta licencia se aplica al código fuente, la documentación, los scripts de compilación, los archivos ejecutables y los instaladores de CryptDrive (en adelante, «el Software»).
+Todos los derechos no concedidos expresamente en esta licencia quedan reservados al titular de los derechos de autor.
+
+1. Usos permitidos
+   (a) Uso de la distribución oficial (uso personal, empresarial y comercial permitido):
+       Los usuarios (incluidas personas físicas, trabajadores independientes, empresas y organizaciones) que adquieran la versión comercial proporcionada por el titular de los derechos de autor a través de canales oficiales de venta (como Microsoft Store) pueden instalar y utilizar el Software tanto para fines privados como para fines internos de oficina y comerciales.
+       Cada licencia permite el uso en PCs administradas por el propio comprador o por 1 usuario dentro de la organización.
+   (b) Inspección, auditoría del código fuente y compilación para uso propio:
+       Cualquier persona puede ver y auditar el código fuente del repositorio público.
+       Asimismo, se concede permiso para compilar el Software por cuenta propia a partir del código fuente y utilizarlo en una PC usada personalmente (ya sea con fines personales o comerciales).
+       No obstante, queda prohibido distribuir, publicar, compartir o vender a terceros los archivos ejecutables, instaladores, paquetes compilados o versiones modificadas (Sección 2).
+       Si deseas utilizarlo de inmediato sin compilar y con actualizaciones automáticas, obtén la aplicación desde Microsoft Store.
+
+2. Usos prohibidos (prohibición de redistribución, reventa y uso ilícito)
+   (a) Prohibición de redistribución:
+       No debes distribuir, publicar, transferir, prestar ni compartir con terceros los archivos ejecutables, instaladores, paquetes de actualización o versiones modificadas del Software, ya sea de forma gratuita o remunerada, en formato de código fuente o compilado.
+       Puedes compartir libremente enlaces al repositorio oficial o a las páginas oficiales de venta.
+   (b) Prohibición de reventa, oferta comercial e inclusión en paquetes:
+       Queda prohibido vender, sublicenciar o alquilar el Software o sus derivados, así como ofrecerlo a terceros como servicio o alojamiento (gratuito o de pago).
+       También queda prohibido incluirlo o integrarlo en otros productos o servicios para su distribución o venta.
+   (c) Conservación de avisos de derechos de autor y licencia:
+       No debes eliminar ni modificar los avisos de derechos de autor ni el texto de esta licencia incluidos en el Software.
+   (d) Prohibición de uso ilícito:
+       No debes utilizar el Software para almacenar, distribuir o compartir contenido que infrinja la ley, ni para ningún fin ilícito que vulnere los derechos de terceros.
+
+3. Ausencia de garantías y exención de responsabilidad
+   El Software se proporciona «TAL CUAL» (AS IS).
+   No se ofrece ninguna garantía, expresa ni implícita, incluidas las garantías de comerciabilidad, idoneidad para un fin determinado o ausencia de defectos.
+   En la máxima medida permitida por la ley, el titular de los derechos de autor no será responsable de ningún daño derivado del uso o la imposibilidad de uso del Software (incluidos pérdida o daño de datos, interrupción del negocio y restricciones o medidas de cuenta en servicios externos como Google Drive).
+   Sin embargo, esta limitación no se aplicará a los daños causados por dolo o negligencia grave del titular de los derechos de autor, ni en los casos en que la exención o limitación de responsabilidad no esté permitida por la Ley de Contratos de Consumo de Japón u otras leyes aplicables.
+
+4. Responsabilidad sobre copias de seguridad
+   El Software maneja datos de bóvedas cifradas.
+   Si pierdes tanto la contraseña como la clave de recuperación, no existe ningún medio para restaurar los datos.
+   Es responsabilidad exclusiva del usuario mantener siempre copias de seguridad de los datos importantes en otros medios o ubicaciones.
+
+5. Software de terceros
+   El Software utiliza software de terceros bajo la licencia MIT (.NET Runtime, Vanara y GitHub Octicons).
+   Estos componentes no se rigen por la presente licencia, sino por la licencia MIT correspondiente a cada uno (consulta THIRD-PARTY-NOTICES.txt).
+
+6. Terminación e idioma prevaleciente
+   Si incumples las condiciones de esta licencia, los derechos concedidos en virtud de ella terminarán automáticamente.
+   En caso de discrepancia entre el texto japonés y cualquier traducción (incluidas las versiones en español u otros idiomas), prevalecerá el texto original en japonés.
+
+7. Ley aplicable
+   Esta licencia se regirá e interpretará de conformidad con las leyes de Japón.
+
+================================================================================
+Português (Brasil)
+================================================================================
+
+Esta licença aplica-se ao código-fonte, à documentação, aos scripts de compilação, aos arquivos executáveis e aos instaladores do CryptDrive (doravante denominado "este Software").
+Todos os direitos não expressamente concedidos por esta licença são reservados ao titular dos direitos autorais.
+
+1. O que é permitido
+   (a) Uso da versão oficial distribuída (uso pessoal, corporativo e comercial permitido):
+       O usuário (incluindo pessoas físicas, profissionais autônomos, empresas e organizações) que adquirir a versão comercial fornecida pelo titular dos direitos autorais por meio dos canais oficiais de venda (como a Microsoft Store) pode instalar e usar este Software não apenas para fins pessoais, mas também para fins internos e comerciais.
+       Cada licença permite o uso em PCs administrados pelo próprio comprador ou por 1 usuário designado dentro de uma empresa ou organização.
+   (b) Visualização e auditoria do código-fonte e compilação para uso próprio:
+       Qualquer pessoa pode visualizar e auditar o código-fonte no repositório público.
+       Além disso, é permitido compilar este Software a partir do código-fonte e utilizá-lo em PCs de uso próprio (seja para fins pessoais ou comerciais).
+       No entanto, é proibido distribuir, publicar, compartilhar ou vender a terceiros os arquivos executáveis, instaladores, pacotes ou versões modificadas resultantes da compilação (Seção 2).
+       Se desejar usar o software imediatamente, sem precisar compilá-lo e com atualizações automáticas, obtenha-o pela Microsoft Store.
+
+2. O que é proibido (proibição de redistribuição, revenda e uso ilegal)
+   (a) Proibição de redistribuição:
+       Os arquivos executáveis, instaladores, pacotes de atualização ou versões modificadas deste Software não podem ser distribuídos, publicados, transferidos, emprestados ou compartilhados com terceiros, de forma gratuita ou paga, seja em código-fonte ou compilado.
+       É livre compartilhar links para o repositório oficial ou para as páginas oficiais de venda.
+   (b) Proibição de revenda, oferta comercial e inclusão em pacotes:
+       É proibido vender, sublicenciar ou alugar este Software ou seus derivados, bem como oferecê-lo a terceiros como serviço ou hospedagem, de forma gratuita ou paga.
+       Também é proibido incluir ou incorporar este Software em outros produtos ou serviços para distribuição ou venda.
+   (c) Preservação dos avisos de direitos autorais e da licença:
+       Não é permitido remover nem alterar os avisos de direitos autorais e o texto desta licença contidos neste Software.
+   (d) Proibição de uso para fins ilegais:
+       É proibido utilizar este Software para armazenar, distribuir ou compartilhar conteúdo que viole a legislação vigente, ou para quaisquer fins ilegais que infrinjam direitos de terceiros.
+
+3. Ausência de garantias e isenção de responsabilidade
+   Este Software é fornecido "NO ESTADO EM QUE SE ENCONTRA" ("AS IS").
+   Não há nenhuma garantia, expressa ou implícita, incluindo garantias de comercialização, adequação a uma finalidade específica ou ausência de defeitos.
+   Na máxima extensão permitida pela legislação aplicável, o titular dos direitos autorais não se responsabiliza por quaisquer danos decorrentes do uso ou da impossibilidade de uso deste Software (incluindo perda ou corrupção de dados, interrupção de atividades comerciais, restrições ou medidas aplicadas a contas em serviços externos como o Google Drive).
+   Contudo, esta limitação não se aplica a danos causados por dolo ou negligência grave do titular dos direitos autorais, nem nos casos em que a isenção ou limitação de responsabilidade não seja permitida pela Lei de Contratos de Consumo do Japão ou por outras leis aplicáveis.
+
+4. Responsabilidade por backups
+   Este Software lida com dados de cofres criptografados.
+   Se você perder tanto a senha quanto a chave de recuperação, não haverá nenhum meio de restaurar os dados.
+   É sua responsabilidade manter backups dos dados importantes em outras mídias ou por outros meios.
+
+5. Software de terceiros
+   Este Software utiliza software de terceiros sob a licença MIT (.NET Runtime, Vanara e GitHub Octicons).
+   A esses componentes não se aplica esta licença, mas sim a licença MIT de cada software (consulte THIRD-PARTY-NOTICES.txt).
+
+6. Rescisão e idioma prevalecente
+   Em caso de violação dos termos desta licença, a autorização de uso concedida sob esta licença será encerrada automaticamente.
+   Em caso de divergência entre o texto em japonês e qualquer tradução (incluindo o inglês ou outros idiomas), prevalecerá o texto original em japonês.
+
+7. Lei aplicável
+   Esta licença é regida e interpretada de acordo com as leis do Japão.
+
+================================================================================
+Français
+================================================================================
+
+La présente licence s’applique au code source, à la documentation, aux scripts de compilation,
+aux fichiers exécutables et aux programmes d’installation de CryptDrive (ci-après « le Logiciel »).
+Tous les droits qui ne sont pas expressément concédés par la présente licence sont réservés
+au titulaire des droits d’auteur.
+
+1. Droits accordés
+   (a) Utilisation de la version officielle (usage personnel, professionnel et en entreprise autorisé) :
+       Tout utilisateur (particulier, travailleur indépendant, entreprise ou organisation) ayant acheté
+       la version complète par un canal de distribution officiel du titulaire des droits d’auteur
+       (tel que le Microsoft Store) peut installer et utiliser le Logiciel non seulement à des fins
+       personnelles, mais aussi à des fins internes et professionnelles.
+       Chaque licence autorise l’utilisation sur les PC gérés par l’acheteur lui-même ou par un seul
+       utilisateur au sein d’une organisation.
+   (b) Consultation et audit du code source, et compilation pour usage personnel :
+       Toute personne peut consulter et auditer le code source publié dans le dépôt officiel.
+       Vous êtes également autorisé à compiler vous-même le Logiciel à partir du code source et à
+       l’utiliser sur les PC que vous utilisez personnellement (à des fins personnelles ou professionnelles).
+       Toutefois, il est interdit de distribuer, publier, partager ou vendre à des tiers les fichiers
+       exécutables, programmes d’installation, paquets compilés ou versions modifiées (article 2).
+       Si vous souhaitez utiliser le Logiciel immédiatement sans compilation et avec les mises à jour
+       automatiques, veuillez l’obtenir sur le Microsoft Store.
+
+2. Restrictions (interdiction de redistribution, de revente et d’usage illégal)
+   (a) Interdiction de redistribution :
+       Vous ne devez pas distribuer, publier, céder, prêter ou partager à des tiers les fichiers
+       exécutables, programmes d’installation, paquets de mise à jour ou versions modifiées du Logiciel,
+       à titre gratuit ou onéreux, qu’il s’agisse du code source ou de binaires compilés.
+       Vous êtes libre de partager des liens vers le dépôt officiel ou les pages de vente officielles.
+   (b) Interdiction de revente, de mise à disposition commerciale et d’intégration groupée :
+       Il est interdit de vendre, concéder en sous-licence ou louer le Logiciel ou toute œuvre dérivée,
+       ainsi que de le proposer à des tiers en tant que service ou offre d’hébergement, à titre gratuit
+       ou onéreux. Il est également interdit de l’intégrer ou de le regrouper dans d’autres produits ou
+       services en vue de sa distribution ou de sa vente.
+   (c) Préservation des mentions de droits d’auteur et de licence :
+       Vous ne devez ni supprimer ni modifier les mentions de droits d’auteur ou le texte de la présente
+       licence inclus dans le Logiciel.
+   (d) Interdiction d’usage illégal :
+       Vous ne devez pas utiliser le Logiciel pour stocker, distribuer ou partager des contenus contraires
+       à la loi, ni à toute autre fin illégale portant atteinte aux droits de tiers.
+
+3. Exclusion de garantie et limitation de responsabilité
+   Le Logiciel est fourni « EN L’ÉTAT » (AS IS).
+   Aucune garantie, expresse ou implicite, n’est accordée, y compris quant à la qualité marchande,
+   l’adéquation à un usage particulier ou l’absence de défauts.
+   Dans toute la mesure permise par la loi applicable, le titulaire des droits d’auteur ne saurait être
+   tenu responsable de tout dommage résultant de l’utilisation ou de l’impossibilité d’utiliser le Logiciel
+   (y compris la perte ou la corruption de données, l’interruption d’activité, ou les restrictions et mesures
+   prises sur des comptes par des services tiers tels que Google Drive).
+   Toutefois, cette limitation ne s’applique pas aux dommages causés par une faute intentionnelle ou une
+   négligence grave du titulaire des droits d’auteur, ni dans les cas où l’exonération ou la limitation
+   de responsabilité n’est pas autorisée par la loi japonaise sur les contrats de consommation ou toute autre loi applicable.
+
+4. Responsabilité en matière de sauvegarde
+   Le Logiciel manipule des données de coffre chiffrées.
+   Si vous perdez à la fois votre mot de passe et votre clé de récupération, il n’existe aucun moyen
+   de restaurer vos données.
+   Il vous incombe de conserver des sauvegardes de vos données importantes sur un autre support ou par
+   un autre moyen, sous votre propre responsabilité.
+
+5. Logiciels tiers
+   Le Logiciel utilise des logiciels tiers distribués sous licence MIT (.NET Runtime, Vanara et GitHub Octicons).
+   Ces composants ne sont pas régis par la présente licence, mais par leurs licences MIT respectives
+   (voir THIRD-PARTY-NOTICES.txt).
+
+6. Résiliation et langue faisant foi
+   En cas de violation des conditions de la présente licence, les droits accordés en vertu de celle-ci
+   prennent fin automatiquement.
+   En cas de divergence entre le texte japonais et une traduction (en français ou dans toute autre langue),
+   le texte japonais original prévaut.
+
+7. Droit applicable
+   La présente licence est régie par le droit japonais et interprétée conformément à celui-ci.
+
+================================================================================
+Deutsch
+================================================================================
+
+Diese Lizenz gilt für den Quellcode, die Dokumentation, die Build-Skripte, die ausführbaren Dateien
+sowie die Installationsprogramme von CryptDrive (nachfolgend „diese Software“).
+Alle Rechte, die in dieser Lizenz nicht ausdrücklich eingeräumt werden, bleiben dem Urheberrechtsinhaber vorbehalten.
+
+1. Gestattete Nutzung
+   (a) Nutzung der offiziellen Distribution (privat, geschäftlich und gewerblich gestattet):
+       Nutzer (einschließlich Privatpersonen, Einzelunternehmer, Unternehmen und Organisationen), die die Vollversion über einen offiziellen Vertriebskanal des Urheberrechtsinhabers (z. B. Microsoft Store) erworben haben,
+       dürfen diese Software nicht nur privat, sondern auch intern und für geschäftliche Zwecke installieren und nutzen.
+       Eine Lizenz berechtigt zur Nutzung auf PCs, die vom Käufer selbst oder von einem einzelnen Nutzer innerhalb eines Unternehmens verwaltet werden.
+   (b) Einsichtnahme und Prüfung des Quellcodes sowie eigener Build:
+       Der Quellcode im öffentlichen Repository darf von jedermann eingesehen und geprüft werden.
+       Darüber hinaus wird gestattet, diese Software auf einem selbst genutzten PC eigenständig aus dem Quellcode zu kompilieren und zu verwenden (sowohl für private als auch für geschäftliche Zwecke).
+       Die Weitergabe, Veröffentlichung, gemeinsame Nutzung oder der Verkauf von selbst kompilierten ausführbaren Dateien, Installationsprogrammen, Paketen oder modifizierten Versionen an Dritte ist jedoch untersagt (Abschnitt 2).
+       Wenn Sie die Software ohne eigenes Kompilieren und mit automatischen Updates nutzen möchten, beziehen Sie sie bitte über den Microsoft Store.
+
+2. Untersagte Nutzung (Verbot von Weitergabe, Weiterverkauf und rechtswidriger Nutzung)
+   (a) Verbot der Weitergabe:
+       Ausführbare Dateien, Installationsprogramme, Update-Pakete oder modifizierte Versionen dieser Software
+       dürfen – unabhängig davon, ob entgeltlich oder unentgeltlich, als Quellcode oder vorkompiliert – nicht an Dritte weitergegeben, veröffentlicht, übertragen, verliehen oder geteilt werden.
+       Das Teilen von Links zum offiziellen Repository oder zur offiziellen Verkaufsseite ist ausdrücklich gestattet.
+   (b) Verbot von Weiterverkauf, kommerzieller Bereitstellung und Bündelung:
+       Es ist untersagt, diese Software oder davon abgeleitete Werke zu verkaufen, unterzulizenzieren, zu vermieten oder – entgeltlich wie unentgeltlich – als Dienstleistung oder Hosting-Angebot für Dritte bereitzustellen.
+       Ebenso ist es untersagt, diese Software in andere Produkte oder Dienste zu integrieren oder gebündelt weiterzugeben oder zu verkaufen.
+   (c) Erhaltung von Urheberrechts- und Lizenzhinweisen:
+       Die in dieser Software enthaltenen Urheberrechtshinweise sowie der Wortlaut dieser Lizenz dürfen weder entfernt noch verändert werden.
+   (d) Verbot rechtswidriger Nutzung:
+       Diese Software darf nicht zur Speicherung, Verbreitung oder Weitergabe rechtswidriger Inhalte oder für sonstige rechtswidrige Zwecke verwendet werden, die Rechte Dritter verletzen.
+
+3. Gewährleistungsausschluss und Haftungsbeschränkung
+   Diese Software wird „wie besehen“ (AS IS) bereitgestellt.
+   Es wird keinerlei ausdrückliche oder stillschweigende Gewährleistung übernommen, einschließlich, aber nicht beschränkt auf Marktgängigkeit, Eignung für einen bestimmten Zweck oder Fehlerfreiheit.
+   Für Schäden, die aus der Nutzung oder der Unmöglichkeit der Nutzung dieser Software entstehen (einschließlich Datenverlust oder -beschädigung, Betriebsunterbrechung sowie Einschränkungen oder Kontomaßnahmen externer Dienste wie Google Drive),
+   haftet der Urheberrechtsinhaber im gesetzlich maximal zulässigen Umfang nicht.
+   Dies gilt nicht für Schäden aufgrund von Vorsatz oder grober Fahrlässigkeit des Urheberrechtsinhabers sowie in Fällen, in denen ein Haftungsausschluss oder eine Haftungsbeschränkung nach dem japanischen Verbrauchervertragsgesetz oder anderen zwingenden gesetzlichen Vorschriften unzulässig ist.
+
+4. Verantwortung für Datensicherungen
+   Diese Software verarbeitet verschlüsselte Tresordaten.
+   Wenn sowohl das Passwort als auch der Wiederherstellungsschlüssel verloren gehen, gibt es keine Möglichkeit, die Daten wiederherzustellen.
+   Nutzer sind selbst dafür verantwortlich, wichtige Daten zusätzlich auf anderen Datenträgern oder über andere Mittel zu sichern.
+
+5. Software von Drittanbietern
+   Diese Software verwendet Drittanbieter-Software unter der MIT-Lizenz (.NET Runtime, Vanara und GitHub Octicons).
+   Für diese Komponenten gilt nicht diese Lizenz, sondern die jeweilige MIT-Lizenz (siehe THIRD-PARTY-NOTICES.txt).
+
+6. Beendigung und maßgebliche Sprache
+   Bei einem Verstoß gegen die Bedingungen dieser Lizenz endet die hierunter gewährte Nutzungsberechtigung automatisch.
+   Bei Abweichungen zwischen der japanischen Fassung und einer Übersetzung (ins Englische oder in andere Sprachen) ist die japanische Originalfassung maßgeblich.
+
+7. Anwendbares Recht
+   Diese Lizenz unterliegt japanischem Recht und ist nach japanischem Recht auszulegen.
+
+================================================================================
+Bahasa Indonesia
+================================================================================
+
+Lisensi ini berlaku untuk kode sumber, dokumentasi, skrip build, file eksekusi,
+dan penginstal CryptDrive (selanjutnya disebut "Perangkat Lunak").
+Semua hak yang tidak diberikan secara tegas dalam Lisensi ini tetap menjadi milik pemegang hak cipta.
+
+1. Hal yang Diizinkan
+   (a) Penggunaan Versi Distribusi Resmi (Penggunaan Pribadi, Perusahaan, dan Bisnis Diizinkan):
+       Pengguna (termasuk perorangan, pemilik usaha perorangan, badan hukum, dan organisasi) yang membeli
+       versi rilis resmi yang disediakan oleh pemegang hak cipta melalui saluran penjualan resmi (seperti Microsoft Store)
+       dapat menginstal dan menggunakan Perangkat Lunak ini tidak hanya untuk keperluan pribadi,
+       tetapi juga untuk keperluan internal perusahaan dan tujuan bisnis.
+       Satu lisensi dapat digunakan pada PC yang dikelola oleh pembeli sendiri atau oleh satu pengguna di dalam perusahaan.
+   (b) Melihat/Mengaudit Kode Sumber dan Build Sendiri:
+       Siapa pun dapat melihat dan mengaudit kode sumber di repositori publik.
+       Selain itu, pengguna diizinkan untuk melakukan build sendiri dari kode sumber dan menggunakannya pada PC milik pengguna sendiri
+       (baik untuk keperluan pribadi maupun bisnis).
+       Namun, mendistribusikan, memublikasikan, membagikan, atau menjual file eksekusi, penginstal, paket hasil build,
+       atau versi modifikasi kepada pihak ketiga adalah dilarang (Pasal 2).
+       Jika Anda ingin langsung menggunakannya dengan pembaruan otomatis tanpa perlu melakukan build sendiri,
+       silakan dapatkan melalui Microsoft Store.
+
+2. Hal yang Dilarang (Larangan Redistribusi, Penjualan Kembali, dan Penggunaan Ilegal)
+   (a) Larangan Redistribusi:
+       Anda dilarang mendistribusikan, memublikasikan, mengalihkan, meminjamkan, atau membagikan file eksekusi, penginstal,
+       paket pembaruan, atau versi modifikasi dari Perangkat Lunak ini kepada pihak ketiga,
+       baik secara berbayar maupun gratis, dan baik berupa kode sumber maupun hasil build.
+       Anda bebas membagikan tautan ke repositori resmi atau halaman penjualan resmi.
+   (b) Larangan Penjualan Kembali, Penyediaan Komersial, dan Pembundelan:
+       Dilarang menjual, menyublisensikan, atau menyewakan Perangkat Lunak ini maupun karya turunannya,
+       serta dilarang menyediakannya kepada pihak ketiga sebagai layanan atau hosting, baik secara berbayar maupun gratis.
+       Dilarang pula membundel atau menyertakannya ke dalam produk atau layanan lain untuk didistribusikan atau dijual.
+   (c) Pemeliharaan Pemberitahuan Hak Cipta dan Lisensi:
+       Anda dilarang menghapus atau mengubah pemberitahuan hak cipta serta teks Lisensi ini yang terdapat dalam Perangkat Lunak.
+   (d) Larangan Penggunaan untuk Tujuan Ilegal:
+       Anda dilarang menggunakan Perangkat Lunak ini untuk menyimpan, mendistribusikan, atau membagikan konten yang melanggar hukum,
+       atau untuk tujuan ilegal lainnya yang melanggar hak pihak ketiga.
+
+3. Penafian Jaminan dan Pembatasan Tanggung Jawab
+   Perangkat Lunak ini disediakan "SEBAGAIMANA ADANYA" (AS IS).
+   Tidak ada jaminan apa pun, baik tersurat maupun tersirat, termasuk namun tidak terbatas pada jaminan kelayakan jual,
+   kesesuaian untuk tujuan tertentu, dan ketiadaan cacat atau bug.
+   Sejauh diizinkan secara maksimal oleh hukum yang berlaku, pemegang hak cipta tidak bertanggung jawab atas segala kerugian
+   yang timbul dari penggunaan atau ketidakmampuan menggunakan Perangkat Lunak ini (termasuk kehilangan atau kerusakan data,
+   gangguan bisnis, serta pembatasan atau tindakan terhadap akun pada layanan eksternal seperti Google Drive).
+   Namun, ketentuan ini tidak berlaku atas kerugian yang disebabkan oleh kesengajaan atau kelalaian berat pemegang hak cipta,
+   atau apabila penafian maupun pembatasan tanggung jawab tidak diperbolehkan oleh Undang-Undang Kontrak Konsumen Jepang atau peraturan perundang-undangan lainnya.
+
+4. Tanggung Jawab Pencadangan (Backup)
+   Perangkat Lunak ini menangani data brankas yang terenkripsi.
+   Jika Anda kehilangan kata sandi dan kunci pemulihan sekaligus, tidak ada cara untuk memulihkan data tersebut.
+   Anda bertanggung jawab penuh untuk selalu menyimpan cadangan data penting di media atau sarana lain yang terpisah.
+
+5. Perangkat Lunak Pihak Ketiga
+   Perangkat Lunak ini menggunakan perangkat lunak pihak ketiga (.NET Runtime, Vanara, dan GitHub Octicons) yang dilisensikan di bawah MIT License.
+   Komponen-komponen tersebut tidak tunduk pada Lisensi ini, melainkan tunduk pada MIT License masing-masing perangkat lunak (lihat THIRD-PARTY-NOTICES.txt).
+
+6. Pengakhiran dan Bahasa yang Berlaku
+   Jika Anda melanggar ketentuan Lisensi ini, izin penggunaan berdasarkan Lisensi ini akan berakhir secara otomatis.
+   Apabila terdapat perbedaan antara teks bahasa Jepang dan terjemahannya (bahasa Inggris atau versi bahasa lainnya),
+   maka teks bahasa Jepang (naskah asli) yang berlaku.
+
+7. Hukum yang Berlaku
+   Lisensi ini diatur oleh dan ditafsirkan sesuai dengan hukum Jepang.
+
+================================================================================
+ไทย
+================================================================================
+
+สิทธิ์การใช้งานนี้ใช้บังคับกับซอร์สโค้ด เอกสาร สคริปต์สำหรับบิลด์ ไฟล์โปรแกรมปฏิบัติการ
+และตัวติดตั้งของ CryptDrive (ต่อไปนี้เรียกว่า "ซอฟต์แวร์นี้")
+สิทธิ์ทั้งหมดที่ไม่ได้อนุญาตไว้โดยชัดแจ้งในสิทธิ์การใช้งานนี้ยังคงสงวนไว้เป็นของเจ้าของลิขสิทธิ์
+
+1. สิ่งที่ได้รับอนุญาต
+   (a) การใช้งานเวอร์ชันที่เผยแพร่อย่างเป็นทางการ (อนุญาตให้ใช้ส่วนตัว นิติบุคคล และในธุรกิจ):
+       ผู้ใช้ที่ซื้อเวอร์ชันเต็มซึ่งเจ้าของลิขสิทธิ์จัดจำหน่ายผ่านช่องทางอย่างเป็นทางการ (เช่น Microsoft Store)
+       (รวมถึงบุคคลธรรมดา ผู้ประกอบอาชีพอิสระ นิติบุคคล และองค์กร) สามารถติดตั้งและใช้งานซอฟต์แวร์นี้ได้
+       ไม่เพียงเพื่อวัตถุประสงค์ส่วนตัวเท่านั้น แต่ยังรวมถึงการใช้งานภายในองค์กรและเพื่อวัตถุประสงค์ทางธุรกิจด้วย
+       สิทธิ์การใช้งาน 1 สิทธิ์สามารถใช้ได้บนพีซีที่ผู้ซื้อเองหรือผู้ใช้ 1 คนภายในองค์กรเป็นผู้ดูแล
+   (b) การดูและตรวจสอบซอร์สโค้ด และการบิลด์ไว้ใช้งานเอง:
+       ทุกคนสามารถดูและตรวจสอบซอร์สโค้ดในคลังสาธารณะได้
+       นอกจากนี้ อนุญาตให้ผู้ใช้บิลด์ซอฟต์แวร์นี้จากซอร์สโค้ดด้วยตนเองเพื่อใช้งานบนพีซีของตนเองได้
+       (ไม่ว่าจะเป็นการใช้งานส่วนตัวหรือเพื่อธุรกิจ)
+       อย่างไรก็ตาม ห้ามแจกจ่าย เผยแพร่ แบ่งปัน หรือจำหน่ายไฟล์โปรแกรมปฏิบัติการ ตัวติดตั้ง แพ็กเกจที่บิลด์ขึ้น
+       หรือเวอร์ชันดัดแปลงให้แก่บุคคลภายนอก (ข้อ 2)
+       หากต้องการใช้งานทันทีโดยไม่ต้องบิลด์เองพร้อมการอัปเดตอัตโนมัติ โปรดรับซอฟต์แวร์จาก Microsoft Store
+
+2. สิ่งที่ห้ามกระทำ (ห้ามแจกจ่ายซ้ำ ห้ามนำไปจำหน่ายต่อ และห้ามใช้ในทางที่ผิดกฎหมาย)
+   (a) ห้ามแจกจ่ายซ้ำ:
+       ห้ามแจกจ่าย เผยแพร่ โอน ให้ยืม หรือแบ่งปันไฟล์โปรแกรมปฏิบัติการ ตัวติดตั้ง แพ็กเกจอัปเดต
+       หรือเวอร์ชันดัดแปลงของซอฟต์แวร์นี้ให้แก่บุคคลภายนอก ไม่ว่าจะมีค่าใช้จ่ายหรือไม่มีค่าใช้จ่าย
+       และไม่ว่าจะเป็นในรูปแบบซอร์สโค้ดหรือไฟล์ที่บิลด์แล้วก็ตาม
+       ทั้งนี้ สามารถแชร์ลิงก์ไปยังคลังสาธารณะอย่างเป็นทางการหรือหน้าจำหน่ายอย่างเป็นทางการได้อย่างอิสระ
+   (b) ห้ามนำไปจำหน่ายต่อ ให้บริการเชิงพาณิชย์ หรือนำไปรวมกับผลิตภัณฑ์อื่น:
+       ห้ามจำหน่าย อนุญาตให้ใช้สิทธิ์ช่วง หรือให้เช่าซอฟต์แวร์นี้หรืองานดัดแปลง รวมถึงห้ามนำไปให้บริการ
+       หรือโฮสติ้งแก่บุคคลภายนอก ไม่ว่าจะมีค่าใช้จ่ายหรือไม่ก็ตาม
+       นอกจากนี้ ห้ามนำไปรวมชุดหรือฝังไว้ในผลิตภัณฑ์หรือบริการอื่นเพื่อแจกจ่ายหรือจำหน่าย
+   (c) การรักษาประกาศลิขสิทธิ์และข้อความสิทธิ์การใช้งาน:
+       ห้ามลบหรือแก้ไขประกาศลิขสิทธิ์และข้อความในสิทธิ์การใช้งานนี้ที่รวมอยู่ในซอฟต์แวร์นี้
+   (d) ห้ามใช้ในทางที่ผิดกฎหมาย:
+       ห้ามใช้ซอฟต์แวร์นี้เพื่อจัดเก็บ แจกจ่าย หรือแบ่งปันเนื้อหาที่ผิดกฎหมาย
+       หรือเพื่อวัตถุประสงค์ที่ผิดกฎหมายอื่นใดซึ่งละเมิดสิทธิ์ของบุคคลภายนอก
+
+3. การไม่รับประกันและการยกเว้นความรับผิด
+   ซอฟต์แวร์นี้จัดหาให้ "ตามสภาพที่เป็นอยู่" (AS IS)
+   ไม่มีการรับประกันใดๆ ไม่ว่าโดยชัดแจ้งหรือโดยนัย รวมถึงแต่ไม่จำกัดเพียงความเหมาะสมในการจำหน่าย
+   ความเหมาะสมสำหรับวัตถุประสงค์เฉพาะ และการปราศจากข้อบกพร่อง
+   เจ้าของลิขสิทธิ์จะไม่รับผิดชอบภายใต้ขอบเขตสูงสุดที่กฎหมายอนุญาตต่อความเสียหายใดๆ ที่เกิดจากการใช้
+   หรือไม่สามารถใช้ซอฟต์แวร์นี้ (รวมถึงการสูญหายหรือเสียหายของข้อมูล การหยุดชะงักของธุรกิจ
+   ข้อจำกัดหรือมาตรการเกี่ยวกับบัญชีจากบริการภายนอก เช่น Google Drive)
+   อย่างไรก็ตาม ข้อจำกัดนี้ไม่ใช้บังคับกับความเสียหายที่เกิดจากเจตนาหรือความประมาทเลินเล่ออย่างร้ายแรงของเจ้าของลิขสิทธิ์
+   และกรณีที่พระราชบัญญัติสัญญาผู้บริโภคของประเทศญี่ปุ่นหรือกฎหมายอื่นที่เกี่ยวข้องไม่อนุญาตให้ยกเว้นหรือจำกัดความรับผิด
+
+4. ความรับผิดชอบในการสำรองข้อมูล
+   ซอฟต์แวร์นี้จัดการข้อมูลตู้นิรภัยที่เข้ารหัส
+   หากคุณทำทั้งรหัสผ่านและคีย์กู้คืนหายทั้งหมด จะไม่มีวิธีใดในการกู้คืนข้อมูลได้
+   โปรดสำรองข้อมูลสำคัญไว้ในสื่อหรือวิธีอื่นแยกต่างหากภายใต้ความรับผิดชอบของคุณเองเสมอ
+
+5. ซอฟต์แวร์ของบุคคลภายนอก
+   ซอฟต์แวร์นี้ใช้ซอฟต์แวร์ของบุคคลภายนอกภายใต้ MIT License (.NET Runtime, Vanara และ GitHub Octicons)
+   ส่วนประกอบเหล่านี้ไม่อยู่ภายใต้สิทธิ์การใช้งานนี้ แต่จะอยู่ภายใต้ MIT License ของซอฟต์แวร์แต่ละรายการ (ดูรายละเอียดใน THIRD-PARTY-NOTICES.txt)
+
+6. การสิ้นสุดสิทธิ์และภาษาที่มีผลบังคับใช้เป็นหลัก
+   หากคุณละเมิดเงื่อนไขของสิทธิ์การใช้งานนี้ สิทธิ์การใช้งานที่ได้รับตามสิทธิ์การใช้งานนี้จะสิ้นสุดลงโดยอัตโนมัติ
+   หากมีความแตกต่างระหว่างฉบับภาษาญี่ปุ่นกับฉบับแปล (ภาษาอังกฤษหรือภาษาอื่น) ให้ยึดฉบับภาษาญี่ปุ่น (ต้นฉบับ) เป็นหลัก
+
+7. กฎหมายที่ใช้บังคับ
+   สิทธิ์การใช้งานนี้อยู่ภายใต้บังคับและตีความตามกฎหมายของประเทศญี่ปุ่น
+
+================================================================================
+Tiếng Việt
+================================================================================
+
+Giấy phép này áp dụng cho mã nguồn, tài liệu, tập lệnh dựng bản build, tệp thực thi
+và trình cài đặt của CryptDrive (sau đây gọi là "Phần mềm này").
+Mọi quyền không được cấp phép rõ ràng trong giấy phép này đều thuộc về chủ sở hữu bản quyền.
+
+1. Các quyền được cấp phép
+   (a) Sử dụng bản phân phối chính thức (Cho phép sử dụng cá nhân, doanh nghiệp và công việc):
+       Người dùng đã mua bản thương mại do chủ sở hữu bản quyền cung cấp qua các kênh bán hàng chính thức (như Microsoft Store, v.v.), bao gồm cá nhân, hộ kinh doanh cá thể, pháp nhân và tổ chức, có quyền cài đặt và sử dụng Phần mềm này không chỉ cho mục đích cá nhân mà còn cho mục đích nội bộ và công việc kinh doanh.
+       Mỗi giấy phép được sử dụng trên các máy tính do chính người mua hoặc một (1) người dùng trong tổ chức quản lý.
+   (b) Xem, kiểm tra mã nguồn và tự biên dịch cho bản thân:
+       Bất kỳ ai cũng có thể xem và kiểm tra mã nguồn tại kho mã nguồn công khai.
+       Ngoài ra, người dùng được phép tự biên dịch Phần mềm này từ mã nguồn để sử dụng trên máy tính do chính mình sử dụng (không phân biệt mục đích cá nhân hay công việc).
+       Tuy nhiên, nghiêm cấm việc phân phối, công khai, chia sẻ hoặc bán tệp thực thi, trình cài đặt, gói cài đặt đã biên dịch hoặc bản chỉnh sửa cho bên thứ ba (Điều 2).
+       Nếu bạn muốn sử dụng ngay mà không cần tự biên dịch và có cập nhật tự động, vui lòng tải từ Microsoft Store.
+
+2. Các hành vi bị cấm (Cấm phân phối lại, bán lại và sử dụng cho mục đích bất hợp pháp)
+   (a) Cấm phân phối lại:
+       Không được phép phân phối, công khai, chuyển nhượng, cho mượn hoặc chia sẻ tệp thực thi, trình cài đặt, gói cập nhật hoặc bản chỉnh sửa của Phần mềm này cho bên thứ ba, bất kể có thu phí hay miễn phí, dưới dạng mã nguồn hay đã biên dịch.
+       Bạn hoàn toàn có quyền chia sẻ liên kết dẫn đến kho mã nguồn chính thức hoặc trang bán hàng chính thức.
+   (b) Cấm bán lại, cung cấp thương mại và đóng gói kèm:
+       Nghiêm cấm việc bán, cấp phép lại, cho thuê Phần mềm này hoặc các sản phẩm phái sinh của nó, cũng như cung cấp cho bên thứ ba dưới dạng dịch vụ hoặc lưu trữ (hosting) dù có thu phí hay miễn phí.
+       Cũng nghiêm cấm việc đóng gói kèm hoặc tích hợp Phần mềm này vào sản phẩm hay dịch vụ khác để phân phối hoặc bán.
+   (c) Bảo toàn thông báo bản quyền và giấy phép:
+       Không được xóa bỏ hoặc sửa đổi thông báo bản quyền và nội dung của giấy phép này có trong Phần mềm.
+   (d) Cấm sử dụng cho mục đích bất hợp pháp:
+       Không được sử dụng Phần mềm này để lưu trữ, phân phối, chia sẻ nội dung vi phạm pháp luật hoặc cho bất kỳ mục đích bất hợp pháp nào khác xâm phạm quyền lợi của bên thứ ba.
+
+3. Miễn trừ bảo hành và giới hạn trách nhiệm
+   Phần mềm này được cung cấp "nguyên trạng" (AS IS).
+   Không có bất kỳ bảo hành nào, dù rõ ràng hay ngụ ý, bao gồm nhưng không giới hạn ở khả năng thương mại hóa, sự phù hợp cho một mục đích cụ thể hoặc việc không có lỗi.
+   Trong phạm vi tối đa được pháp luật cho phép, chủ sở hữu bản quyền không chịu trách nhiệm đối với bất kỳ thiệt hại nào phát sinh từ việc sử dụng hoặc không thể sử dụng Phần mềm này (bao gồm mất mát hoặc hư hỏng dữ liệu, gián đoạn công việc, cũng như các giới hạn hoặc biện pháp xử lý tài khoản từ dịch vụ bên ngoài như Google Drive).
+   Tuy nhiên, điều khoản miễn trừ này không áp dụng đối với thiệt hại do hành vi cố ý hoặc sơ suất nghiêm trọng của chủ sở hữu bản quyền, cũng như các trường hợp pháp luật (bao gồm Luật Hợp đồng Người tiêu dùng của Nhật Bản và các luật liên quan) không cho phép miễn trừ hoặc giới hạn trách nhiệm.
+
+4. Trách nhiệm sao lưu dữ liệu
+   Phần mềm này xử lý dữ liệu kho lưu trữ đã được mã hóa.
+   Nếu bạn làm mất cả mật khẩu và khóa khôi phục, sẽ không có bất kỳ phương pháp nào để khôi phục lại dữ liệu.
+   Người dùng tự chịu trách nhiệm luôn sao lưu dữ liệu quan trọng sang các thiết bị lưu trữ hoặc phương tiện dự phòng khác.
+
+5. Phần mềm của bên thứ ba
+   Phần mềm này sử dụng các phần mềm của bên thứ ba theo Giấy phép MIT (.NET Runtime, Vanara và GitHub Octicons).
+   Các thành phần này không chịu sự điều chỉnh của giấy phép này mà tuân theo Giấy phép MIT của từng phần mềm tương ứng (xem tệp THIRD-PARTY-NOTICES.txt).
+
+6. Chấm dứt hiệu lực và ngôn ngữ ưu tiên
+   Nếu bạn vi phạm bất kỳ điều khoản nào của giấy phép này, quyền sử dụng được cấp theo giấy phép này sẽ tự động chấm dứt.
+   Trong trường hợp có sự khác biệt giữa bản gốc tiếng Nhật và các bản dịch (tiếng Anh hoặc các ngôn ngữ khác), bản gốc tiếng Nhật sẽ được ưu tiên áp dụng.
+
+7. Luật áp dụng
+   Giấy phép này chịu sự điều chỉnh và được giải thích theo pháp luật Nhật Bản.

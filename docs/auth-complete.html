@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="cryptdrive-page" content="cryptdrive-auth-complete-1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-OW5jEAVy6stDAkNIUGq2JMyjYEyZZCqwfz5owZMt4U4='; img-src data:; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="data:,">
+<title>CryptDrive</title>
+<!--
+  CryptDrive's page at the end of the Google sign-in (src/CryptDrive/Google/GoogleAuthPage.cs, GoogleAuth.cs).
+  The app takes Google's answer on its loopback address (http://127.0.0.1:<port>), checks everything, and then sends
+  the browser here: https://hinatamaxxx.github.io/CryptDrive/auth-complete.html#status=ok&lang=<code>&account=<address>.
+  What comes after "#" never leaves the browser (it is sent to no server, GitHub Pages included). It is read once,
+  shown with textContent only, and taken out of the address bar at once (kept with this tab's history entry only, so a
+  reload shows the same page). The words are the app's own (Localization\*.json), as in the app's page.
+  The CSP's script hash is checked by SignInAndProtocolTests: change the script, then put its new hash in the CSP.
+-->
+<style>
+:root{color-scheme:light dark;--bg:#f3f3f3;--card:#fff;--text:#1b1b1b;--muted:#5d5d5d;--line:#e4e4e7;--accent:#4f46e5;--accent-hover:#4338ca;--on-accent:#fff;
+  --soft:#eef2ff;--success:#059669;--warning:#d97706;--neutral:#6b7280;--error:#dc2626;--shadow:0 8px 32px rgba(0,0,0,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1c;--card:#2b2b2b;--text:#f5f5f5;--muted:#b6b6b6;--line:#3a3a3a;--accent:#818cf8;--accent-hover:#a5b4fc;
+  --on-accent:#111827;--soft:#312e81;--success:#10b981;--warning:#f59e0b;--neutral:#9ca3af;--error:#f87171;--shadow:0 8px 32px rgba(0,0,0,.45)}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);color:var(--text);
+  font:15px/1.65 "Segoe UI Variable Text","Segoe UI","Yu Gothic UI","Meiryo","Microsoft YaHei UI","Microsoft JhengHei UI","Malgun Gothic",system-ui,sans-serif}
+main{width:100%;max-width:560px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:28px 32px 30px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;margin-bottom:22px}
+.logo{width:34px;height:34px}
+.status{width:52px;height:52px;margin-bottom:14px}
+.status svg{width:52px;height:52px}
+.success circle:first-child{fill:var(--success)} .warning circle:first-child{fill:var(--warning)}
+.neutral circle:first-child{fill:var(--neutral)} .error circle:first-child{fill:var(--error)}
+h1{font-size:22px;line-height:1.4;margin:0 0 8px;font-weight:600}
+h2{font-size:15px;margin:0 0 10px;font-weight:600}
+p{margin:0 0 12px} .lead{font-size:15px} .hint{color:var(--muted);font-size:13.5px}
+.account{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:var(--soft);border-radius:8px;padding:10px 14px;margin:14px 0 18px}
+.account .label{color:var(--muted);font-size:13px} .account .email{font-weight:600;word-break:break-all}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 14px}
+.button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:7px 18px;border-radius:6px;border:1px solid var(--line);
+  color:var(--text);text-decoration:none;font-weight:600;font-size:14px;background:transparent}
+.button:hover{border-color:var(--accent)} .button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)} .button.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.steps{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.steps ol{list-style:none;margin:0;padding:0}
+.steps li{display:flex;gap:12px;align-items:flex-start;margin:0 0 10px}
+.steps .n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:700;
+  display:inline-flex;align-items:center;justify-content:center;margin-top:1px}
+</style>
+</head>
+<body>
+<main>
+<header class="brand">
+<svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+  <defs>
+    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#818CF8"/><stop offset="1" stop-color="#4338CA"/></linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34D399"/><stop offset="1" stop-color="#047857"/></linearGradient>
+  </defs>
+  <path d="M16 46h30a11 11 0 0 0 1.6-21.9A15 15 0 0 0 18.5 21 12.5 12.5 0 0 0 16 46z" fill="url(#cloud)"/>
+  <path d="M45 31l12 4.5v8.2c0 8-5.2 12.6-12 15-6.8-2.4-12-7-12-15v-8.2z" fill="url(#shield)" stroke="#fff" stroke-width="2"/>
+  <circle cx="45" cy="43" r="3" fill="#fff"/><path d="M43.6 44.5h2.8l.8 6h-4.4z" fill="#fff"/>
+</svg>
+<span>CryptDrive</span>
+</header>
+
+<div id="ok" hidden>
+<div class="status success" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22"/><path d="M14 24.5l7 7 13-14" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<h1 data-text="okTitle"></h1>
+<p class="lead" data-text="okLead"></p>
+<div class="account" id="account" hidden><span class="label" data-text="account"></span><span class="email" id="email"></span></div>
+<div class="actions"><a class="button primary" id="open" href="cryptdrive://auth-complete" data-text="open"></a></div>
+<p class="hint" data-text="okHint"></p>
+<section class="steps"><h2 data-text="steps"></h2><ol>
+<li><span class="n">1</span><span data-text="step1"></span></li>
+<li><span class="n">2</span><span data-text="step2"></span></li>
+</ol></section>
+</div>
+
+<div id="cancelled" hidden>
+<div class="status neutral" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22"/><circle cx="24" cy="14" r="2.8" fill="#fff"/><path d="M24 21v15" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/></svg></div>
+<h1 data-text="cancelledTitle"></h1>
+<p class="lead" data-text="cancelledLead"></p>
+<div class="actions"><a class="button" href="cryptdrive://auth-complete" data-text="back"></a></div>
+</div>
+
+<noscript><div class="actions"><a class="button" href="./">CryptDrive</a></div></noscript>
+</main>
+<script type="application/json" id="texts">
+{
+  "ja": {
+    "okTitle": "Google アカウントの連携が完了しました",
+    "okLead": "CryptDrive と Google ドライブの接続が正常に完了しました。",
+    "account": "接続したアカウント",
+    "open": "CryptDrive を開く",
+    "okHint": "ブラウザー上部に「CryptDrive を開きますか？」と表示されたら「CryptDrive を開く」を押してください。アプリに戻ったあと、このタブは閉じて構いません。",
+    "steps": "これからの手順",
+    "step1": "CryptDrive アプリの画面に戻り、アカウントが表示されていることを確認します。",
+    "step2": "「保管庫」ページから、新しい暗号化保管庫を作成するか、既存の保管庫を取り込んで解錠します。",
+    "cancelledTitle": "Google ログインを取りやめました",
+    "cancelledLead": "アカウントの変更は行われていません。CryptDrive に戻って操作を続けられます（このタブは閉じて構いません）。",
+    "back": "CryptDrive に戻る"
+  },
+  "en": {
+    "okTitle": "Google Account Connected",
+    "okLead": "CryptDrive is now securely connected to your Google Drive.",
+    "account": "Connected account",
+    "open": "Open CryptDrive",
+    "okHint": "If your browser asks \"Open CryptDrive?\", click \"Open CryptDrive\". Once you're back in the app, you can safely close this tab.",
+    "steps": "What to do next",
+    "step1": "Return to the CryptDrive window and confirm your Google account is shown.",
+    "step2": "Open the \"Vaults\" page to create a new encrypted vault or import and unlock an existing vault.",
+    "cancelledTitle": "Google Sign-In Cancelled",
+    "cancelledLead": "No changes were made to your account. You can return to CryptDrive and close this tab.",
+    "back": "Return to CryptDrive"
+  },
+  "zh-Hans": {
+    "okTitle": "Google 账号已连接",
+    "okLead": "CryptDrive 已成功连接至您的 Google 云端硬盘。",
+    "account": "已连接账号",
+    "open": "打开 CryptDrive",
+    "okHint": "如果浏览器顶部提示“要打开 CryptDrive 吗？”，请点击“打开 CryptDrive”。返回应用后即可安全关闭此标签页。",
+    "steps": "接下来的操作",
+    "step1": "返回 CryptDrive 应用窗口，确认已显示您的 Google 账号。",
+    "step2": "在“保险库”页面创建新的加密保险库，或导入并解锁现有保险库。",
+    "cancelledTitle": "已取消 Google 登录",
+    "cancelledLead": "未对您的账号进行任何更改。您可以返回 CryptDrive 并关闭此标签页。",
+    "back": "返回 CryptDrive"
+  },
+  "zh-Hant": {
+    "okTitle": "Google 帳戶已連結",
+    "okLead": "CryptDrive 已成功連線至您的 Google 雲端硬碟。",
+    "account": "已連結帳戶",
+    "open": "開啟 CryptDrive",
+    "okHint": "若瀏覽器上方顯示「要開啟 CryptDrive 嗎？」，請點擊「開啟 CryptDrive」。返回應用程式後即可安全關閉此分頁。",
+    "steps": "接下來的步驟",
+    "step1": "返回 CryptDrive 應用程式視窗，確認已顯示您的 Google 帳戶。",
+    "step2": "在「保管庫」頁面建立新的加密保管庫，或匯入並解鎖現有保管庫。",
+    "cancelledTitle": "已取消 Google 登入",
+    "cancelledLead": "未對您的帳戶進行任何變更。您可以返回 CryptDrive 並關閉此分頁。",
+    "back": "返回 CryptDrive"
+  },
+  "ko": {
+    "okTitle": "Google 계정 연결 완료",
+    "okLead": "CryptDrive와 Google 드라이브 연결이 정상적으로 완료되었습니다.",
+    "account": "연결된 계정",
+    "open": "CryptDrive 열기",
+    "okHint": "브라우저 상단에 'CryptDrive을(를) 여시겠습니까?'가 표시되면 'CryptDrive 열기'를 누르세요. 앱으로 돌아간 뒤 이 탭은 닫으셔도 됩니다.",
+    "steps": "다음 단계 안내",
+    "step1": "CryptDrive 앱 화면으로 돌아가 계정이 반영되었는지 확인합니다.",
+    "step2": "'보관함' 페이지에서 새 암호화 보관함을 만들거나 기존 보관함을 가져와 잠금 해제합니다.",
+    "cancelledTitle": "Google 로그인을 취소했습니다",
+    "cancelledLead": "계정 변경이 이루어지지 않았습니다. CryptDrive로 돌아가 계속 작업할 수 있으며 이 탭은 닫으셔도 됩니다.",
+    "back": "CryptDrive로 돌아가기"
+  },
+  "es": {
+    "okTitle": "Cuenta de Google conectada",
+    "okLead": "CryptDrive se conectó correctamente a Google Drive.",
+    "account": "Cuenta conectada",
+    "open": "Abrir CryptDrive",
+    "okHint": "Si el navegador pregunta «¿Abrir CryptDrive?», haz clic en «Abrir CryptDrive». Al volver a la aplicación, puedes cerrar esta pestaña.",
+    "steps": "Próximos pasos",
+    "step1": "Vuelve a la ventana de CryptDrive y verifica que aparezca tu cuenta.",
+    "step2": "Abre la página «Bóvedas» para crear una nueva bóveda cifrada o importar y desbloquear una existente.",
+    "cancelledTitle": "Inicio de sesión en Google cancelado",
+    "cancelledLead": "No se realizaron cambios en tu cuenta. Puedes volver a CryptDrive y cerrar esta pestaña.",
+    "back": "Volver a CryptDrive"
+  },
+  "pt-BR": {
+    "okTitle": "Conta do Google conectada",
+    "okLead": "A conexão entre o CryptDrive e o Google Drive foi concluída com sucesso.",
+    "account": "Conta conectada",
+    "open": "Abrir CryptDrive",
+    "okHint": "Se o navegador perguntar \"Abrir CryptDrive?\", clique em \"Abrir CryptDrive\". Depois de voltar ao aplicativo, você pode fechar esta guia.",
+    "steps": "Próximos passos",
+    "step1": "Volte à janela do CryptDrive e confirme se a sua conta aparece na tela.",
+    "step2": "Na página \"Cofres\", crie um novo cofre criptografado ou importe e desbloqueie um cofre existente.",
+    "cancelledTitle": "Login no Google cancelado",
+    "cancelledLead": "Nenhuma alteração foi feita na sua conta. Você pode voltar ao CryptDrive e fechar esta guia.",
+    "back": "Voltar ao CryptDrive"
+  },
+  "fr": {
+    "okTitle": "Compte Google connecté",
+    "okLead": "CryptDrive est maintenant connecté à votre Google Drive.",
+    "account": "Compte connecté",
+    "open": "Ouvrir CryptDrive",
+    "okHint": "Si le navigateur affiche « Ouvrir CryptDrive ? », cliquez sur « Ouvrir CryptDrive ». Une fois revenu dans l’application, vous pouvez fermer cet onglet.",
+    "steps": "Étapes suivantes",
+    "step1": "Revenez à la fenêtre de CryptDrive et vérifiez que votre compte Google s’affiche.",
+    "step2": "Ouvrez la page « Coffres » pour créer un nouveau coffre chiffré ou importer et déverrouiller un coffre existant.",
+    "cancelledTitle": "Connexion Google annulée",
+    "cancelledLead": "Aucune modification n’a été apportée à votre compte. Vous pouvez revenir à CryptDrive et fermer cet onglet.",
+    "back": "Retourner à CryptDrive"
+  },
+  "de": {
+    "okTitle": "Google-Konto verbunden",
+    "okLead": "CryptDrive ist jetzt sicher mit Ihrem Google Drive verbunden.",
+    "account": "Verbundenes Konto",
+    "open": "CryptDrive öffnen",
+    "okHint": "Wenn Ihr Browser „CryptDrive öffnen?“ anzeigt, klicken Sie auf „CryptDrive öffnen“. Sobald Sie wieder in der App sind, können Sie diesen Tab schließen.",
+    "steps": "Nächste Schritte",
+    "step1": "Kehren Sie zum CryptDrive-Fenster zurück und prüfen Sie, ob Ihr Google-Konto angezeigt wird.",
+    "step2": "Öffnen Sie die Seite „Tresore“, um einen neuen verschlüsselten Tresor zu erstellen oder einen vorhandenen Tresor zu importieren und zu entsperren.",
+    "cancelledTitle": "Google-Anmeldung abgebrochen",
+    "cancelledLead": "An Ihrem Konto wurden keine Änderungen vorgenommen. Sie können zu CryptDrive zurückkehren und diesen Tab schließen.",
+    "back": "Zurück zu CryptDrive"
+  },
+  "id": {
+    "okTitle": "Akun Google Berhasil Terhubung",
+    "okLead": "CryptDrive berhasil terhubung ke Google Drive Anda.",
+    "account": "Akun terhubung",
+    "open": "Buka CryptDrive",
+    "okHint": "Jika browser menampilkan \"Buka CryptDrive?\" di bagian atas, klik \"Buka CryptDrive\". Setelah kembali ke aplikasi, tab ini boleh ditutup.",
+    "steps": "Langkah selanjutnya",
+    "step1": "Kembali ke jendela aplikasi CryptDrive dan pastikan akun Google Anda ditampilkan.",
+    "step2": "Buka halaman \"Brankas\" untuk membuat brankas terenkripsi baru atau mengimpor dan membuka kunci brankas yang sudah ada.",
+    "cancelledTitle": "Login Google Dibatalkan",
+    "cancelledLead": "Tidak ada perubahan pada akun Anda. Anda dapat kembali ke CryptDrive untuk melanjutkan (tab ini boleh ditutup).",
+    "back": "Kembali ke CryptDrive"
+  },
+  "th": {
+    "okTitle": "เชื่อมต่อบัญชี Google เสร็จสมบูรณ์แล้ว",
+    "okLead": "เชื่อมต่อ CryptDrive กับ Google Drive เสร็จสมบูรณ์แล้ว",
+    "account": "บัญชีที่เชื่อมต่อ",
+    "open": "เปิด CryptDrive",
+    "okHint": "หากด้านบนของเบราว์เซอร์แสดงข้อความ \"เปิด CryptDrive หรือไม่\" ให้กด \"เปิด CryptDrive\" เมื่อกลับเข้าสู่แอปแล้ว คุณสามารถปิดแท็บนี้ได้เลย",
+    "steps": "ขั้นตอนถัดไป",
+    "step1": "กลับไปยังหน้าต่างแอป CryptDrive และตรวจสอบว่าบัญชีแสดงอยู่แล้ว",
+    "step2": "จากหน้า \"ตู้นิรภัย\" คุณสามารถสร้างตู้นิรภัยเข้ารหัสใหม่ หรือนำเข้าตู้นิรภัยที่มีอยู่แล้วปลดล็อกได้",
+    "cancelledTitle": "ยกเลิกการลงชื่อเข้าใช้ Google แล้ว",
+    "cancelledLead": "ไม่มีการเปลี่ยนแปลงบัญชีของคุณ คุณสามารถกลับไปใช้งาน CryptDrive ต่อได้ (ปิดแท็บนี้ได้เลย)",
+    "back": "กลับไปที่ CryptDrive"
+  },
+  "vi": {
+    "okTitle": "Đã liên kết tài khoản Google",
+    "okLead": "Đã kết nối CryptDrive với Google Drive thành công.",
+    "account": "Tài khoản đã kết nối",
+    "open": "Mở CryptDrive",
+    "okHint": "Nếu trình duyệt hỏi \"Mở CryptDrive?\", hãy bấm \"Mở CryptDrive\". Sau khi quay lại ứng dụng, bạn có thể đóng tab này.",
+    "steps": "Các bước tiếp theo",
+    "step1": "Quay lại cửa sổ CryptDrive và kiểm tra tài khoản Google của bạn đã hiển thị.",
+    "step2": "Mở trang \"Kho lưu trữ\" để tạo kho lưu trữ mã hóa mới hoặc nhập và mở khóa kho lưu trữ có sẵn.",
+    "cancelledTitle": "Đã hủy đăng nhập Google",
+    "cancelledLead": "Không có thay đổi nào với tài khoản của bạn. Bạn có thể quay lại CryptDrive và đóng tab này.",
+    "back": "Quay lại CryptDrive"
+  }
+}
+</script>
+<script>
+(function () {
+  "use strict";
+  var texts = JSON.parse(document.getElementById("texts").textContent);
+  var hash = new URLSearchParams(location.hash.slice(1));
+  // Arrived from CryptDrive (the values after "#"), or this tab's page shown again (reload, back): what it showed.
+  var fresh = hash.has("status");
+  var kept = history.state && typeof history.state === "object" ? history.state : {};
+  var status = fresh ? hash.get("status") : kept.status;
+  var language = fresh ? hash.get("lang") : kept.lang;
+  var account = fresh ? hash.get("account") : kept.account;
+  if (status !== "ok" && status !== "cancelled") {
+    location.replace("./");
+    return;
+  }
+  if (typeof language !== "string" || !Object.prototype.hasOwnProperty.call(texts, language)) language = browserLanguage();
+  if (typeof account !== "string" || account.length > 320 || !/^[^\s@]+@[^\s@]+$/.test(account)) account = "";
+  // The address bar keeps the page's own address only.
+  try { history.replaceState({ status: status, lang: language, account: account }, "", location.pathname); } catch (e) { }
+  var text = texts[language];
+  document.documentElement.lang = language;
+  var marked = document.querySelectorAll("[data-text]");
+  for (var i = 0; i < marked.length; i++) {
+    var key = marked[i].getAttribute("data-text");
+    marked[i].textContent = text[key] || texts.ja[key] || "";
+  }
+  if (account) {
+    document.getElementById("email").textContent = account;
+    document.getElementById("account").hidden = false;
+  }
+  document.getElementById(status).hidden = false;
+
+  function browserLanguage() {
+    var list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""];
+    for (var n = 0; n < list.length; n++) {
+      var name = String(list[n]).toLowerCase();
+      if (name === "ja" || name.indexOf("ja-") === 0) return "ja";
+      if (name === "zh" || name.indexOf("zh-") === 0) return /^zh-(hant|tw|hk|mo)/.test(name) ? "zh-Hant" : "zh-Hans";
+      if (name === "ko" || name.indexOf("ko-") === 0) return "ko";
+      if (name === "es" || name.indexOf("es-") === 0) return "es";
+      if (name === "pt" || name.indexOf("pt-") === 0) return "pt-BR";
+      if (name === "fr" || name.indexOf("fr-") === 0) return "fr";
+      if (name === "de" || name.indexOf("de-") === 0) return "de";
+      if (name === "id" || name.indexOf("id-") === 0 || name === "in" || name.indexOf("in-") === 0) return "id";
+      if (name === "th" || name.indexOf("th-") === 0) return "th";
+      if (name === "vi" || name.indexOf("vi-") === 0) return "vi";
+      if (name === "en" || name.indexOf("en-") === 0) return "en";
+    }
+    return "en";
+  }
+})();
+</script>
+</body>
+</html>

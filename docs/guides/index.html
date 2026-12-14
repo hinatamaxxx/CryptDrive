@@ -1,0 +1,1651 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google ドライブ暗号化の目的別ガイド7選｜CryptDrive</title>
+<meta name="description" content="フォルダーにパスワードをかけたい、画面共有で私用フォルダーを隠したい、SSD の空きを増やしたい。Windows 11 での手順と暗号化ソフトの比較を目的別に紹介します。">
+<link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/guides/">
+<link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/CryptDrive/llms.txt">
+<meta name="color-scheme" content="light dark" id="meta-color-scheme">
+<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Google ドライブ暗号化の目的別ガイド7選｜CryptDrive">
+<meta property="og:description" content="フォルダーにパスワードをかけたい、画面共有で私用フォルダーを隠したい、SSD の空きを増やしたい。Windows 11 での手順と暗号化ソフトの比較を目的別に紹介します。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/guides/">
+<meta property="og:site_name" content="CryptDrive">
+<script>
+(function () {
+  var root = document.documentElement;
+  var themeStored = null;
+  try { localStorage.removeItem('cryptdrive-theme'); themeStored = localStorage.getItem('cryptdrive-theme-mode'); } catch (e) {}
+  var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  var mode = (themeStored === 'light' || themeStored === 'dark') ? themeStored : 'auto';
+  var theme = mode === 'auto' ? (mq && mq.matches ? 'dark' : 'light') : mode;
+  root.setAttribute('data-theme', theme);
+  root.setAttribute('data-theme-mode', mode);
+  var mc = document.getElementById('meta-color-scheme');
+  if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
+  var mt = document.getElementById('meta-theme-color');
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('cryptdrive-lang')); } catch (e) {}
+  }
+  if (!lang) {
+    lang = normLang(navigator.language || navigator.userLanguage) || 'en';
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
+})();
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "CollectionPage",
+      "name": "CryptDrive 活用ガイド・コラム一覧",
+      "description": "フォルダーにパスワードをかけたい、画面共有で私用フォルダーを隠したい、SSD の空きを増やしたい。Windows 11 での手順と暗号化ソフトの比較を目的別に紹介します。",
+      "url": "https://hinatamaxxx.github.io/CryptDrive/guides/",
+      "inLanguage": ["ja","en","zh-Hans","zh-Hant","ko","es","pt-BR","fr","de","id","th","vi"],
+      "about": {"@type":"SoftwareApplication","@id":"https://hinatamaxxx.github.io/CryptDrive/#app","name":"CryptDrive","sameAs":"https://apps.microsoft.com/detail/9PDQ866BBNL0"},
+      "publisher": {
+        "@type": "Organization",
+        "name": "CryptDrive",
+        "url": "https://hinatamaxxx.github.io/CryptDrive/"
+      },
+      "mainEntity": {
+        "@type": "ItemList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "画面共有や離席時にプライベートフォルダーを非表示にする方法｜ロック 1 回で隠せる保管庫運用",
+            "url": "https://hinatamaxxx.github.io/CryptDrive/guides/hide-private-folders-screen-share-shared-pc.html"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "生成 AI の出力画像や大量の動画・画像ファイルで埋まる SSD を解放する暗号化保管庫ワークフロー",
+            "url": "https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "見られたくない個人データやプライベートな趣味ファイルを Google ドライブに暗号化保存する方法｜ローカルストレージを空けながらファイル名も秘匿",
+            "url": "https://hinatamaxxx.github.io/CryptDrive/guides/private-backup-for-sensitive-files.html"
+          },
+          {
+            "@type": "ListItem",
+            "position": 4,
+            "name": "Windows 向け Google ドライブ暗号化ソフト比較｜CryptDrive・Cryptomator・VeraCrypt・OneDrive Vault",
+            "url": "https://hinatamaxxx.github.io/CryptDrive/guides/cloud-encryption-software-comparison.html"
+          },
+          {
+            "@type": "ListItem",
+            "position": 5,
+            "name": "Google ドライブを Windows 11 で暗号化する方法｜クライアント側暗号化の実践手順",
+            "url": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html"
+          },
+          {
+            "@type": "ListItem",
+            "position": 6,
+            "name": "Google ドライブのフォルダーにパスワードはかけられる？標準仕様と安全な解決策",
+            "url": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-password-folder.html"
+          },
+          {
+            "@type": "ListItem",
+            "position": 7,
+            "name": "Cryptomator の保管庫を WinFsp・同期アプリなしで使う方法｜Windows 標準 Cloud Files API 直結",
+            "url": "https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html"
+          }
+        ]
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "CryptDrive ホーム", "item": "https://hinatamaxxx.github.io/CryptDrive/" },
+        { "@type": "ListItem", "position": 2, "name": "活用ガイド一覧", "item": "https://hinatamaxxx.github.io/CryptDrive/guides/" }
+      ]
+    }
+  ]
+}
+</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #faf9f5;
+    --bg-subtle: #efefe9;
+    --bg-elevated: #ffffff;
+    --bg-inset: #e6e7e4;
+    --seg-selected: #ffffff;
+    --pill-edge: #0000001f;
+    --surface: var(--bg-elevated);
+    --subtle: var(--bg-subtle);
+    --border: #cdd0d2;
+    --border-subtle: #dfe1df;
+    --border-strong: #969eaa;
+    --text: #142038;
+    --text-muted: #404d62;
+    --muted: var(--text-muted);
+    --accent: #214fd6;
+    --accent-hover: #143baf;
+    --accent-soft: rgba(33, 79, 214, 0.07);
+    --accent-border: rgba(33, 79, 214, 0.24);
+    --shadow-sm: 0 1px 2px rgba(27, 27, 25, 0.05);
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --text-heading: clamp(1.3rem, 2.3vw, 1.65rem);
+    --text-body: 1rem;
+    --text-sm: 0.875rem;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :root:has(> head > meta[name="color-scheme"][content="light"]),
+  html[data-theme="light"] { color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #101727;
+      --bg-subtle: #172136;
+      --bg-elevated: #1b263c;
+      --bg-inset: #253148;
+      --seg-selected: #334361;
+      --pill-edge: #ffffff29;
+      --surface: var(--bg-elevated);
+      --subtle: var(--bg-subtle);
+      --border: #394760;
+      --border-subtle: rgba(255, 255, 255, 0.075);
+      --border-strong: rgba(255, 255, 255, 0.20);
+      --text: #f5f6fa;
+      --text-muted: #c7d1e3;
+      --muted: var(--text-muted);
+      --accent: #98bbff;
+      --accent-hover: #c3d8ff;
+      --accent-soft: rgba(152, 187, 255, 0.10);
+      --accent-border: rgba(152, 187, 255, 0.28);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    }
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]),
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101727;
+    --bg-subtle: #172136;
+    --bg-elevated: #1b263c;
+    --bg-inset: #253148;
+    --seg-selected: #334361;
+    --pill-edge: #ffffff29;
+    --surface: var(--bg-elevated);
+    --subtle: var(--bg-subtle);
+    --border: #394760;
+    --border-subtle: rgba(255, 255, 255, 0.075);
+    --border-strong: rgba(255, 255, 255, 0.20);
+    --text: #f5f6fa;
+    --text-muted: #c7d1e3;
+    --muted: var(--text-muted);
+    --accent: #98bbff;
+    --accent-hover: #c3d8ff;
+    --accent-soft: rgba(152, 187, 255, 0.10);
+    --accent-border: rgba(152, 187, 255, 0.28);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+  }
+
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
+  button, select { font: inherit; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.75;
+    font-size: var(--text-body);
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
+  a:hover { color: var(--accent-hover); text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .visually-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+  }
+  .skip-link {
+    position: fixed;
+    top: -100px;
+    left: 16px;
+    z-index: 200;
+    padding: 10px 16px;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    color: var(--bg);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .skip-link:focus-visible {
+    top: 12px;
+    color: var(--bg);
+    text-decoration: none;
+  }
+  .icon {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    vertical-align: middle;
+  }
+
+  html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .brand, .site-nav, .header-controls { display: flex; align-items: center; }
+  .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
+  .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
+  .brand:hover { color: var(--accent); text-decoration: none; }
+  .brand-mark { display: block; width: 35px; height: 35px; flex-shrink: 0; }
+  .site-nav { justify-self: center; gap: clamp(15px, 1.8vw, 27px); font-size: var(--text-sm); font-weight: 600; overflow-x: auto; scrollbar-width: thin; }
+  .site-nav a { white-space: nowrap; padding-block: 7px; color: var(--text-muted); outline-offset: -2px; }
+  .site-nav a:hover, .site-nav a[aria-current="page"] { color: var(--accent); text-decoration: underline 2px; text-underline-offset: 5px; }
+  .header-controls { justify-self: end; flex: none; gap: 12px; }
+  .lang-select { font: inherit; font-size: var(--text-sm); background: var(--bg); color: var(--text); border: 0; padding: 6px 2px; max-width: 118px; cursor: pointer; }
+  .theme-seg {
+    display: grid; grid-template-columns: repeat(3, 1fr); isolation: isolate;
+    padding: 3px; width: 117px; background: var(--bg-inset); border-radius: 40px;
+  }
+  .theme-seg button, .theme-pill { grid-row: 1; border-radius: 40px; }
+  .theme-seg button {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    min-width: 0; min-height: 31px; padding: 0; color: var(--text-muted);
+    background: transparent; border: 0; cursor: pointer;
+  }
+  .theme-seg button:hover, .theme-seg button[aria-pressed="true"] { color: var(--accent); }
+  .theme-pill {
+    grid-column: 1; z-index: -1; background: var(--seg-selected);
+    box-shadow: 0 1px 4px #081a381c, inset 0 0 0 1px var(--pill-edge);
+    transform: translateX(200%);
+  }
+  .theme-seg button:first-of-type { grid-column: 1; }
+  html[data-theme-mode="light"] .theme-pill { transform: translateX(0); }
+  html[data-theme-mode="dark"] .theme-pill { transform: translateX(100%); }
+  @media (prefers-reduced-motion: no-preference) {
+    .theme-pill { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+  }
+  @media (forced-colors: active) {
+    .theme-seg button[aria-pressed="true"] { outline: 2px solid Highlight; }
+  }
+  footer { border-top: 1px solid var(--border); background: var(--bg-subtle); padding: 32px max(5%, (100% - 1120px) / 2); color: var(--text-muted); font-size: var(--text-sm); }
+  .footer-nav, .footer-inner, .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
+  .footer-inner { justify-content: space-between; }
+  footer a { color: var(--text); padding-block: 5px; font-weight: 600; }
+  .footer-legal { margin: 20px 0 0; color: var(--text-subtle); }
+  @media (max-width: 1060px) {
+    .header-inner { display: flex; flex-wrap: wrap; justify-content: space-between; min-height: 0; padding: 10px 4% 1px; gap: 4px 10px; }
+    .site-nav { order: 3; width: 100%; gap: 20px; }
+    html { scroll-padding-top: 110px; }
+  }
+  @media (max-width: 540px) {
+    .header-inner { padding-inline: 16px; }
+    .brand { gap: 5px; font-size: 19px; }
+    .brand-mark { width: 26px; height: 26px; }
+    .header-controls { gap: 5px; }
+    .header-controls .theme-seg { width: 102px; }
+    .lang-select { font-size: 13px; max-width: 21vw; }
+    .site-nav { font-size: 13px; gap: 12px; justify-content: space-between; }
+  }
+  @media (max-width: 500px) {
+    .site-nav { mask-image: linear-gradient(to right, transparent, black 10px, black calc(100% - 10px), transparent); padding-inline: 10px; margin-inline: -10px; width: calc(100% + 20px); }
+  }
+  @media (max-width: 365px) {
+    .header-inner { padding-inline: 10px; gap: 2px; }
+    .brand { font-size: 16px; }
+    .header-controls .theme-seg { width: 94px; }
+  }
+  @media (max-height: 480px) { .site-header { position: static; } }
+
+  main {
+    overflow-wrap: anywhere;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: clamp(36px, 6vw, 76px) 24px 92px;
+  }
+  .breadcrumb { margin-bottom: 26px; color: var(--muted); font-size: var(--text-sm); }
+
+  .masthead {
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 36px;
+  }
+  h1::before { content: "CryptDrive  /  GUIDES"; display: block; margin-bottom: 16px; color: var(--accent); font: 700 13px/1.5 ui-monospace, Consolas, monospace; letter-spacing: .065em; }
+  .masthead h1 {
+    margin: 0 0 12px;
+    font-size: clamp(1.65rem, 3.6vw, 2.8rem);
+    line-height: 1.24;
+    letter-spacing: -0.025em;
+    color: var(--text);
+  }
+  .masthead p {
+    margin: 0;
+    max-width: 62ch;
+    color: var(--muted);
+    font-size: var(--text-body);
+  }
+
+  .hub-section {
+    margin-bottom: 48px;
+  }
+  .hub-section h2 {
+    margin: 0 0 8px;
+    font-size: var(--text-heading);
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+    color: var(--text);
+  }
+  .section-intro {
+    margin: 0 0 22px;
+    color: var(--muted);
+    font-size: var(--text-body);
+    max-width: 62ch;
+  }
+
+  .guide-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .guide-card {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 180ms var(--ease), transform 180ms var(--ease), background-color 180ms var(--ease);
+  }
+  .guide-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    text-decoration: none;
+  }
+  .guide-meta {
+    margin: 0 0 10px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .guide-card h3 {
+    margin: 0 0 12px;
+    font-size: 1.17rem;
+    font-weight: 700;
+    line-height: 1.5;
+    color: var(--text);
+  }
+  .guide-card p {
+    margin: 0 0 18px;
+    font-size: var(--text-body);
+    color: var(--muted);
+    line-height: 1.7;
+    flex: 1 1 auto;
+  }
+  .guide-link {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .guide-card:hover .guide-link {
+    text-decoration: underline;
+  }
+
+  .cta-box { margin-top: clamp(56px, 6.5vw, 88px); padding: clamp(22px, 4vw, 36px); background: var(--accent-soft); border-block: 2px solid var(--accent); }
+  .cta-box h2 { margin: 0 0 10px; border: 0; padding: 0; font-size: var(--text-heading); line-height: 1.38; color: var(--text); }
+  .cta-box p { margin: 0 0 16px; color: var(--text-muted); max-width: 64ch; }
+  .cta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .store-badge-link { display: inline-flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; font-weight: 700; }
+  .store-badge-link:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+    text-decoration: none;
+  }
+  .store-badge-link img {
+    height: 46px;
+    width: auto;
+  }
+
+  @media (max-width: 680px) {
+    main { padding: 22px 16px 60px; }
+    .guide-grid { grid-template-columns: 1fr; }
+    .guide-card { padding: 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .guide-card,
+    .store-badge-link,
+    .site-nav a { transition: none; }
+    .guide-card:hover,
+    .store-badge-link:hover { transform: none; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
+
+<svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="bi-d" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#6366F1"/><stop offset="1" stop-color="#312E81"/></linearGradient>
+    <linearGradient id="bi-f" x1=".1" y1=".1" x2=".9" y2="1"><stop offset="0" stop-color="#818CF8"/><stop offset="1" stop-color="#4338CA"/></linearGradient>
+    <linearGradient id="bi-p" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#C7D2FE"/><stop offset="1" stop-color="#6366F1"/></linearGradient>
+    <linearGradient id="bi-l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34D399"/><stop offset="1" stop-color="#059669"/></linearGradient>
+    <linearGradient id="bi-r" x1="0" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#10B981"/><stop offset="1" stop-color="#047857"/></linearGradient>
+    <clipPath id="bi-c"><path d="M7.88 36.38A7.5 7.5 0 0 1 7.71 21.38A13.5 13.5 0 1 1 34.67 19.88A8.25 8.25 0 0 1 34.5 36.38Z"/></clipPath>
+    <clipPath id="bi-s"><path d="M39.26 19.26L45.68 21.91Q47.63 22.71 47.63 24.81L47.63 31.13C47.63 38.27 42.59 42.09 38.52 43.42Q37.13 43.88 35.73 43.42C31.66 42.09 26.63 38.27 26.63 31.13L26.63 24.81Q26.63 22.71 28.57 21.91L34.99 19.26Q37.13 18.38 39.26 19.26Z"/></clipPath>
+    <symbol id="brand-icon" viewBox="0 0 48 48"><circle cx="21.19" cy="20.63" r="13.5" fill="url(#bi-d)"/><path d="M7.88 36.38A7.5 7.5 0 1 1 13.08 23.47A9 9 0 0 1 28.64 22.32A8.25 8.25 0 1 1 34.5 36.38Z" fill="url(#bi-f)"/><path d="M7.88 36.38A7.5 7.5 0 1 1 11.63 22.39A9 9 0 1 1 19.13 36.38Z" fill="url(#bi-p)" clip-path="url(#bi-c)"/><path d="M39.26 19.26L45.68 21.91Q47.63 22.71 47.63 24.81L47.63 31.13C47.63 38.27 42.59 42.09 38.52 43.42Q37.13 43.88 35.73 43.42C31.66 42.09 26.63 38.27 26.63 31.13L26.63 24.81Q26.63 22.71 28.57 21.91L34.99 19.26Q37.13 18.38 39.26 19.26Z" fill="url(#bi-l)"/><rect x="37.13" y="18.38" width="11.25" height="26.25" fill="url(#bi-r)" clip-path="url(#bi-s)"/><circle cx="37.13" cy="29.09" r="3.1" fill="#ECFDF5"/><path d="M36.01 29.09L38.24 29.09L38.98 35.31Q38.98 36.8 37.5 36.8L36.75 36.8Q35.27 36.8 35.27 35.31Z" fill="#ECFDF5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="8.5" rx="1.5"/><path d="M5.5 13.5h5M8 11v2.5"/></symbol>
+  </defs>
+</svg>
+
+<header class="site-header" id="site-header">
+  <div class="header-inner">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
+      <span>CryptDrive</span>
+    </a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles" aria-current="page">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
+    </nav>
+    <div class="header-controls">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
+        <span class="theme-pill" aria-hidden="true"></span>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+      </div>
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
+      </select>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <!-- ================= JAPANESE ================= -->
+  <div data-pane="ja" lang="ja">
+    <nav class="breadcrumb" aria-label="パンくずリスト">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive ホーム</a> &gt; <span aria-current="page">活用ガイド一覧</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>CryptDrive 活用ガイド・コラム一覧</h1>
+      <p>画面共有でフォルダーを隠したい方や、写真・動画でいっぱいの SSD を整理したい方は「実践ガイド」へ。パスワードのかけ方や暗号化ソフト選びで迷ったら、下の「基礎知識・ソフト比較コラム」からどうぞ。</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-ja">
+      <h2 id="section-practical-ja">用途・目的から選ぶ実践ガイド</h2>
+      <p class="section-intro">画面共有前の映り込み防止、生成 AI 画像や大容量動画で埋まる内蔵 SSD の容量解放、プライベートな趣味ファイルや誰にも見られたくない個人データの暗号化保存まで、具体的な運用手順をまとめています。</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">画面共有・離席時対策</span>
+          <h3>画面共有や離席時にプライベートフォルダーを非表示にする方法｜ロック 1 回で隠せる保管庫運用</h3>
+          <p>Zoom・Teams・Discord・OBS の画面共有や離席時に、プライベートフォルダーを安全に隠す手順。Windows 隠しファイルの弱点と 1 クリックロックの運用ポイントを解説します。</p>
+          <span class="guide-link">この記事を読む &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">生成 AI 画像・SSD 容量解放</span>
+          <h3>生成 AI の出力画像や大量の動画・画像ファイルで埋まる SSD を解放する暗号化保管庫ワークフロー</h3>
+          <p>ComfyUI や Stable Diffusion の出力画像、ゲーム録画・スクリーンショット、大容量の動画・画像コレクションで埋まりがちな内蔵 SSD を解放する方法。一時コピーを作らず直接暗号化アーカイブする実践ワークフローを紹介します。</p>
+          <span class="guide-link">この記事を読む &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">個人データ・趣味ファイルの暗号化保存</span>
+          <h3>見られたくない個人データやプライベートな趣味ファイルを Google ドライブに暗号化保存する方法｜ローカルストレージを空けながらファイル名も秘匿</h3>
+          <p>プライベートな写真・動画、音声メモ、電子書籍・デジタル資料（ZIP / PDF）、個人日記や家計・契約スキャンなどの個人データを、ローカルストレージを空けながらファイル名ごと暗号化して Google ドライブへ保存する手順。利用規約・法令の遵守と 3-2-1 バックアップの基本も整理しています。</p>
+          <span class="guide-link">この記事を読む &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-ja">
+      <h2 id="section-columns-ja">Google ドライブ暗号化の基礎知識・ソフト比較コラム</h2>
+      <p class="section-intro">Google ドライブ標準機能の仕様や他社ソフトとの違い、既存の Cryptomator 保管庫を WinFsp なしでそのまま開く仕組みを一次情報ベースで解説しています。</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">暗号化ソフト比較</span>
+          <h3>Windows 向け Google ドライブ暗号化ソフト比較｜CryptDrive・Cryptomator・VeraCrypt・OneDrive Vault</h3>
+          <p>Windows で Google ドライブや私的フォルダーを暗号化する代表的な選択肢を、対応 OS・追加ドライバの有無・PC 容量への影響・スマホ併用まで客観的に比較します。</p>
+          <span class="guide-link">この記事を読む &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">暗号化の基礎・手順</span>
+          <h3>Google ドライブを Windows 11 で暗号化する方法｜クライアント側暗号化の実践手順</h3>
+          <p>Google ドライブ標準の暗号化とクライアント側暗号化の違いを整理し、ローカルストレージに一時コピーを作らずエクスプローラー感覚で運用するための手順と注意点を解説します。</p>
+          <span class="guide-link">この記事を読む &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">パスワード保護の仕様</span>
+          <h3>Google ドライブのフォルダーにパスワードはかけられる？標準仕様と安全な解決策</h3>
+          <p>Google ドライブ公式にフォルダー単位のパスワードロックがない理由と、共有設定だけでは足りない場面、ZIP/7z と暗号化保管庫（Vault）の違いを分かりやすく解説します。</p>
+          <span class="guide-link">この記事を読む &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Cryptomator 互換運用</span>
+          <h3>Cryptomator の保管庫を WinFsp・同期アプリなしで使う方法｜Windows 標準 Cloud Files API 直結</h3>
+          <p>既存の Cryptomator 1.7 以降（Vault Format 8）の保管庫を変換せずに Windows 標準の Cloud Files API で直接開く方法と、回復キー形式の違いや併用時の注意点を解説します。</p>
+          <span class="guide-link">この記事を読む &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= ENGLISH ================= -->
+  <div data-pane="en" lang="en">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive Home</a> &gt; <span aria-current="page">Guides &amp; Articles</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>CryptDrive Guides &amp; Articles</h1>
+      <p>Practical workflows for managing private files and large photo or video libraries on Google Drive from Windows 11 (64-bit), plus foundational columns comparing encryption methods and tools. Start with the topic closest to your needs.</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-en">
+      <h2 id="section-practical-en">Practical Guides by Use Case</h2>
+      <p class="section-intro">Step-by-step workflows covering screen-sharing privacy, freeing up an internal SSD filled with generative AI outputs and large media, and storing sensitive personal data and private hobby collections encrypted on Google Drive.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">Screen Sharing &amp; Away-from-Desk Privacy</span>
+          <h3>How to Hide Private Folders Before Screen Sharing or Stepping Away | One-Click Vault Locking</h3>
+          <p>Keep private folders safely out of sight during Zoom, Teams, Discord, or OBS screen sharing. Explains why Windows hidden folders fall short and how to run a one-click lock workflow.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">Generative AI &amp; SSD Space Recovery</span>
+          <h3>Encrypted Vault Workflow to Free Up an SSD Filled with AI Outputs and Large Video or Image Libraries</h3>
+          <p>Reclaim internal NVMe SSD space consumed by ComfyUI and Stable Diffusion outputs, game recordings, screenshots, and huge media libraries—by encrypting and streaming straight to Google Drive without creating temporary local upload copies.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">Sensitive Personal &amp; Private Hobby Data</span>
+          <h3>How to Store Sensitive Personal Data and Private Hobby Files Encrypted on Google Drive | Free Local Storage While Hiding Filenames</h3>
+          <p>Store private photos and personal videos, voice memos, e-books and digital archives (ZIP/PDF), personal diaries, and household or contract scans on Google Drive with both filenames and contents encrypted while freeing local storage—including legal/ToS compliance and 3-2-1 backup fundamentals.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-en">
+      <h2 id="section-columns-en">Google Drive Encryption Fundamentals &amp; Comparisons</h2>
+      <p class="section-intro">Fact-based guides covering Google Drive’s built-in encryption, objective tool comparisons, and opening existing Cryptomator vaults directly over the Windows Cloud Files API without WinFsp.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">Encryption Tool Comparison</span>
+          <h3>Google Drive Encryption Software for Windows Compared | CryptDrive, Cryptomator, VeraCrypt &amp; OneDrive Personal Vault</h3>
+          <p>An objective comparison of leading ways to encrypt Google Drive and private folders on Windows—covering OS support, extra drivers, local storage impact, and mobile access.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">Encryption Basics &amp; Setup</span>
+          <h3>How to Encrypt Google Drive on Windows 11 | Practical Client-Side Encryption Steps</h3>
+          <p>Clarifies the difference between Google Drive’s default server-side encryption and client-side encryption, and walks through working like File Explorer while encrypting and streaming uploads without temporary local copies.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">Folder Password Protection</span>
+          <h3>Can You Password-Protect a Google Drive Folder? Built-In Limits &amp; Safer Alternatives</h3>
+          <p>Explains why Google Drive has no built-in per-folder password lock, when sharing permissions are not enough, and how encrypted vaults differ from password-protected ZIP/7z archives.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Cryptomator Compatibility</span>
+          <h3>How to Use Cryptomator Vaults Without WinFsp or Sync Apps | Direct Windows Cloud Files API</h3>
+          <p>How to open existing Cryptomator 1.7+ (Vault Format 8) vaults directly via the built-in Windows Cloud Files API with zero conversion, plus recovery key formats and side-by-side notes.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= SIMPLIFIED CHINESE ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+    <nav class="breadcrumb" aria-label="面包屑导航">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive 首页</a> &gt; <span aria-current="page">使用指南一览</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>CryptDrive 使用指南与专栏一览</h1>
+      <p>面向 Windows 11（64 位）用户的实战指南与基础专栏：涵盖在 Google 云端硬盘上安全管理私密文件与海量影音图库的实操流程，以及加密方式与软件对比。请从最贴近您需求的文章开始阅读。</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-zh-Hans">
+      <h2 id="section-practical-zh-Hans">按用途与场景选择实战指南</h2>
+      <p class="section-intro">从屏幕共享前隐藏私密文件夹、为被 AI 生成图和大容量视频塞满的内置 SSD 释放空间，到将敏感个人数据与私密兴趣文件加密存入 Google 云端硬盘，均整理了具体操作步骤。</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">屏幕共享与离席隐私防护</span>
+          <h3>屏幕共享或离开电脑时隐藏私密文件夹的方法｜一键锁定隐藏的保险库管理</h3>
+          <p>在 Zoom、Teams、Discord 或 OBS 屏幕共享及离席时安全隐藏私密文件夹的步骤。解析 Windows 隐藏属性的局限，以及一键锁定保险库的实用要点。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">AI 生成图与 SSD 空间释放</span>
+          <h3>用加密保险库释放被 AI 输出图像与海量影音塞满的 SSD 空间</h3>
+          <p>解决 ComfyUI、Stable Diffusion 输出图、游戏录屏、截图及大容量影音收藏占满内置 SSD 的难题，介绍无需在本地生成临时上传副本、直接加密流式归档到 Google 云端硬盘的实战流程。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">个人数据与私密兴趣文件加密保存</span>
+          <h3>将不愿被他人看到的个人数据与私密兴趣文件加密存入 Google 云端硬盘｜释放本地空间同时隐藏文件名</h3>
+          <p>在释放本地存储空间的同时，将私人照片与家庭/个人视频、语音备忘录、电子书与数字归档（ZIP / PDF）、个人日记及家庭财务/合同扫描件连同文件名一起加密存入 Google 云端硬盘的实操步骤，并梳理合规要求与 3-2-1 备份原则。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-zh-Hans">
+      <h2 id="section-columns-zh-Hans">Google 云端硬盘加密基础知识与软件对比专栏</h2>
+      <p class="section-intro">基于官方规格与实际原理，客观解析 Google 云端硬盘自带功能、主流加密工具差异，以及无需 WinFsp 直接打开现有 Cryptomator 保险库的技术机制。</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">加密软件对比</span>
+          <h3>Windows 平台 Google 云端硬盘加密软件对比｜CryptDrive、Cryptomator、VeraCrypt 与 OneDrive 个人保管库</h3>
+          <p>从支持系统、是否需要额外驱动、对本机存储空间的占用到手机端搭配使用，客观对比 Windows 上常见的云盘与私密文件夹加密方案。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">加密基础与步骤</span>
+          <h3>在 Windows 11 上加密 Google 云端硬盘的方法｜客户端加密实战教程</h3>
+          <p>梳理 Google 云端硬盘默认加密与客户端加密的区别，详解如何不在本机生成上传临时副本，像普通资源管理器一样流畅管理加密文件。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">文件夹密码保护规格</span>
+          <h3>能给 Google 云端硬盘文件夹加密码吗？官方规格与安全解决方案</h3>
+          <p>说明 Google 云端硬盘为何没有原生文件夹密码锁、仅靠共享权限在哪些场景下不够安全，以及 ZIP/7z 加密压缩包与加密保险库的区别。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Cryptomator 兼容使用</span>
+          <h3>无需 WinFsp 和同步客户端打开 Cryptomator 保险库的方法｜直连 Windows 原生 Cloud Files API</h3>
+          <p>介绍如何不经转换直接通过 Windows 原生 Cloud Files API 打开现有的 Cryptomator 1.7 及以上（Vault Format 8）保险库，并说明恢复密钥格式差异与混用注意事项。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= TRADITIONAL CHINESE ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+    <nav class="breadcrumb" aria-label="麵包屑導覽">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive 首頁</a> &gt; <span aria-current="page">活用指南一覽</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>CryptDrive 活用指南與專欄一覽</h1>
+      <p>專為 Windows 11（64 位元）使用者整理的實戰指南與基礎專欄：涵蓋在 Google 雲端硬碟安全管理私密檔案與大量影音圖庫的操作流程，以及加密方式與軟體比較。請從最符合您需求的文章開始閱讀。</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-zh-Hant">
+      <h2 id="section-practical-zh-Hant">依用途與目的選擇實戰指南</h2>
+      <p class="section-intro">從螢幕分享前避免私密資料入鏡、為被生成式 AI 圖片與大容量影片塞滿的內建 SSD 釋放空間，到將敏感個人資料與私密興趣檔案加密存入 Google 雲端硬碟，皆提供具體操作步驟。</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">螢幕分享與離席隱私防護</span>
+          <h3>螢幕分享或離席時隱藏私密資料夾的方法｜一鍵鎖定隱藏的保管庫管理</h3>
+          <p>在 Zoom、Teams、Discord 或 OBS 螢幕分享及離開座位時安全隱藏私密資料夾的步驟。解析 Windows 隱藏屬性的限制，以及一鍵鎖定保管庫的實務要點。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">生成式 AI 圖片與 SSD 空間釋放</span>
+          <h3>用加密保管庫釋放被 AI 輸出圖片與大量影音檔案塞滿的 SSD 空間</h3>
+          <p>解決 ComfyUI、Stable Diffusion 輸出圖片、遊戲錄影、螢幕截圖與大容量影音收藏塞爆內建 SSD 的困擾，介紹無須在本機建立暫存上傳複本、直接加密串流歸檔至 Google 雲端硬碟的實戰流程。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">個人資料與私密興趣檔案加密保存</span>
+          <h3>將不想被他人看到的個人資料與私密興趣檔案加密存入 Google 雲端硬碟｜釋放本機空間同時隱藏檔名</h3>
+          <p>在釋放本機儲存空間的同時，將私人相片與個人影片、語音備忘錄、電子書與數位封存（ZIP / PDF）、個人日記及家計/合約掃描檔連同檔名一併加密存入 Google 雲端硬碟的實作步驟，並整理使用條款、法規遵循與 3-2-1 備份原則。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-zh-Hant">
+      <h2 id="section-columns-zh-Hant">Google 雲端硬碟加密基礎知識與軟體比較專欄</h2>
+      <p class="section-intro">根據官方規格與實務架構，客觀說明 Google 雲端硬碟內建機制、各類加密工具差異，以及無須 WinFsp 直接開啟現有 Cryptomator 保管庫的原理。</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">加密軟體比較</span>
+          <h3>Windows 適用 Google 雲端硬碟加密軟體比較｜CryptDrive、Cryptomator、VeraCrypt 與 OneDrive 個人保存庫</h3>
+          <p>從支援作業系統、是否需安裝額外驅動程式、本機空間影響到手機搭配使用，客觀比較 Windows 上加密 Google 雲端硬碟與私密資料夾的主要選擇。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">加密基礎與步驟</span>
+          <h3>在 Windows 11 上加密 Google 雲端硬碟的方法｜用戶端加密實作步驟</h3>
+          <p>整理 Google 雲端硬碟標準加密與用戶端加密的差異，詳細說明如何不於本機建立上傳暫存複本、以檔案總管般的操作體驗管理加密檔案。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">資料夾密碼保護規格</span>
+          <h3>可以替 Google 雲端硬碟資料夾加上密碼嗎？官方規格與安全解法</h3>
+          <p>說明 Google 雲端硬碟為何沒有內建資料夾密碼鎖、僅靠共用權限在哪些情境下不足，以及加密 ZIP/7z 與加密保管庫（Vault）的差異。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Cryptomator 相容運用</span>
+          <h3>免裝 WinFsp 與同步程式直接使用 Cryptomator 保管庫｜直連 Windows 原生 Cloud Files API</h3>
+          <p>說明如何不經轉換，直接透過 Windows 原生 Cloud Files API 開啟現有的 Cryptomator 1.7 以上（Vault Format 8）保管庫，並解析復原金鑰格式差異與並行注意事項。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= KOREAN ================= -->
+  <div data-pane="ko" lang="ko">
+    <nav class="breadcrumb" aria-label="탐색 경로">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive 홈</a> &gt; <span aria-current="page">활용 가이드 목록</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>CryptDrive 활용 가이드 및 칼럼 목록</h1>
+      <p>Windows 11(64비트)에서 Google 드라이브의 개인 파일과 대용량 동영상·이미지 컬렉션을 안전하게 관리하는 실전 가이드와, 암호화 방식 및 소프트웨어 선택을 정리한 기초 칼럼입니다. 목적에 가까운 글부터 읽어 보세요.</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-ko">
+      <h2 id="section-practical-ko">용도와 목적별 실전 가이드</h2>
+      <p class="section-intro">화면 공유 전 개인 폴더 노출 방지, 생성형 AI 이미지와 대용량 동영상으로 가득 찬 내장 SSD 공간 확보, 민감한 개인 데이터 및 프라이빗 취미 파일의 암호화 보관까지 구체적인 운영 절차를 정리했습니다.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">화면 공유 · 자리 비움 대책</span>
+          <h3>화면 공유나 자리 비움 시 개인 폴더를 숨기는 방법 | 원클릭 잠금 보관함 운영</h3>
+          <p>Zoom, Teams, Discord, OBS 화면 공유나 자리를 비울 때 개인 폴더를 안전하게 숨기는 방법. Windows 숨김 파일의 한계와 원클릭 잠금 운영 포인트를 설명합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">생성형 AI 이미지 · SSD 공간 확보</span>
+          <h3>생성형 AI 출력 이미지와 대용량 동영상·이미지로 가득 찬 SSD를 비우는 암호화 보관함 워크플로</h3>
+          <p>ComfyUI·Stable Diffusion 출력 이미지, 게임 녹화, 스크린샷, 대용량 미디어 컬렉션으로 꽉 찬 내장 SSD를 확보하는 방법. 로컬 임시 업로드 복사본 없이 Google 드라이브로 직접 암호화 스트리밍 보관하는 실전 워크플로를 소개합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">개인 데이터 · 프라이빗 취미 파일 암호화</span>
+          <h3>남에게 보이고 싶지 않은 개인 데이터와 프라이빗 취미 파일을 Google 드라이브에 암호화 보관하는 방법 | 로컬 용량을 비우면서 파일명까지 비공개</h3>
+          <p>개인 사진과 가족·개인 동영상, 음성 메모, 전자책·디지털 아카이브(ZIP / PDF), 개인 일기와 가계·계약 스캔 문서 등 남에게 보이고 싶지 않은 개인 데이터를 로컬 저장 공간을 비우면서 파일명째 암호화해 Google 드라이브에 저장하는 절차. 이용약관·법령 준수와 3-2-1 백업 기본도 함께 정리했습니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-ko">
+      <h2 id="section-columns-ko">Google 드라이브 암호화 기초 지식 및 소프트웨어 비교 칼럼</h2>
+      <p class="section-intro">Google 드라이브 기본 기능의 사양과 타사 소프트웨어와의 차이, 기존 Cryptomator 보관함을 WinFsp 없이 바로 여는 원리를 공식 사양 기반으로 해설합니다.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">암호화 소프트웨어 비교</span>
+          <h3>Windows용 Google 드라이브 암호화 소프트웨어 비교 | CryptDrive · Cryptomator · VeraCrypt · OneDrive 개인 중요 보관소</h3>
+          <p>Windows에서 Google 드라이브나 개인 폴더를 암호화하는 대표 선택지를 지원 OS, 추가 드라이버 필요 여부, PC 용량 영향, 모바일 연동까지 객관적으로 비교합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">암호화 기초 · 설정 절차</span>
+          <h3>Windows 11에서 Google 드라이브를 암호화하는 방법 | 클라이언트 측 암호화 실전 가이드</h3>
+          <p>Google 드라이브 기본 암호화와 클라이언트 측 암호화의 차이를 정리하고, 로컬 저장소에 업로드용 임시 복사본을 만들지 않고 파일 탐색기처럼 운용하는 절차와 주의사항을 설명합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">폴더 비밀번호 보호 사양</span>
+          <h3>Google 드라이브 폴더에 비밀번호를 걸 수 있을까? 기본 사양과 안전한 해결책</h3>
+          <p>Google 드라이브에 공식 폴더 비밀번호 잠금 기능이 없는 이유, 공유 설정만으로는 부족한 상황, 그리고 ZIP/7z 압축과 암호화 보관함(Vault)의 차이를 알기 쉽게 해설합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Cryptomator 호환 운영</span>
+          <h3>WinFsp·동기화 앱 없이 Cryptomator 보관함 사용하는 방법 | Windows 기본 Cloud Files API 직결</h3>
+          <p>기존 Cryptomator 1.7 이상(Vault Format 8) 보관함을 변환 없이 Windows 기본 Cloud Files API로 직접 여는 방법과 복구 키 형식 차이, 병행 사용 시 주의사항을 정리합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= SPANISH ================= -->
+  <div data-pane="es" lang="es">
+    <nav class="breadcrumb" aria-label="Ruta de navegación">
+      <a href="../index.html" data-nav-page="../index.html">Inicio de CryptDrive</a> &gt; <span aria-current="page">Guías y artículos</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>Guías y artículos de CryptDrive</h1>
+      <p>Si quieres ocultar carpetas privadas al compartir pantalla o liberar espacio en tu SSD lleno de fotos y videos, empieza por las «Guías prácticas». Si dudas sobre contraseñas para carpetas o sobre qué software de cifrado elegir, consulta la sección «Fundamentos y comparativas» más abajo.</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-es">
+      <h2 id="section-practical-es">Guías prácticas por caso de uso</h2>
+      <p class="section-intro">Flujos paso a paso para evitar que aparezcan carpetas privadas al compartir pantalla, liberar un SSD interno lleno de imágenes de IA generativa y videos pesados, y guardar datos personales sensibles y archivos privados cifrados en Google Drive.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">Pantalla compartida y ausencias</span>
+          <h3>Cómo ocultar carpetas privadas al compartir pantalla o ausentarte | Bóveda con bloqueo en 1 clic</h3>
+          <p>Mantén tus carpetas privadas fuera de vista al compartir pantalla en Zoom, Teams, Discord u OBS. Explica por qué los archivos ocultos de Windows no bastan y cómo usar el bloqueo en 1 clic.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">Imágenes de IA y espacio en SSD</span>
+          <h3>Flujo con bóveda cifrada para liberar un SSD lleno de imágenes de IA y grandes bibliotecas de video o fotos</h3>
+          <p>Recupera espacio en tu SSD NVMe interno ocupado por resultados de ComfyUI y Stable Diffusion, grabaciones de juegos, capturas y archivos multimedia pesados, subiendo directamente cifrado a Google Drive sin crear copias locales temporales.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">Datos personales sensibles y archivos privados</span>
+          <h3>Cómo guardar datos personales sensibles y archivos privados cifrados en Google Drive | Libera almacenamiento local ocultando los nombres de archivo</h3>
+          <p>Guarda fotos y videos privados, notas de voz, libros electrónicos y archivos digitales (ZIP / PDF), diarios personales y documentos escaneados cifrando nombres y contenido en Google Drive mientras liberas almacenamiento local, junto con el cumplimiento legal/de términos y la regla de respaldo 3-2-1.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-es">
+      <h2 id="section-columns-es">Fundamentos y comparativas de cifrado para Google Drive</h2>
+      <p class="section-intro">Artículos basados en especificaciones oficiales sobre las funciones nativas de Google Drive, comparativas objetivas de herramientas y cómo abrir bóvedas de Cryptomator existentes directamente con la API Cloud Files de Windows sin WinFsp.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">Comparativa de cifrado</span>
+          <h3>Comparativa de software de cifrado de Google Drive para Windows | CryptDrive, Cryptomator, VeraCrypt y Almacén personal de OneDrive</h3>
+          <p>Comparativa objetiva de las principales opciones para cifrar Google Drive y carpetas privadas en Windows: sistemas compatibles, controladores adicionales, impacto en el almacenamiento local y acceso móvil.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">Fundamentos y configuración</span>
+          <h3>Cómo cifrar Google Drive en Windows 11 | Pasos prácticos para el cifrado del lado del cliente</h3>
+          <p>Aclara la diferencia entre el cifrado estándar de Google Drive y el cifrado del lado del cliente, y muestra cómo trabajar como en el Explorador de archivos cifrando y subiendo sin copias locales temporales.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">Contraseña para carpetas</span>
+          <h3>¿Se puede proteger una carpeta de Google Drive con contraseña? Límites oficiales y soluciones seguras</h3>
+          <p>Explica por qué Google Drive no incluye contraseña por carpeta, cuándo no bastan los permisos de uso compartido y en qué se diferencian los archivos ZIP/7z de una bóveda cifrada.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Compatibilidad con Cryptomator</span>
+          <h3>Cómo usar bóvedas de Cryptomator sin WinFsp ni apps de sincronización | API Cloud Files nativa de Windows</h3>
+          <p>Cómo abrir bóvedas existentes de Cryptomator 1.7+ (Vault Format 8) sin conversión mediante la API nativa Windows Cloud Files, además de diferencias en claves de recuperación y consejos de uso paralelo.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= PORTUGUESE (BRAZIL) ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+    <nav class="breadcrumb" aria-label="Navegação estrutural">
+      <a href="../index.html" data-nav-page="../index.html">Início do CryptDrive</a> &gt; <span aria-current="page">Guias e artigos</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>Guias e artigos do CryptDrive</h1>
+      <p>Quer ocultar pastas privadas ao compartilhar a tela ou liberar espaço em um SSD cheio de fotos e vídeos? Comece pelos "Guias práticos". Se estiver em dúvida sobre senhas para pastas ou escolha de software de criptografia, confira a seção "Fundamentos e comparativos" abaixo.</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-pt-BR">
+      <h2 id="section-practical-pt-BR">Guias práticos por objetivo</h2>
+      <p class="section-intro">Passos práticos para evitar exposição de pastas privadas ao compartilhar tela, liberar espaço no SSD interno cheio de imagens de IA generativa e vídeos grandes, e guardar dados pessoais sensíveis e arquivos privados criptografados no Google Drive.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">Compartilhamento de tela e ausências</span>
+          <h3>Como ocultar pastas privadas ao compartilhar tela ou sair da mesa | Cofre com bloqueio em 1 clique</h3>
+          <p>Mantenha pastas privadas fora de vista em chamadas no Zoom, Teams, Discord ou OBS. Mostra os pontos fracos de pastas ocultas do Windows e como usar o bloqueio em 1 clique.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">Imagens de IA e espaço no SSD</span>
+          <h3>Fluxo com cofre criptografado para liberar um SSD cheio de imagens de IA e grandes coleções de vídeo e fotos</h3>
+          <p>Recupere espaço no SSD NVMe ocupado por saídas do ComfyUI e Stable Diffusion, gravações de jogos, capturas de tela e grandes bibliotecas de mídia, enviando direto e criptografado para o Google Drive sem cópias temporárias locais.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">Dados pessoais sensíveis e arquivos privados</span>
+          <h3>Como armazenar dados pessoais sensíveis e arquivos privados criptografados no Google Drive | Libere espaço local ocultando os nomes dos arquivos</h3>
+          <p>Armazene fotos e vídeos privados, gravações de voz, e-books e arquivos digitais (ZIP / PDF), diários pessoais e documentos digitalizados criptografando nomes e conteúdo no Google Drive enquanto libera espaço local — com orientações de conformidade legal/termos e backup 3-2-1.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-pt-BR">
+      <h2 id="section-columns-pt-BR">Fundamentos e comparativos de criptografia no Google Drive</h2>
+      <p class="section-intro">Artigos objetivos sobre os recursos padrão do Google Drive, comparativos de ferramentas de criptografia e como abrir cofres existentes do Cryptomator diretamente pela Windows Cloud Files API sem WinFsp.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">Comparativo de ferramentas</span>
+          <h3>Comparativo de softwares de criptografia do Google Drive para Windows | CryptDrive, Cryptomator, VeraCrypt e Cofre Pessoal do OneDrive</h3>
+          <p>Comparação objetiva das principais formas de criptografar o Google Drive e pastas privadas no Windows — cobrindo compatibilidade, drivers extras, uso de disco local e acesso no celular.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">Fundamentos e configuração</span>
+          <h3>Como criptografar o Google Drive no Windows 11 | Passos práticos de criptografia no cliente</h3>
+          <p>Esclarece a diferença entre a criptografia padrão do Google Drive e a criptografia no lado do cliente, mostrando como usar o Explorador de Arquivos sem criar cópias locais temporárias no upload.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">Senha em pastas</span>
+          <h3>É possível colocar senha em uma pasta do Google Drive? Limites oficiais e alternativas seguras</h3>
+          <p>Explica por que o Google Drive não oferece senha por pasta, quando as permissões de compartilhamento não bastam e qual a diferença entre arquivos ZIP/7z e um cofre criptografado.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Compatibilidade com Cryptomator</span>
+          <h3>Como usar cofres do Cryptomator sem WinFsp nem apps de sincronização | Windows Cloud Files API direta</h3>
+          <p>Como abrir cofres existentes do Cryptomator 1.7+ (Vault Format 8) sem conversão via Windows Cloud Files API nativa, incluindo formatos de chave de recuperação e uso paralelo.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= FRENCH ================= -->
+  <div data-pane="fr" lang="fr">
+    <nav class="breadcrumb" aria-label="Fil d’Ariane">
+      <a href="../index.html" data-nav-page="../index.html">Accueil CryptDrive</a> &gt; <span aria-current="page">Guides et articles</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>Guides et articles CryptDrive</h1>
+      <p>Besoin de masquer des dossiers privés avant un partage d’écran ou de libérer un SSD saturé par des photos et vidéos ? Rendez-vous dans les « Guides pratiques ». Pour comparer les outils ou comprendre le chiffrement sur Google Drive, parcourez la section « Fondamentaux et comparatifs » ci-dessous.</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-fr">
+      <h2 id="section-practical-fr">Guides pratiques par cas d’usage</h2>
+      <p class="section-intro">Des procédures concrètes pour masquer vos dossiers privés avant un partage d’écran, libérer un SSD interne rempli d’images IA et de vidéos volumineuses, et stocker vos données personnelles sensibles et fichiers privés chiffrés sur Google Drive.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">Partage d’écran et absence</span>
+          <h3>Comment masquer des dossiers privés lors d’un partage d’écran ou d’une absence | Verrouillage du coffre en 1 clic</h3>
+          <p>Gardez vos dossiers privés hors de vue sur Zoom, Teams, Discord ou OBS. Explique les limites des dossiers cachés de Windows et l’utilisation du verrouillage en 1 clic.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">Images IA et espace SSD</span>
+          <h3>Méthode par coffre chiffré pour libérer un SSD rempli d’images IA et de lourdes bibliothèques photo ou vidéo</h3>
+          <p>Récupérez l’espace de votre SSD NVMe saturé par les sorties ComfyUI et Stable Diffusion, les captures de jeu et les grandes médiathèques, grâce au chiffrement et au transfert direct vers Google Drive sans copie locale temporaire.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">Données personnelles sensibles et fichiers privés</span>
+          <h3>Comment stocker ses données personnelles sensibles et fichiers privés chiffrés sur Google Drive | Libérer de l'espace local en masquant les noms de fichiers</h3>
+          <p>Archivez photos et vidéos privées, mémos vocaux, livres numériques et archives (ZIP / PDF), journaux intimes et documents administratifs scannés sur Google Drive en chiffrant noms et contenus tout en libérant votre SSD — avec les règles de conformité et de sauvegarde 3-2-1.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-fr">
+      <h2 id="section-columns-fr">Fondamentaux du chiffrement Google Drive et comparatifs</h2>
+      <p class="section-intro">Articles factuels sur les fonctions standard de Google Drive, comparatifs objectifs d’outils et ouverture directe de coffres Cryptomator existants via l’API Windows Cloud Files sans WinFsp.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">Comparatif d’outils</span>
+          <h3>Comparatif des logiciels de chiffrement Google Drive pour Windows | CryptDrive, Cryptomator, VeraCrypt et Coffre-fort OneDrive</h3>
+          <p>Comparaison objective des principales solutions pour chiffrer Google Drive et vos dossiers privés sous Windows : systèmes pris en charge, pilotes requis, espace local et accès mobile.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">Bases et mise en place</span>
+          <h3>Comment chiffrer Google Drive sur Windows 11 | Étapes pratiques du chiffrement côté client</h3>
+          <p>Distingue le chiffrement serveur par défaut de Google Drive du chiffrement côté client, et détaille une utilisation fluide dans l’Explorateur sans copies temporaires locales lors du téléversement.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">Mot de passe sur dossier</span>
+          <h3>Peut-on protéger un dossier Google Drive par mot de passe ? Limites officielles et solutions sûres</h3>
+          <p>Explique pourquoi Google Drive n’offre pas de mot de passe par dossier, quand les permissions de partage ne suffisent pas et ce qui distingue un coffre chiffré d’une archive ZIP/7z.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Compatibilité Cryptomator</span>
+          <h3>Utiliser des coffres Cryptomator sans WinFsp ni application de synchronisation | API Windows Cloud Files directe</h3>
+          <p>Comment ouvrir vos coffres Cryptomator 1.7+ (Vault Format 8) sans conversion via l’API Windows Cloud Files native, ainsi que les formats de clé de récupération et conseils de cohabitation.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= GERMAN ================= -->
+  <div data-pane="de" lang="de">
+    <nav class="breadcrumb" aria-label="Brotkrümelnavigation">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive Start</a> &gt; <span aria-current="page">Ratgeber &amp; Artikel</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>CryptDrive Ratgeber &amp; Artikel</h1>
+      <p>Praxisanleitungen für die sichere Verwaltung privater Dateien und großer Foto- oder Videobestände auf Google Drive unter Windows 11 (64-Bit) sowie Grundlagenartikel zu Verschlüsselungsverfahren und Software-Vergleichen. Wählen Sie einfach das Thema, das am besten zu Ihrem Ziel passt.</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-de">
+      <h2 id="section-practical-de">Praxisleitfäden nach Anwendungsfall</h2>
+      <p class="section-intro">Konkrete Schritt-für-Schritt-Workflows: private Ordner vor Bildschirmfreigaben verbergen, eine durch KI-Bilder und große Videos gefüllte interne SSD entlasten sowie sensible persönliche Daten und private Hobby-Dateien verschlüsselt auf Google Drive archivieren.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">Bildschirmfreigabe &amp; Arbeitsplatz-Schutz</span>
+          <h3>Private Ordner bei Bildschirmfreigabe oder Abwesenheit ausblenden | Tresor-Workflow mit 1-Klick-Sperre</h3>
+          <p>Private Ordner bei Zoom-, Teams-, Discord- oder OBS-Bildschirmfreigaben sicher aus dem Blickfeld nehmen. Zeigt die Schwächen versteckter Windows-Ordner und den Einsatz der 1-Klick-Sperre.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">KI-Bilder &amp; SSD-Speicher freigeben</span>
+          <h3>Verschlüsselter Tresor-Workflow für volle SSDs durch KI-Ausgaben und große Video- oder Bildsammlungen</h3>
+          <p>Interne NVMe-SSDs von ComfyUI- und Stable-Diffusion-Ausgaben, Spielaufnahmen, Screenshots und großen Mediensammlungen befreien — mit direkter verschlüsselter Übertragung zu Google Drive ohne lokale Zwischenkopien beim Hochladen.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">Sensible Privatdaten &amp; private Hobby-Dateien</span>
+          <h3>Sensible persönliche Daten und private Hobby-Dateien verschlüsselt in Google Drive speichern | Lokalen Speicher freigeben und Dateinamen verbergen</h3>
+          <p>Private Fotos und persönliche Videos, Sprachmemos, E-Books und digitale Archive (ZIP / PDF), Tagebücher sowie Haushalts- oder Vertragsscans lokal platzsparend und samt Dateinamen verschlüsselt auf Google Drive ablegen — inklusive rechtlicher Hinweise, Nutzungsbedingungen und 3-2-1-Backup-Regel.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-de">
+      <h2 id="section-columns-de">Grundlagen der Google-Drive-Verschlüsselung &amp; Vergleiche</h2>
+      <p class="section-intro">Faktenbasierte Artikel zu den Standardfunktionen von Google Drive, objektive Software-Vergleiche und die direkte Nutzung bestehender Cryptomator-Tresore über die Windows Cloud Files API ganz ohne WinFsp.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">Software-Vergleich</span>
+          <h3>Google-Drive-Verschlüsselung für Windows im Vergleich | CryptDrive, Cryptomator, VeraCrypt &amp; OneDrive Persönlicher Tresor</h3>
+          <p>Objektiver Vergleich der wichtigsten Lösungen zum Verschlüsseln von Google Drive und privaten Ordnern unter Windows — von Systemanforderungen über Zusatztreiber und lokalen Speicherbedarf bis zur mobilen Nutzung.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">Grundlagen &amp; Einrichtung</span>
+          <h3>Google Drive unter Windows 11 verschlüsseln | Praxisanleitung für clientseitige Verschlüsselung</h3>
+          <p>Erklärt den Unterschied zwischen der Standardverschlüsselung von Google Drive und clientseitiger Verschlüsselung und zeigt den Explorer-nahen Ablauf ohne temporäre lokale Upload-Kopien.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">Ordner-Passwortschutz</span>
+          <h3>Kann man einen Google-Drive-Ordner mit einem Passwort schützen? Standardverhalten &amp; sichere Alternativen</h3>
+          <p>Warum Google Drive keinen eingebauten Passwortschutz pro Ordner bietet, wann Freigabeeinstellungen nicht ausreichen und worin sich verschlüsselte Tresore von ZIP/7z-Archiven unterscheiden.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Cryptomator-Kompatibilität</span>
+          <h3>Cryptomator-Tresore ohne WinFsp und Sync-App nutzen | Direkt über die Windows Cloud Files API</h3>
+          <p>Wie Sie bestehende Tresore ab Cryptomator 1.7 (Vault Format 8) ohne Konvertierung direkt über die Windows Cloud Files API öffnen — inklusive Unterschieden bei Wiederherstellungsschlüsseln und Hinweisen zum Parallelbetrieb.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= INDONESIAN ================= -->
+  <div data-pane="id" lang="id">
+    <nav class="breadcrumb" aria-label="Navigasi breadcrumb">
+      <a href="../index.html" data-nav-page="../index.html">Beranda CryptDrive</a> &gt; <span aria-current="page">Panduan &amp; Artikel</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>Panduan &amp; Artikel CryptDrive</h1>
+      <p>Ingin menyembunyikan folder pribadi saat berbagi layar atau melegakan SSD yang penuh foto dan video? Mulai dari "Panduan Praktis". Jika masih mempertimbangkan kata sandi folder atau pilihan perangkat lunak enkripsi, baca bagian "Dasar &amp; Perbandingan" di bawah.</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-id">
+      <h2 id="section-practical-id">Panduan Praktis Berdasarkan Kebutuhan</h2>
+      <p class="section-intro">Alur kerja langkah demi langkah untuk menjaga privasi saat berbagi layar, membebaskan SSD internal yang penuh gambar AI generatif dan video besar, serta menyimpan data pribadi sensitif dan file hobi pribadi secara terenkripsi di Google Drive.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">Berbagi Layar &amp; Saat Meninggalkan PC</span>
+          <h3>Cara Menyembunyikan Folder Pribadi Saat Berbagi Layar atau Meninggalkan PC | Kunci Brankas 1 Klik</h3>
+          <p>Jaga folder pribadi tetap tersembunyi saat berbagi layar di Zoom, Teams, Discord, atau OBS. Menjelaskan kelemahan folder tersembunyi bawaan Windows dan cara kerja kunci 1 klik.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">Gambar AI &amp; Ruang SSD</span>
+          <h3>Alur Kerja Brankas Terenkripsi untuk Melegakan SSD yang Penuh Output AI dan Koleksi Video/Foto Besar</h3>
+          <p>Bebaskan ruang SSD NVMe internal yang dipenuhi output ComfyUI dan Stable Diffusion, rekaman game, tangkapan layar, serta koleksi media besar dengan enkripsi dan unggahan langsung ke Google Drive tanpa salinan sementara lokal.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">Data Pribadi Sensitif &amp; File Hobi Pribadi</span>
+          <h3>Cara Menyimpan Data Pribadi Sensitif dan File Hobi Pribadi Terenkripsi di Google Drive | Hemat Ruang Lokal Sambil Menyembunyikan Nama File</h3>
+          <p>Simpan foto dan video pribadi, catatan suara, e-book serta arsip digital (ZIP / PDF), buku harian pribadi, dan pindaian dokumen keluarga/kontrak di Google Drive dengan nama dan isi terenkripsi sambil menghemat ruang lokal — lengkap dengan kepatuhan hukum/ketentuan dan prinsip backup 3-2-1.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-id">
+      <h2 id="section-columns-id">Dasar Enkripsi Google Drive &amp; Perbandingan Perangkat Lunak</h2>
+      <p class="section-intro">Artikel berbasis spesifikasi resmi tentang fitur bawaan Google Drive, perbandingan objektif aplikasi enkripsi, dan cara membuka brankas Cryptomator yang sudah ada langsung lewat Windows Cloud Files API tanpa WinFsp.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">Perbandingan Aplikasi Enkripsi</span>
+          <h3>Perbandingan Aplikasi Enkripsi Google Drive untuk Windows | CryptDrive, Cryptomator, VeraCrypt &amp; OneDrive Personal Vault</h3>
+          <p>Perbandingan objektif pilihan utama untuk mengenkripsi Google Drive dan folder pribadi di Windows — mencakup dukungan OS, driver tambahan, konsumsi penyimpanan lokal, dan akses seluler.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">Dasar &amp; Panduan Enkripsi</span>
+          <h3>Cara Mengenkripsi Google Drive di Windows 11 | Langkah Praktis Enkripsi Sisi Klien</h3>
+          <p>Menjelaskan perbedaan enkripsi standar Google Drive dan enkripsi sisi klien, serta cara bekerja seperti File Explorer sambil mengunggah terenkripsi tanpa salinan sementara lokal.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">Kata Sandi Folder</span>
+          <h3>Bisakah Folder Google Drive Diberi Kata Sandi? Batasan Bawaan &amp; Solusi Lebih Aman</h3>
+          <p>Menjelaskan mengapa Google Drive tidak menyediakan kunci kata sandi per folder, kapan izin berbagi saja tidak cukup, dan perbedaan arsip ZIP/7z dengan brankas terenkripsi.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Kompatibilitas Cryptomator</span>
+          <h3>Cara Menggunakan Brankas Cryptomator Tanpa WinFsp atau Aplikasi Sinkronisasi | Langsung via Windows Cloud Files API</h3>
+          <p>Cara membuka brankas Cryptomator 1.7+ (Vault Format 8) yang sudah ada tanpa konversi melalui Windows Cloud Files API bawaan, beserta format kunci pemulihan dan catatan penggunaan berdampingan.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= THAI ================= -->
+  <div data-pane="th" lang="th">
+    <nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+      <a href="../index.html" data-nav-page="../index.html">หน้าแรก CryptDrive</a> &gt; <span aria-current="page">คู่มือใช้งานและบทความ</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>คู่มือใช้งานและบทความ CryptDrive</h1>
+      <p>หากต้องการซ่อนโฟลเดอร์ส่วนตัวก่อนแชร์หน้าจอ หรือคืนพื้นที่ SSD ที่เต็มไปด้วยภาพและวิดีโอ เริ่มต้นได้ที่ "คู่มือปฏิบัติ" หากกำลังเปรียบเทียบวิธีตั้งรหัสผ่านโฟลเดอร์หรือเลือกซอฟต์แวร์เข้ารหัส ดูต่อที่ "ความรู้พื้นฐานและบทความเปรียบเทียบ" ด้านล่าง</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-th">
+      <h2 id="section-practical-th">คู่มือปฏิบัติตามวัตถุประสงค์การใช้งาน</h2>
+      <p class="section-intro">ขั้นตอนใช้งานจริงตั้งแต่การซ่อนโฟลเดอร์ส่วนตัวก่อนแชร์หน้าจอ การคืนพื้นที่ SSD ภายในที่เต็มด้วยภาพจาก AI และวิดีโอขนาดใหญ่ ไปจนถึงการเก็บข้อมูลส่วนตัวที่สำคัญและไฟล์งานอดิเรกส่วนตัวแบบเข้ารหัสบน Google Drive</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">แชร์หน้าจอและการลุกจากโต๊ะ</span>
+          <h3>วิธีซ่อนโฟลเดอร์ส่วนตัวเมื่อแชร์หน้าจอหรือลุกจากโต๊ะ | ล็อกตู้นิรภัยในคลิกเดียว</h3>
+          <p>ซ่อนโฟลเดอร์ส่วนตัวอย่างปลอดภัยระหว่างแชร์หน้าจอใน Zoom, Teams, Discord หรือ OBS พร้อมอธิบายข้อจำกัดของไฟล์ที่ซ่อนใน Windows และแนวทางล็อกด้วยคลิกเดียว</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">ภาพจาก AI และคืนพื้นที่ SSD</span>
+          <h3>เวิร์กโฟลว์ตู้นิรภัยเข้ารหัสเพื่อคืนพื้นที่ SSD ที่เต็มไปด้วยภาพจาก AI และคลังวิดีโอหรือภาพขนาดใหญ่</h3>
+          <p>คืนพื้นที่ SSD NVMe ภายในที่ถูกใช้ไปกับภาพจาก ComfyUI และ Stable Diffusion คลิปอัดหน้าจอเกม ภาพหน้าจอ และคลังสื่อขนาดใหญ่ ด้วยการเข้ารหัสและส่งตรงไปยัง Google Drive โดยไม่สร้างไฟล์สำเนาชั่วคราวในเครื่อง</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">ข้อมูลส่วนตัวสำคัญและไฟล์งานอดิเรกส่วนตัว</span>
+          <h3>วิธีเก็บข้อมูลส่วนตัวที่สำคัญและไฟล์งานอดิเรกส่วนตัวแบบเข้ารหัสบน Google Drive | คืนพื้นที่เครื่องพร้อมซ่อนชื่อไฟล์</h3>
+          <p>ขั้นตอนเก็บภาพถ่ายและวิดีโอส่วนตัว บันทึกเสียง อีบุ๊กและคลังเอกสารดิจิทัล (ZIP / PDF) ไดอารี่ส่วนตัว และไฟล์สแกนเอกสารครอบครัวหรือสัญญาแบบเข้ารหัสทั้งชื่อและเนื้อหาบน Google Drive พร้อมคืนพื้นที่เครื่อง การปฏิบัติตามกฎหมาย/ข้อกำหนด และหลักสำรองข้อมูล 3-2-1</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-th">
+      <h2 id="section-columns-th">ความรู้พื้นฐานการเข้ารหัส Google Drive และบทความเปรียบเทียบ</h2>
+      <p class="section-intro">บทความอ้างอิงสเปกทางการเกี่ยวกับฟีเจอร์มาตรฐานของ Google Drive การเปรียบเทียบซอฟต์แวร์เข้ารหัสอย่างเป็นกลาง และวิธีเปิดตู้นิรภัย Cryptomator เดิมผ่าน Windows Cloud Files API โดยไม่ต้องลง WinFsp</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">เปรียบเทียบซอฟต์แวร์เข้ารหัส</span>
+          <h3>เปรียบเทียบซอฟต์แวร์เข้ารหัส Google Drive บน Windows | CryptDrive, Cryptomator, VeraCrypt และ OneDrive Personal Vault</h3>
+          <p>เปรียบเทียบทางเลือกหลักสำหรับการเข้ารหัส Google Drive และโฟลเดอร์ส่วนตัวบน Windows ทั้งระบบที่รองรับ ไดรเวอร์เสริม ผลต่อพื้นที่เครื่อง และการใช้งานร่วมกับมือถือ</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">พื้นฐานและขั้นตอนการเข้ารหัส</span>
+          <h3>วิธีเข้ารหัส Google Drive บน Windows 11 | ขั้นตอนใช้งานจริงของการเข้ารหัสฝั่งไคลเอนต์</h3>
+          <p>แยกความแตกต่างระหว่างการเข้ารหัสมาตรฐานของ Google Drive กับการเข้ารหัสฝั่งไคลเอนต์ พร้อมขั้นตอนใช้งานเหมือน File Explorer โดยไม่สร้างสำเนาชั่วคราวในเครื่องขณะอัปโหลด</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">รหัสผ่านสำหรับโฟลเดอร์</span>
+          <h3>ตั้งรหัสผ่านให้โฟลเดอร์ใน Google Drive ได้ไหม? ข้อจำกัดมาตรฐานและทางออกที่ปลอดภัย</h3>
+          <p>อธิบายเหตุผลที่ Google Drive ไม่มีระบบล็อกรหัสผ่านรายโฟลเดอร์ สถานการณ์ที่สิทธิ์การแชร์อย่างเดียวไม่เพียงพอ และความต่างระหว่างไฟล์ ZIP/7z กับตู้นิรภัยเข้ารหัส</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">ความเข้ากันได้กับ Cryptomator</span>
+          <h3>วิธีใช้ตู้นิรภัย Cryptomator โดยไม่ต้องลง WinFsp หรือแอปซิงก์ | เชื่อมต่อ Windows Cloud Files API โดยตรง</h3>
+          <p>วิธีเปิดตู้นิรภัย Cryptomator 1.7+ (Vault Format 8) ที่มีอยู่เดิมโดยไม่ต้องแปลงไฟล์ผ่าน Windows Cloud Files API ในตัว พร้อมความต่างของคีย์กู้คืนและข้อควรระวังเมื่อใช้งานควบคู่กัน</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= VIETNAMESE ================= -->
+  <div data-pane="vi" lang="vi">
+    <nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="../index.html" data-nav-page="../index.html">Trang chủ CryptDrive</a> &gt; <span aria-current="page">Hướng dẫn &amp; Bài viết</span>
+    </nav>
+
+    <section class="masthead">
+      <h1>Hướng dẫn &amp; Bài viết CryptDrive</h1>
+      <p>Muốn ẩn thư mục riêng tư trước khi chia sẻ màn hình hoặc giải phóng SSD đầy ảnh và video? Hãy bắt đầu từ «Hướng dẫn thực hành». Nếu bạn đang tìm hiểu cách đặt mật khẩu thư mục hoặc so sánh phần mềm mã hóa, hãy xem mục «Kiến thức nền tảng &amp; So sánh» bên dưới.</p>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-practical-vi">
+      <h2 id="section-practical-vi">Hướng dẫn thực hành theo mục đích sử dụng</h2>
+      <p class="section-intro">Quy trình từng bước giúp ẩn thư mục riêng tư trước khi chia sẻ màn hình, giải phóng ổ SSD gắn trong đầy ảnh AI tạo sinh và video dung lượng lớn, cũng như lưu trữ dữ liệu cá nhân nhạy cảm và tệp sở thích riêng tư được mã hóa trên Google Drive.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
+          <span class="guide-meta">Chia sẻ màn hình &amp; Khi rời bàn làm việc</span>
+          <h3>Cách ẩn thư mục riêng tư khi chia sẻ màn hình hoặc rời máy | Khóa kho lưu trữ chỉ với 1 lần nhấn</h3>
+          <p>Giữ thư mục riêng tư ngoài tầm nhìn khi chia sẻ màn hình trên Zoom, Teams, Discord hoặc OBS. Giải thích hạn chế của thuộc tính ẩn trên Windows và cách vận hành khóa 1 chạm.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">
+          <span class="guide-meta">Ảnh AI &amp; Giải phóng SSD</span>
+          <h3>Quy trình kho mã hóa giúp giải phóng SSD đầy ảnh xuất từ AI và thư viện video, hình ảnh dung lượng lớn</h3>
+          <p>Lấy lại dung lượng SSD NVMe bị chiếm bởi ảnh xuất ComfyUI và Stable Diffusion, video quay game, ảnh chụp màn hình và kho media lớn bằng cách mã hóa và tải thẳng lên Google Drive không tạo bản sao tạm trên máy.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">
+          <span class="guide-meta">Dữ liệu cá nhân nhạy cảm &amp; Tệp sở thích riêng tư</span>
+          <h3>Cách lưu trữ dữ liệu cá nhân nhạy cảm và tệp sở thích riêng tư được mã hóa trên Google Drive | Giải phóng bộ nhớ máy và ẩn tên tệp</h3>
+          <p>Lưu ảnh và video riêng tư, ghi âm cá nhân, sách điện tử và kho lưu trữ số (ZIP / PDF), nhật ký cá nhân cùng bản quét giấy tờ gia đình/hợp đồng lên Google Drive với cả tên lẫn nội dung được mã hóa trong khi giải phóng ổ cứng — kèm nguyên tắc tuân thủ pháp luật/điều khoản và sao lưu 3-2-1.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub-section" aria-labelledby="section-columns-vi">
+      <h2 id="section-columns-vi">Kiến thức nền tảng &amp; So sánh phần mềm mã hóa Google Drive</h2>
+      <p class="section-intro">Bài viết dựa trên thông số chính thức về tính năng mặc định của Google Drive, so sánh khách quan các công cụ mã hóa và cách mở kho Cryptomator hiện có trực tiếp qua Windows Cloud Files API mà không cần WinFsp.</p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
+          <span class="guide-meta">So sánh phần mềm mã hóa</span>
+          <h3>So sánh phần mềm mã hóa Google Drive cho Windows | CryptDrive, Cryptomator, VeraCrypt &amp; OneDrive Personal Vault</h3>
+          <p>So sánh khách quan các lựa chọn phổ biến để mã hóa Google Drive và thư mục riêng tư trên Windows — từ hệ điều hành hỗ trợ, trình điều khiển bổ sung, tác động dung lượng máy đến truy cập trên điện thoại.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">
+          <span class="guide-meta">Nền tảng &amp; Cách thiết lập</span>
+          <h3>Cách mã hóa Google Drive trên Windows 11 | Các bước mã hóa phía máy khách thực tế</h3>
+          <p>Làm rõ khác biệt giữa mã hóa mặc định của Google Drive và mã hóa phía máy khách, hướng dẫn thao tác như File Explorer trong khi mã hóa và tải lên không tạo bản sao tạm cục bộ.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">
+          <span class="guide-meta">Mật khẩu cho thư mục</span>
+          <h3>Có thể đặt mật khẩu cho thư mục Google Drive không? Giới hạn mặc định &amp; Giải pháp an toàn</h3>
+          <p>Giải thích vì sao Google Drive không có khóa mật khẩu cho từng thư mục, khi nào quyền chia sẻ là chưa đủ và sự khác biệt giữa tệp nén ZIP/7z với kho lưu trữ mã hóa.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+
+        <a class="guide-card" href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">
+          <span class="guide-meta">Tương thích Cryptomator</span>
+          <h3>Cách dùng kho Cryptomator không cần WinFsp hay ứng dụng đồng bộ | Kết nối trực tiếp Windows Cloud Files API</h3>
+          <p>Cách mở kho Cryptomator 1.7+ (Vault Format 8) sẵn có mà không cần chuyển đổi thông qua Windows Cloud Files API gốc, kèm khác biệt định dạng khóa khôi phục và lưu ý dùng song song.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <section class="cta-box" aria-labelledby="cta-heading">
+    <h2 id="cta-heading">
+      <span data-pane="ja">まずは体験版で触ってみよう</span>
+      <span data-pane="en">Try CryptDrive for free</span>
+      <span data-pane="zh-Hans">先试试免费体验版</span>
+      <span data-pane="zh-Hant">先試試免費體驗版</span>
+      <span data-pane="ko">먼저 체험판을 사용해 보세요</span>
+      <span data-pane="es">Prueba CryptDrive gratis</span>
+      <span data-pane="pt-BR">Experimente o CryptDrive grátis</span>
+      <span data-pane="fr">Essayez CryptDrive gratuitement</span>
+      <span data-pane="de">CryptDrive kostenlos ausprobieren</span>
+      <span data-pane="id">Coba CryptDrive gratis</span>
+      <span data-pane="th">ทดลองใช้ CryptDrive ฟรี</span>
+      <span data-pane="vi">Dùng thử CryptDrive miễn phí</span>
+    </h2>
+    <p>
+      <span data-pane="ja">Microsoft Store から無料体験版をダウンロードし、初回ウィザードの「設定せずにデモ保管庫を試す」を押せば、キーも Google ログインもなしでパスワード <code>demo</code> の閲覧専用「デモ保管庫」を開けます。本物の <code>.c9r</code> ファイルを復号して『暗号化よもやま話』を読んでみてください。自分の保管庫を使うときは購入前に OAuth 接続キーを簡易確認し、アプリ内で買い切り製品版を購入後に Google ログインして利用します。</span>
+      <span data-pane="en">Download CryptDrive for free from Microsoft Store. Click "Try Demo Vault without setup" in the first-launch wizard to explore the online-fetched read-only Demo Vault with real <code>.c9r</code> files and the developer’s notes on encryption—no API key and no Google login required. For your own vaults, run the pre-purchase OAuth key quick check, buy the full version once in the app (no subscription; purchase stays locked until the key check succeeds), and sign in with Google after purchase.</span>
+      <span data-pane="zh-Hans">从 Microsoft Store 免费下载 CryptDrive，在首次设置向导中点击“免设置试用演示保险库”，无需密钥也无需登录 Google，即可直接体验在线只读演示保险库中的真实 <code>.c9r</code> 文件解密，还能阅读开发者的《加密漫谈》。若要使用自己的保险库，在购买前完成 OAuth 连接密钥快速检查，于应用内一次性买断正式版（无订阅，检查通过前无法购买以防误购），并在购买后登录 Google。</span>
+      <span data-pane="zh-Hant">從 Microsoft Store 免費下載 CryptDrive，於首次設定精靈中點擊「免設定試用示範保管庫」，不需金鑰也不用登入 Google，就能直接體驗線上唯讀示範保管庫中的真實 <code>.c9r</code> 檔案解密，還能閱讀開發者的《加密漫談》。若要使用自己的保管庫，於購買前完成 OAuth 連線金鑰快速檢查，於應用程式內一次買斷正式版（無訂閱，檢查通過前無法購買以免誤購），並於購買後登入 Google。</span>
+      <span data-pane="ko">Microsoft Store에서 CryptDrive를 무료로 다운로드하세요. 최초 설정 마법사에서 ‘설정 없이 데모 보관함 체험하기’를 누르면 API 키도 Google 로그인도 없이 온라인 읽기 전용 데모 보관함에서 실제 <code>.c9r</code> 파일 복호화와 개발자의 암호화 이야기를 바로 체험할 수 있습니다. 본인 보관함을 쓰려면 구매 전에 OAuth 연결 키를 간단 확인하고 구독 없이 앱에서 한 번만 결제한 뒤(키 확인 전에는 구매 버튼 잠금) Google에 로그인합니다.</span>
+      <span data-pane="es">Descarga CryptDrive gratis desde Microsoft Store. Haz clic en «Probar demo» en el asistente inicial para explorar la Bóveda de demostración en línea de solo lectura (contraseña <code>demo</code>) con archivos <code>.c9r</code> reales y las notas del desarrollador sobre cifrado, sin clave de API ni inicio de sesión en Google. Para tus propias bóvedas, realiza la verificación rápida de la clave OAuth antes de comprar, adquiere la licencia completa de pago único dentro de la app (sin suscripción; la compra queda bloqueada hasta superar la verificación) e inicia sesión en Google después.</span>
+      <span data-pane="pt-BR">Baixe o CryptDrive gratuitamente na Microsoft Store. Clique em "Testar demonstração" no assistente inicial para explorar o Cofre de Demonstração on-line somente leitura (senha <code>demo</code>) com arquivos <code>.c9r</code> reais e as notas do desenvolvedor sobre criptografia — sem chave de API nem login do Google. Para seus próprios cofres, faça a verificação rápida da chave OAuth antes de comprar, adquira a licença completa com pagamento único no app (sem assinatura; a compra só é liberada após a verificação) e faça login no Google depois.</span>
+      <span data-pane="fr">Téléchargez CryptDrive gratuitement sur le Microsoft Store. Cliquez sur « Essayer la démo » dans l’assistant de démarrage pour explorer le Coffre de démonstration en ligne en lecture seule (mot de passe <code>demo</code>), avec de vrais fichiers <code>.c9r</code> et les notes du développeur sur le chiffrement — sans clé API ni connexion Google. Pour vos propres coffres, lancez la vérification rapide de la clé OAuth avant l’achat, achetez la licence complète en paiement unique dans l’app (sans abonnement ; l’achat reste verrouillé tant que la vérification n’a pas réussi), puis connectez-vous à Google.</span>
+      <span data-pane="de">Laden Sie CryptDrive kostenlos aus dem Microsoft Store herunter. Klicken Sie im Einrichtungsassistenten auf „Demo-Tresor ohne Einrichtung testen“, um ganz ohne Schlüssel und ohne Google-Anmeldung echte <code>.c9r</code>-Dateien im online abgerufenen schreibgeschützten Demo-Tresor samt Entwickler-Texten zu testen. Für eigene Tresore erfolgt vor dem einmaligen Kauf (ohne Abo; Kauf erst nach bestandener Prüfung) die OAuth-Schlüssel-Kurzprüfung und nach dem Kauf die Google-Anmeldung.</span>
+      <span data-pane="id">Unduh CryptDrive gratis dari Microsoft Store. Klik "Coba demo tanpa setelan" di wizard peluncuran pertama untuk menjelajahi Brankas Demo daring hanya-baca (kata sandi <code>demo</code>) berisi file <code>.c9r</code> asli dan catatan pengembang tentang enkripsi — tanpa kunci API dan tanpa login Google. Untuk brankas Anda sendiri, jalankan pemeriksaan cepat kunci OAuth sebelum membeli, beli lisensi penuh sekali bayar di dalam aplikasi (tanpa langganan; pembelian tetap terkunci hingga pemeriksaan berhasil), lalu login dengan Google setelah pembelian.</span>
+      <span data-pane="th">ดาวน์โหลด CryptDrive ฟรีจาก Microsoft Store แล้วคลิก "ทดลองใช้ตู้นิรภัยตัวอย่างโดยไม่ต้องตั้งค่า" ในตัวช่วยตั้งค่าเริ่มต้น เพื่อเปิดตู้นิรภัยตัวอย่างแบบอ่านอย่างเดียวผ่านอินเทอร์เน็ต (รหัสผ่าน <code>demo</code>) ที่มีไฟล์ <code>.c9r</code> จริงและบันทึกเรื่องการเข้ารหัสจากผู้พัฒนา โดยไม่ต้องใช้คีย์ API หรือลงชื่อเข้าใช้ Google สำหรับตู้นิรภัยของคุณเอง ให้ตรวจสอบคีย์ OAuth แบบด่วนก่อนซื้อ ซื้อเวอร์ชันเต็มแบบจ่ายครั้งเดียวในแอป (ไม่มีค่าบริการรายเดือน และปุ่มซื้อจะเปิดเมื่อตรวจสอบผ่านแล้ว) แล้วค่อยลงชื่อเข้าใช้ Google หลังซื้อ</span>
+      <span data-pane="vi">Tải xuống CryptDrive miễn phí từ Microsoft Store. Nhấn "Dùng thử Kho Demo không cần thiết lập" trong trình hướng dẫn khởi chạy đầu tiên để mở Kho lưu trữ dùng thử chỉ đọc qua Internet (mật khẩu <code>demo</code>) với các tệp <code>.c9r</code> thật và bài viết về mã hóa của nhà phát triển — không cần khóa API hay đăng nhập Google. Để dùng kho của riêng bạn, hãy chạy kiểm tra nhanh khóa OAuth trước khi mua, mua bản đầy đủ trả một lần trong ứng dụng (không đăng ký định kỳ; nút mua chỉ mở sau khi kiểm tra thành công), rồi đăng nhập Google sau khi mua.</span>
+    </p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+        <span data-pane="ja">無料でダウンロード（体験版）</span>
+        <span data-pane="en">Download the free trial</span>
+        <span data-pane="zh-Hans">免费下载试用版</span>
+        <span data-pane="zh-Hant">免費下載試用版</span>
+        <span data-pane="ko">체험판 무료 다운로드</span>
+        <span data-pane="es">Descargar prueba gratuita</span>
+        <span data-pane="pt-BR">Baixar avaliação gratuita</span>
+        <span data-pane="fr">Télécharger la version d’essai gratuite</span>
+        <span data-pane="de">Testversion kostenlos herunterladen</span>
+        <span data-pane="id">Unduh uji coba gratis</span>
+        <span data-pane="th">ดาวน์โหลดรุ่นทดลองใช้ฟรี</span>
+        <span data-pane="vi">Tải bản dùng thử miễn phí</span>
+        <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
+      </a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span>&copy; hinatamaxxx · CryptDrive</span>
+    <div class="footer-links">
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
+    </div>
+  </div>
+</footer>
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var THEME_KEY = 'cryptdrive-theme-mode';
+  var LANG_KEY = 'cryptdrive-lang';
+  var TITLES = {
+    ja: 'Google ドライブ暗号化の目的別ガイド7選｜CryptDrive',
+    en: 'CryptDrive Guides & Articles | Encrypt Google Drive Safely on Windows',
+    'zh-Hans': 'CryptDrive 使用指南与专栏一览｜在 Windows 上安全加密 Google 云端硬盘',
+    'zh-Hant': 'CryptDrive 活用指南與專欄一覽｜在 Windows 上安全加密 Google 雲端硬碟',
+    ko: 'CryptDrive 활용 가이드 및 칼럼 목록 | Windows에서 Google 드라이브를 안전하게 암호화',
+    es: 'Guías y artículos de CryptDrive | Cifra Google Drive de forma segura en Windows',
+    'pt-BR': 'Guias e artigos do CryptDrive | Criptografe o Google Drive com segurança no Windows',
+    fr: 'Guides et articles CryptDrive | Chiffrez Google Drive en toute sécurité sur Windows',
+    de: 'CryptDrive Ratgeber & Artikel | Google Drive unter Windows sicher verschlüsseln',
+    id: 'Panduan & Artikel CryptDrive | Enkripsi Google Drive Secara Aman di Windows',
+    th: 'คู่มือใช้งานและบทความ CryptDrive | เข้ารหัส Google Drive อย่างปลอดภัยบน Windows',
+    vi: 'Hướng dẫn & Bài viết CryptDrive | Mã hóa Google Drive an toàn trên Windows'
+  };
+  var UI = {
+    ja: { skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navFaq: 'よくある質問', navPricing: '価格', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート', themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', langLabel: '言語', footHome: 'ホーム', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', storeAlt: 'Microsoft Store からダウンロード' },
+    en: { skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navFaq: 'FAQ', navPricing: 'Pricing', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support', themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', langLabel: 'Language', footHome: 'Home', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', storeAlt: 'Download from Microsoft Store' },
+    'zh-Hans': { skip: '跳至正文', navAria: '站点导航', navHow: '原理', navFaq: '常见问题', navPricing: '价格', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持', themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', langLabel: '语言', footHome: '首页', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', storeAlt: '前往 Microsoft Store 下载' },
+    'zh-Hant': { skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navFaq: '常見問題', navPricing: '價格', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援', themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', langLabel: '語言', footHome: '首頁', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', storeAlt: '前往 Microsoft Store 下載' },
+    ko: { skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navFaq: '자주 묻는 질문', navPricing: '가격', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원', themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', langLabel: '언어', footHome: '홈', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', storeAlt: 'Microsoft Store에서 다운로드' },
+    es: { skip: 'Ir al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navFaq: 'Preguntas frecuentes', navPricing: 'Precio', navArticles: 'Guías', navGuide: 'Guía de API', navSupport: 'Soporte', themeGroup: 'Tema de color', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma', footHome: 'Inicio', footGuide: 'Guía de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Política de privacidad', storeAlt: 'Descargar en Microsoft Store' },
+    'pt-BR': { skip: 'Pular para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navFaq: 'Perguntas frequentes', navPricing: 'Preço', navArticles: 'Guias', navGuide: 'Guia da API', navSupport: 'Suporte', themeGroup: 'Tema de cores', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma', footHome: 'Início', footGuide: 'Guia de configuração da Google API', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Política de Privacidade', storeAlt: 'Baixar na Microsoft Store' },
+    fr: { skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navFaq: 'FAQ', navPricing: 'Tarif', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Assistance', themeGroup: 'Thème visuel', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (Système)', langLabel: 'Langue', footHome: 'Accueil', footGuide: 'Guide de configuration Google API', footSupport: 'Assistance', footContact: 'Contact', footPrivacy: 'Politique de confidentialité', storeAlt: 'Télécharger sur le Microsoft Store' },
+    de: { skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navFaq: 'FAQ', navPricing: 'Preis', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support', themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', langLabel: 'Sprache', footHome: 'Start', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', storeAlt: 'Im Microsoft Store herunterladen' },
+    id: { skip: 'Lompat ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navFaq: 'FAQ', navPricing: 'Harga', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan', themeGroup: 'Tema warna', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (Sistem)', langLabel: 'Bahasa', footHome: 'Beranda', footGuide: 'Panduan Penyiapan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', storeAlt: 'Unduh dari Microsoft Store' },
+    th: { skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'การทำงาน', navFaq: 'คำถามที่พบบ่อย', navPricing: 'ราคา', navArticles: 'คู่มือใช้งาน', navGuide: 'คู่มือตั้งค่า API', navSupport: 'ความช่วยเหลือ', themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', langLabel: 'ภาษา', footHome: 'หน้าแรก', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'ความช่วยเหลือ', footContact: 'ติดต่อเรา', footPrivacy: 'นโยบายความเป็นส่วนตัว', storeAlt: 'ดาวน์โหลดจาก Microsoft Store' },
+    vi: { skip: 'Chuyển đến nội dung chính', navAria: 'Điều hướng trang web', navHow: 'Cách hoạt động', navFaq: 'Câu hỏi thường gặp', navPricing: 'Giá', navArticles: 'Hướng dẫn', navGuide: 'Thiết lập API', navSupport: 'Hỗ trợ', themeGroup: 'Giao diện', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (Hệ thống)', langLabel: 'Ngôn ngữ', footHome: 'Trang chủ', footGuide: 'Hướng dẫn thiết lập Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', storeAlt: 'Tải xuống từ Microsoft Store' }
+  };
+
+  function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+  var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  function storedMode() {
+    try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
+  }
+  function syncBadges() {
+    var lang = root.getAttribute('data-lang') || 'en';
+    var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    var variant = theme === 'dark' ? 'light' : 'dark';
+    var src = '../assets/badges/ms-store-' + lang + '-' + variant + '.svg';
+    var alt = (UI[lang] || UI.en).storeAlt;
+    each('img[data-store-badge]', function (img) {
+      if (img.getAttribute('src') !== src) { img.setAttribute('src', src); }
+      img.setAttribute('alt', alt);
+    });
+  }
+  function applyTheme(mode, persist) {
+    var m = (mode === 'light' || mode === 'dark') ? mode : 'auto';
+    if (persist) {
+      try {
+        if (m === 'auto') { localStorage.removeItem(THEME_KEY); }
+        else { localStorage.setItem(THEME_KEY, m); }
+      } catch (e) {}
+    }
+    var t = (m === 'auto') ? ((mqTheme && mqTheme.matches) ? 'dark' : 'light') : m;
+    root.setAttribute('data-theme', t);
+    root.setAttribute('data-theme-mode', m);
+    each('[data-set-theme]', function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
+    });
+    var mt = document.getElementById('meta-theme-color');
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5'); }
+    var mc = document.getElementById('meta-color-scheme');
+    if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
+    syncBadges();
+  }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      a.setAttribute('href', a.getAttribute('data-nav-page') + '?lang=' + encodeURIComponent(code) + (a.hash || ''));
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+  }
+  each('[data-set-theme]', function (btn) {
+    btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
+  });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
+  applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
+  if (mqTheme && typeof mqTheme.addEventListener === 'function') {
+    mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
+  }
+  window.addEventListener('storage', function (ev) {
+    if (ev.key === THEME_KEY) {
+      applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,654 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using CryptDrive.Google;
+using CryptDrive.Localization;
+using CryptDrive.Windows;
+using Microsoft.Win32;
+using Xunit;
+
+namespace CryptDrive.Tests;
+
+/// <summary>
+/// The Google sign-in's page in the browser and its loopback answer (owner, 2026-12-05), and the "cryptdrive:" links:
+/// <list type="bullet">
+/// <item>the browser's page says what really happened, only once the code was exchanged and everything checked (the
+/// account's address, Google Drive's access, a refresh token): connected (with the account and "CryptDrive を開く",
+/// cryptdrive://auth-complete), Drive's checkbox left off (with Google's page again, answered by the same sign-in), called
+/// off, or failed; every value from outside HTML-encoded, nothing loaded from anywhere;</item>
+/// <item>switching accounts never leaves the PC signed out: the account held stays until another is complete, and is
+/// let go at Google only then;</item>
+/// <item>Google answers on one fixed loopback port (any free one while it is taken), and connected or called off sends
+/// the browser on to CryptDrive's own page on its website (docs/auth-complete.html) when it is there, its values after
+/// "#" only; that page shows them as text only, in the app's own words in every language, and runs only its hashed script;</item>
+/// <item>a "cryptdrive:" link only ever brings the window forward, and its registration under HKCU is CryptDrive's own
+/// (another program's is left alone); the Store's manifest declares the scheme.</item>
+/// </list>
+/// Nothing here talks to Google or this PC's own sign-in: the token endpoint is the test's, and the files are the test's.
+/// </summary>
+[Collection(LanguageCollection.Name)]
+public sealed class SignInAndProtocolTests : IDisposable
+{
+    private readonly string _root = Path.Combine(TestIsolation.Root, "sign-in-" + Guid.NewGuid().ToString("N"));
+
+    public SignInAndProtocolTests()
+    {
+        Directory.CreateDirectory(_root);
+        Loc.SetForTesting(Loc.Source);
+        GoogleAuth.ClientFileForTesting.Value = Path.Combine(_root, "google-client.json");
+        GoogleAuth.TokenFileForTesting.Value = Path.Combine(_root, "google-token.bin");
+        File.WriteAllText(GoogleAuth.ClientFileForTesting.Value, """{"installed":{"client_id":"test-client","client_secret":"test-secret","project_id":"test"}}""");
+    }
+
+    public void Dispose()
+    {
+        GoogleAuth.ClientFileForTesting.Value = null;
+        GoogleAuth.TokenFileForTesting.Value = null;
+        Loc.SetForTesting(Loc.Source);
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { }
+    }
+
+    // ---------------------------------------------------------------- the page in the browser
+
+    [Fact]
+    public void The_connected_page_names_the_account_encoded_and_opens_cryptdrive()
+    {
+        var html = GoogleAuthPage.Connected("a<b>\"&'@example.com");
+        Assert.Contains("Google アカウントの連携が完了しました", html);
+        Assert.Contains("a&lt;b&gt;&quot;&amp;&#39;@example.com", html);
+        Assert.DoesNotContain("a<b>", html);
+        Assert.Contains("href=\"cryptdrive://auth-complete\"", html);
+        Assert.DoesNotContain("setTimeout", html);
+        Assert.DoesNotContain("location.href", html);
+        Assert.Contains("CryptDrive を開く", html);
+        Assert.Contains("これからの手順", html);
+        Assert.Contains("prefers-color-scheme:dark", html);
+        // (nothing loaded from anywhere, nothing sent on, the code taken out of the address bar)
+        Assert.Contains("Content-Security-Policy", html);
+        Assert.Contains("default-src 'none'", html);
+        Assert.Contains("name=\"referrer\" content=\"no-referrer\"", html);
+        Assert.Contains("history.replaceState", html);
+        Assert.DoesNotContain("http://", html.Replace("http://www.w3.org", ""));
+        Assert.Contains("<html lang=\"ja\">", html);
+    }
+
+    [Fact]
+    public void The_other_pages_say_what_happened_and_lead_back()
+    {
+        var retry = "https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=a&b=\"c\"";
+        var denied = GoogleAuthPage.DriveNotGranted(retry);
+        Assert.Contains("Google ドライブへのアクセスが許可されていません", denied);
+        Assert.Contains("もう一度 Google の画面を開いてやり直す", denied);
+        Assert.Contains("href=\"https://accounts.google.com/o/oauth2/v2/auth?client_id=x&amp;state=a&amp;b=&quot;c&quot;\"", denied);
+        Assert.Contains("CryptDrive に戻る", denied);
+        Assert.DoesNotContain("location.href", denied);
+        // (only Google's own page is offered again)
+        Assert.DoesNotContain("evil.example", GoogleAuthPage.DriveNotGranted("https://evil.example/x"));
+        var cancelled = GoogleAuthPage.Cancelled();
+        Assert.Contains("Google ログインを取りやめました", cancelled);
+        Assert.Contains("アカウントの変更は行われていません。", cancelled);
+        var failed = GoogleAuthPage.Failed("<script>alert(1)</script>");
+        Assert.Contains("ログインが完了しませんでした", failed);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", failed);
+        Assert.DoesNotContain("<script>alert", failed);
+    }
+
+    [Fact]
+    public void The_pages_are_in_every_language_of_the_app()
+    {
+        try
+        {
+            foreach (var (code, _) in Loc.Languages.Where(language => language.Code.Length > 0))
+            {
+                Loc.SetForTesting(code);
+                var html = GoogleAuthPage.Connected("me@example.com");
+                Assert.Contains(System.Net.WebUtility.HtmlEncode(Loc.T("Google アカウントの連携が完了しました")), html);
+                Assert.Contains($"<html lang=\"{code}\">", html);
+                if (code != Loc.Source) Assert.DoesNotContain("Google アカウントの連携が完了しました", html);
+            }
+        }
+        finally { Loc.SetForTesting(Loc.Source); }
+    }
+
+    // ---------------------------------------------------------------- the loopback answer
+
+    /// <summary>A token reply as Google's endpoint gives it (the scopes granted, an ID token with the address).</summary>
+    private static JsonNode Reply(string email, bool drive, string? refresh = "refresh-new")
+    {
+        var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes($$"""{"email":"{{email}}"}""")).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var reply = new JsonObject
+        {
+            ["access_token"] = "access-new", ["expires_in"] = 3600,
+            ["scope"] = "openid https://www.googleapis.com/auth/userinfo.email" + (drive ? " " + GoogleAuth.DriveScope : ""),
+            ["id_token"] = $"header.{payload}.signature"
+        };
+        if (refresh is not null) reply["refresh_token"] = refresh;
+        return reply;
+    }
+
+    /// <summary>
+    /// The browser, as the sign-in sees it: each request a connection of its own, handed to the sign-in in memory
+    /// (<see cref="GoogleAuth.AcceptForTesting"/>), and the page it answers read back once it closes the connection.
+    /// (No loopback socket: a filter of localhost traffic on the test's PC cannot cut it; the browser's own connection
+    /// is a socket as before.)
+    /// </summary>
+    private sealed class FakeBrowser
+    {
+        private readonly System.Threading.Channels.Channel<Connection> _pending = System.Threading.Channels.Channel.CreateUnbounded<Connection>();
+
+        /// <summary>
+        /// (CryptDrive's own page on its website is taken as not there unless a test says otherwise: nothing here asks the
+        /// website, and the pages come from the loopback address as before.)
+        /// </summary>
+        public FakeBrowser(GoogleAuth auth)
+        {
+            auth.AcceptForTesting = async token => await _pending.Reader.ReadAsync(token);
+            auth.OfficialPageCheckForTesting ??= _ => Task.FromResult(false);
+        }
+
+        /// <summary>What the browser gets for a request to the sign-in's loopback address (status and page).</summary>
+        public async Task<(int Status, string Html)> GetAsync(string url)
+        {
+            var (status, _, body) = await AnswerAsync(url);
+            return (status, body);
+        }
+
+        /// <summary>The whole answer: its status, its headers (by name) and its page.</summary>
+        public async Task<(int Status, Dictionary<string, string> Headers, string Html)> AnswerAsync(string url)
+        {
+            var uri = new Uri(url);
+            var connection = new Connection(Encoding.ASCII.GetBytes($"GET {uri.PathAndQuery} HTTP/1.1\r\nHost: {uri.Authority}\r\nConnection: close\r\n\r\n"));
+            await _pending.Writer.WriteAsync(connection);
+            var all = Encoding.UTF8.GetString(await connection.Answered.Task.WaitAsync(TimeSpan.FromSeconds(30)));
+            var end = all.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            var lines = all[..end].Split("\r\n");
+            var status = int.Parse(lines[0].Split(' ')[1]);
+            var headers = lines.Skip(1).Select(line => line.Split(": ", 2)).ToDictionary(pair => pair[0], pair => pair[1], StringComparer.OrdinalIgnoreCase);
+            return (status, headers, all[(end + 4)..]);
+        }
+
+        private sealed class Connection(byte[] request) : Stream
+        {
+            private readonly MemoryStream _in = new(request), _out = new();
+            public TaskCompletionSource<byte[]> Answered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => true;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count) => _in.Read(buffer, offset, count);
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromResult(_in.Read(buffer.Span));
+            public override void Write(byte[] buffer, int offset, int count) => _out.Write(buffer, offset, count);
+            public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                _out.Write(buffer.Span);
+                return ValueTask.CompletedTask;
+            }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            protected override void Dispose(bool disposing)
+            {
+                Answered.TrySetResult(_out.ToArray());
+                base.Dispose(disposing);
+            }
+            public override ValueTask DisposeAsync()
+            {
+                Answered.TrySetResult(_out.ToArray());
+                return base.DisposeAsync();
+            }
+        }
+    }
+
+    /// <summary>The address Google would send the browser back to, from the sign-in's own address.</summary>
+    private static string Back(string signInUrl, string query)
+    {
+        var parameters = new Uri(signInUrl).Query.TrimStart('?').Split('&').Select(part => part.Split('=', 2)).ToDictionary(part => part[0], part => Uri.UnescapeDataString(part[1]));
+        return $"{parameters["redirect_uri"]}/?state={Uri.EscapeDataString(parameters["state"])}&{query}";
+    }
+
+    [Fact]
+    public async Task The_browser_is_answered_only_after_everything_was_checked_and_the_account_kept()
+    {
+        var auth = GoogleAuth.Load(GoogleAuth.TokenFile);
+        var browser = new FakeBrowser(auth);
+        var steps = new List<string>();
+        auth.PostTokenForTesting = (form, _) =>
+        {
+            steps.Add("exchange");
+            Assert.Equal("the-code", form["code"]);
+            Assert.False(string.IsNullOrEmpty(form["code_verifier"]));
+            return Task.FromResult(Reply("someone@example.com", drive: true));
+        };
+        Task<(int Status, string Html)>? page = null;
+        var email = await auth.SignInAsync(null, url =>
+        {
+            Assert.StartsWith("https://accounts.google.com/o/oauth2/v2/auth?", url);
+            page = Task.Run(async () =>
+            {
+                // (a favicon or anything without this sign-in's state is not found, and the sign-in goes on waiting)
+                var other = await browser.GetAsync(Back(url, "x=1").Replace("state=", "state=wrong"));
+                Assert.Equal(404, other.Status);
+                var answer = await browser.GetAsync(Back(url, "code=the-code&scope=x"));
+                steps.Add("page");
+                return answer;
+            });
+        }, null, CancellationToken.None);
+        var (status, html) = await page!;
+        Assert.Equal("someone@example.com", email);
+        Assert.Equal(["exchange", "page"], steps);
+        Assert.Equal(200, status);
+        Assert.Contains("Google アカウントの連携が完了しました", html);
+        Assert.Contains("someone@example.com", html);
+        Assert.True(auth.IsSignedIn);
+        Assert.Equal("someone@example.com", auth.Email);
+        // (kept on disk too: read again, the same account)
+        Assert.Equal("someone@example.com", GoogleAuth.Load(GoogleAuth.TokenFile).Email);
+    }
+
+    [Fact]
+    public async Task Drives_checkbox_left_off_keeps_nothing_and_the_same_sign_in_takes_googles_page_again()
+    {
+        var auth = GoogleAuth.Load(GoogleAuth.TokenFile);
+        var browser = new FakeBrowser(auth);
+        var exchanges = 0;
+        auth.PostTokenForTesting = (_, _) => Task.FromResult(Reply("someone@example.com", drive: ++exchanges > 1));
+        var failures = new List<string>();
+        var pages = new List<(int Status, string Html)>();
+        Task? browsing = null;
+        var email = await auth.SignInAsync(null, url => browsing = Task.Run(async () =>
+        {
+            pages.Add(await browser.GetAsync(Back(url, "code=first")));
+            // Nothing was kept meanwhile: the PC is signed in as before (here: not at all).
+            Assert.False(auth.IsSignedIn);
+            pages.Add(await browser.GetAsync(Back(url, "code=second")));
+        }), failures.Add, CancellationToken.None);
+        await browsing!;
+        Assert.Equal("someone@example.com", email);
+        Assert.Equal(2, exchanges);
+        Assert.Contains("Google ドライブへのアクセスが許可されていません", pages[0].Html);
+        Assert.Contains("もう一度 Google の画面を開いてやり直す", pages[0].Html);
+        Assert.Contains("href=\"https://accounts.google.com/o/oauth2/v2/auth?", pages[0].Html);
+        Assert.Contains("Google アカウントの連携が完了しました", pages[1].Html);
+        Assert.Equal([Loc.T("Google ドライブへのアクセスが許可されませんでした。ログイン画面で Google ドライブへのアクセスにチェックを入れてください。")], failures);
+        Assert.True(auth.IsSignedIn);
+    }
+
+    [Fact]
+    public async Task Switching_accounts_keeps_the_account_held_until_another_is_complete()
+    {
+        var auth = GoogleAuth.Load(GoogleAuth.TokenFile);
+        var browser = new FakeBrowser(auth);
+        auth.SignInForTesting("old@example.com", "refresh-old", "test-client");
+        var revoked = new List<string>();
+        auth.RevokeForTesting = token => { revoked.Add(token); return Task.CompletedTask; };
+
+        // Called off on Google's page: the old account stays, nothing is revoked.
+        auth.PostTokenForTesting = (_, _) => throw new InvalidOperationException("no exchange when called off");
+        Task<(int Status, string Html)>? page = null;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => auth.SignInAsync(null, url => page = Task.Run(() => browser.GetAsync(Back(url, "error=access_denied"))), null, CancellationToken.None));
+        Assert.Contains("Google ログインを取りやめました", (await page!).Html);
+        Assert.Equal(("old@example.com", true), (auth.Email, auth.IsSignedIn));
+
+        // Refused (no refresh token): said on the page, the old account stays.
+        auth.PostTokenForTesting = (_, _) => Task.FromResult(Reply("new@example.com", drive: true, refresh: null));
+        await Assert.ThrowsAsync<IOException>(() => auth.SignInAsync(null, url => page = Task.Run(() => browser.GetAsync(Back(url, "code=c"))), null, CancellationToken.None));
+        Assert.Contains("ログインが完了しませんでした", (await page!).Html);
+        Assert.Equal(("old@example.com", true), (auth.Email, auth.IsSignedIn));
+        Assert.Empty(revoked);
+
+        // Complete with another account: it is kept at once, and only then the old one is let go at Google.
+        auth.PostTokenForTesting = (_, _) => Task.FromResult(Reply("new@example.com", drive: true));
+        var email = await auth.SignInAsync(null, url => page = Task.Run(() => browser.GetAsync(Back(url, "code=c"))), null, CancellationToken.None);
+        await page!;
+        Assert.Equal("new@example.com", email);
+        Assert.Equal(("new@example.com", true), (auth.Email, auth.IsSignedIn));
+        for (var wait = 0; wait < 50 && revoked.Count == 0; wait++) await Task.Delay(20);
+        Assert.Equal(["refresh-old"], revoked);
+    }
+
+    // ---------------------------------------------------------------- the loopback port and the official page (owner, 2026-12-05)
+
+    /// <summary>The loopback address Google is told to answer on (the sign-in's redirect_uri).</summary>
+    private static string RedirectOf(string signInUrl) =>
+        Uri.UnescapeDataString(new Uri(signInUrl).Query.TrimStart('?').Split('&').Select(part => part.Split('=', 2)).Single(part => part[0] == "redirect_uri")[1]);
+
+    [Fact]
+    public async Task The_sign_in_answers_on_its_own_port_and_on_any_free_one_while_that_is_taken()
+    {
+        var auth = GoogleAuth.Load(GoogleAuth.TokenFile);
+        var browser = new FakeBrowser(auth);
+        auth.PostTokenForTesting = (_, _) => Task.FromResult(Reply("someone@example.com", drive: true));
+        async Task<string> SignInAsync()
+        {
+            string? redirect = null;
+            Task? page = null;
+            await auth.SignInAsync(null, url =>
+            {
+                redirect = RedirectOf(url);
+                page = Task.Run(() => browser.GetAsync(Back(url, "code=c")));
+            }, null, CancellationToken.None);
+            await page!;
+            return redirect!;
+        }
+
+        // Always the same address (outside Windows' dynamic ports), not a new port at every sign-in.
+        Assert.InRange(GoogleAuth.LoopbackPort, 1024, 49151);
+        Assert.Equal($"http://127.0.0.1:{GoogleAuth.LoopbackPort}", await SignInAsync());
+        Assert.Equal($"http://127.0.0.1:{GoogleAuth.LoopbackPort}", await SignInAsync());
+
+        // Taken (by another sign-in, another program): any free port, and the sign-in goes on.
+        using (var taken = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, GoogleAuth.LoopbackPort))
+        {
+            taken.Start();
+            var other = new Uri(await SignInAsync());
+            Assert.Equal("127.0.0.1", other.Host);
+            Assert.NotEqual(GoogleAuth.LoopbackPort, other.Port);
+            Assert.True(other.Port > 0);
+        }
+
+        // Free again: its own port again.
+        Assert.Equal($"http://127.0.0.1:{GoogleAuth.LoopbackPort}", await SignInAsync());
+        Assert.Equal("someone@example.com", auth.Email);
+    }
+
+    [Fact]
+    public async Task A_completed_sign_in_sends_the_browser_on_to_the_official_page_with_the_account_after_the_hash()
+    {
+        var auth = GoogleAuth.Load(GoogleAuth.TokenFile);
+        var browser = new FakeBrowser(auth);
+        var checks = 0;
+        auth.OfficialPageCheckForTesting = _ => { checks++; return Task.FromResult(true); };
+        auth.PostTokenForTesting = (_, _) => Task.FromResult(Reply("a+b@example.com", drive: true));
+        try
+        {
+            Loc.SetForTesting("en");
+            Task<(int Status, Dictionary<string, string> Headers, string Html)>? page = null;
+            var email = await auth.SignInAsync(null, url => page = Task.Run(() => browser.AnswerAsync(Back(url, "code=c"))), null, CancellationToken.None);
+            var (status, headers, html) = await page!;
+            Assert.Equal("a+b@example.com", email);
+            Assert.Equal(("a+b@example.com", true), (auth.Email, auth.IsSignedIn));
+            Assert.Equal(1, checks);
+
+            // 302 Found to https://hinatamaxxx.github.io/CryptDrive/auth-complete.html, the values after "#" only (the
+            // browser sends them to no server: GitHub Pages' logs never see the account), each escaped.
+            Assert.Equal(302, status);
+            var location = headers["Location"];
+            Assert.Equal("https://hinatamaxxx.github.io/CryptDrive/auth-complete.html#status=ok&lang=en&account=a%2Bb%40example.com", location);
+            Assert.Equal(GoogleAuthPage.OfficialPage, location[..location.IndexOf('#')]);
+            Assert.Equal("a+b@example.com", Fragment(location)["account"]);
+            // (no referrer goes on with the redirect, nothing is kept, and a client that does not follow gets the link)
+            Assert.Equal("no-referrer", headers["Referrer-Policy"]);
+            Assert.Equal("no-store", headers["Cache-Control"]);
+            Assert.Contains("href=\"https://hinatamaxxx.github.io/CryptDrive/auth-complete.html#status=ok&amp;lang=en&amp;account=a%2Bb%40example.com\"", html);
+            Assert.DoesNotContain("<script", html);
+        }
+        finally { Loc.SetForTesting(Loc.Source); }
+    }
+
+    /// <summary>The values after "#" as the official page reads them (URLSearchParams: "+" is a space, "%2B" a plus).</summary>
+    private static Dictionary<string, string> Fragment(string address) =>
+        address[(address.IndexOf('#') + 1)..].Split('&').Select(part => part.Split('=', 2))
+            .ToDictionary(part => part[0], part => Uri.UnescapeDataString(part[1].Replace('+', ' ')));
+
+    [Fact]
+    public async Task Called_off_goes_to_the_official_page_and_what_needs_the_sign_in_or_its_words_stays_on_the_loopback()
+    {
+        var auth = GoogleAuth.Load(GoogleAuth.TokenFile);
+        var browser = new FakeBrowser(auth);
+        auth.OfficialPageCheckForTesting = _ => Task.FromResult(true);
+        auth.SignInForTesting("old@example.com", "refresh-old", "test-client");
+        var revoked = new List<string>();
+        auth.RevokeForTesting = token => { revoked.Add(token); return Task.CompletedTask; };
+
+        // Called off on Google's page: on to the official page (no values but the language), nothing changed.
+        auth.PostTokenForTesting = (_, _) => throw new InvalidOperationException("no exchange when called off");
+        Task<(int Status, Dictionary<string, string> Headers, string Html)>? page = null;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => auth.SignInAsync(null, url => page = Task.Run(() => browser.AnswerAsync(Back(url, "error=access_denied"))), null, CancellationToken.None));
+        var cancelled = await page!;
+        Assert.Equal(302, cancelled.Status);
+        Assert.Equal(GoogleAuthPage.OfficialPage + "#status=cancelled&lang=ja", cancelled.Headers["Location"]);
+        Assert.Equal(("old@example.com", true), (auth.Email, auth.IsSignedIn));
+
+        // Failed: its words (any text, such as two addresses) are not put on the public page; the loopback page says them.
+        auth.PostTokenForTesting = (_, _) => Task.FromResult(Reply("new@example.com", drive: true, refresh: null));
+        await Assert.ThrowsAsync<IOException>(() => auth.SignInAsync(null, url => page = Task.Run(() => browser.AnswerAsync(Back(url, "code=c"))), null, CancellationToken.None));
+        var failed = await page!;
+        Assert.Equal(200, failed.Status);
+        Assert.False(failed.Headers.ContainsKey("Location"));
+        Assert.Contains("ログインが完了しませんでした", failed.Html);
+
+        // Google Drive not allowed: Google's page again, answered by this same sign-in, so it stays here too.
+        var exchanges = 0;
+        auth.PostTokenForTesting = (_, _) => Task.FromResult(Reply("new@example.com", drive: ++exchanges > 1));
+        var pages = new List<(int Status, Dictionary<string, string> Headers, string Html)>();
+        Task? browsing = null;
+        await auth.SignInAsync(null, url => browsing = Task.Run(async () =>
+        {
+            pages.Add(await browser.AnswerAsync(Back(url, "code=first")));
+            pages.Add(await browser.AnswerAsync(Back(url, "code=second")));
+        }), null, CancellationToken.None);
+        await browsing!;
+        Assert.Equal(200, pages[0].Status);
+        Assert.Contains("Google ドライブへのアクセスが許可されていません", pages[0].Html);
+        Assert.Equal(302, pages[1].Status);
+        Assert.Equal(GoogleAuthPage.ConnectedAddress("new@example.com"), pages[1].Headers["Location"]);
+        Assert.Equal("new@example.com", auth.Email);
+        for (var wait = 0; wait < 50 && revoked.Count == 0; wait++) await Task.Delay(20);
+        Assert.Equal(["refresh-old"], revoked);
+    }
+
+    [Fact]
+    public async Task A_check_of_the_official_page_that_does_not_answer_in_time_leaves_the_loopback_page()
+    {
+        var auth = GoogleAuth.Load(GoogleAuth.TokenFile);
+        var browser = new FakeBrowser(auth);
+        // (offline, not published yet, or too slow: the check's own time is up; that is "not there", never the sign-in called off)
+        auth.OfficialPageCheckForTesting = async token =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return true;
+        };
+        auth.PostTokenForTesting = (_, _) => Task.FromResult(Reply("someone@example.com", drive: true));
+        Task<(int Status, string Html)>? page = null;
+        var email = await auth.SignInAsync(null, url => page = Task.Run(() => browser.GetAsync(Back(url, "code=c"))), null, CancellationToken.None);
+        var (status, html) = await page!;
+        Assert.Equal("someone@example.com", email);
+        Assert.Equal(200, status);
+        Assert.Contains("Google アカウントの連携が完了しました", html);
+        Assert.Contains("href=\"cryptdrive://auth-complete\"", html);
+        Assert.DoesNotContain("setTimeout", html);
+        Assert.DoesNotContain("location.href", html);
+    }
+
+    // ---------------------------------------------------------------- docs/auth-complete.html (the official page)
+
+    /// <summary>The official page's text ids and the app's words they show (as <see cref="GoogleAuthPage"/> shows them).</summary>
+    private static readonly Dictionary<string, string> OfficialPageWords = new()
+    {
+        ["okTitle"] = "Google アカウントの連携が完了しました",
+        ["okLead"] = "CryptDrive と Google ドライブの接続が正常に完了しました。",
+        ["account"] = "接続したアカウント",
+        ["open"] = "CryptDrive を開く",
+        ["okHint"] = "ブラウザー上部に「CryptDrive を開きますか？」と表示されたら「CryptDrive を開く」を押してください。アプリに戻ったあと、このタブは閉じて構いません。",
+        ["steps"] = "これからの手順",
+        ["step1"] = "CryptDrive アプリの画面に戻り、アカウントが表示されていることを確認します。",
+        ["step2"] = "「保管庫」ページから、新しい暗号化保管庫を作成するか、既存の保管庫を取り込んで解錠します。",
+        ["cancelledTitle"] = "Google ログインを取りやめました",
+        ["cancelledLead"] = "アカウントの変更は行われていません。CryptDrive に戻って操作を続けられます（このタブは閉じて構いません）。",
+        ["back"] = "CryptDrive に戻る",
+    };
+
+    private static string Repository()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "CryptDrive.slnx"))) folder = folder.Parent;
+        Assert.NotNull(folder);
+        return folder!.FullName;
+    }
+
+    /// <summary>docs/auth-complete.html as the browser parses it (line breaks as "\n", whatever the checkout's).</summary>
+    private static string OfficialPageSource() =>
+        File.ReadAllText(Path.Combine(Repository(), "docs", "auth-complete.html")).Replace("\r\n", "\n");
+
+    [Fact]
+    public void The_official_page_is_on_the_website_where_the_app_sends_the_browser_and_marked_as_itself()
+    {
+        Assert.Equal("https://hinatamaxxx.github.io/CryptDrive/auth-complete.html", GoogleAuthPage.OfficialPage);
+        var html = OfficialPageSource();
+        // (the app reads the page's first 16 KiB for its mark)
+        var marker = $"<meta name=\"cryptdrive-page\" content=\"{GoogleAuthPage.OfficialPageMarker}\">";
+        Assert.InRange(Encoding.UTF8.GetByteCount(html[..html.IndexOf(marker, StringComparison.Ordinal)]), 0, 16 * 1024 - 200);
+        // Never in a search engine, nor in the site map.
+        Assert.Contains("<meta name=\"robots\" content=\"noindex, nofollow\">", html);
+        Assert.DoesNotContain("auth-complete", File.ReadAllText(Path.Combine(Repository(), "docs", "sitemap.xml")));
+        // It reads the values after "#" (never sent to a server) and offers a manual link to open CryptDrive (no auto-redirect).
+        Assert.Contains("new URLSearchParams(location.hash.slice(1))", html);
+        Assert.Contains($"href=\"{GoogleAuthPage.ReturnLink}\"", html);
+        Assert.DoesNotContain("setTimeout", html);
+        Assert.DoesNotContain("location.href", html);
+        // ...and takes them out of the address bar at once.
+        Assert.Contains("history.replaceState(", html);
+    }
+
+    [Fact]
+    public void The_official_page_shows_what_it_is_given_as_text_only_and_loads_nothing()
+    {
+        var html = OfficialPageSource();
+        // Only as text: nothing given after "#" is ever taken as HTML or code.
+        foreach (var unsafeUse in new[] { "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setAttribute(\"href\"", ".href = account", "srcdoc" })
+            Assert.DoesNotContain(unsafeUse, html);
+        Assert.Contains("textContent = account", html);
+        // Nothing loaded from anywhere, nothing sent on.
+        Assert.Contains("name=\"referrer\" content=\"no-referrer\"", html);
+        Assert.DoesNotMatch(@"\ssrc\s*=", html);
+        Assert.DoesNotMatch(@"href=""(https?:)?//", html);
+        Assert.DoesNotContain("fetch(", html);
+        Assert.DoesNotContain("XMLHttpRequest", html);
+        // The one script that runs is the one the Content-Security-Policy names by its hash (no inline script else).
+        var policy = Regex.Match(html, "<meta http-equiv=\"Content-Security-Policy\" content=\"(?<policy>[^\"]+)\">").Groups["policy"].Value;
+        Assert.Contains("default-src 'none'", policy);
+        Assert.Contains("base-uri 'none'", policy);
+        Assert.Contains("form-action 'none'", policy);
+        Assert.DoesNotContain("'unsafe-inline'", Regex.Match(policy, "script-src[^;]*").Value);
+        var script = Assert.Single(Regex.Matches(html, "<script>(?<code>.*?)</script>", RegexOptions.Singleline)).Groups["code"].Value;
+        var hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(script)));
+        Assert.True(policy.Contains($"script-src 'sha256-{hash}'", StringComparison.Ordinal),
+            $"The script of docs/auth-complete.html changed: put its new hash in the page's Content-Security-Policy: script-src 'sha256-{hash}'");
+        Assert.DoesNotMatch(@"\son[a-z]+\s*=", html);
+    }
+
+    [Fact]
+    public void The_official_page_says_the_apps_own_words_in_every_language_of_the_app()
+    {
+        var html = OfficialPageSource();
+        var json = Regex.Match(html, "<script type=\"application/json\" id=\"texts\">(?<json>.*?)</script>", RegexOptions.Singleline).Groups["json"].Value;
+        var texts = JsonNode.Parse(json)!.AsObject();
+        var codes = Loc.Languages.Select(language => language.Code).Where(code => code.Length > 0).ToList();
+        Assert.Equal(codes.Order(), texts.Select(pair => pair.Key).Order());
+        // (every place on the page has its words)
+        var places = Regex.Matches(html, "data-text=\"(?<id>\\w+)\"").Select(match => match.Groups["id"].Value).ToHashSet();
+        Assert.Equal(OfficialPageWords.Keys.Order(), places.Order());
+        try
+        {
+            foreach (var code in codes)
+            {
+                Loc.SetForTesting(code);
+                var words = texts[code]!.AsObject();
+                Assert.Equal(OfficialPageWords.Keys.Order(), words.Select(pair => pair.Key).Order());
+                foreach (var (id, japanese) in OfficialPageWords)
+                    Assert.True(Loc.T(japanese) == (string?)words[id], $"{code} {id}: the page says \"{(string?)words[id]}\", the app \"{Loc.T(japanese)}\"");
+            }
+            // (and the app's page says the same words)
+            Loc.SetForTesting(Loc.Source);
+            var connected = GoogleAuthPage.Connected("me@example.com");
+            foreach (var id in new[] { "okTitle", "okLead", "account", "open", "okHint", "steps", "step1", "step2" })
+                Assert.Contains(System.Net.WebUtility.HtmlEncode(OfficialPageWords[id]), connected);
+            var cancelled = GoogleAuthPage.Cancelled();
+            foreach (var id in new[] { "cancelledTitle", "cancelledLead", "back" })
+                Assert.Contains(System.Net.WebUtility.HtmlEncode(OfficialPageWords[id]), cancelled);
+        }
+        finally { Loc.SetForTesting(Loc.Source); }
+    }
+
+    [Fact]
+    public void The_official_pages_addresses_carry_their_values_escaped_after_the_hash_only()
+    {
+        try
+        {
+            Loc.SetForTesting("zh-Hant");
+            var address = GoogleAuthPage.ConnectedAddress("名前 x&y=z#@example.com");
+            Assert.StartsWith(GoogleAuthPage.OfficialPage + "#status=ok&lang=zh-Hant&account=", address);
+            Assert.Equal(1, address.Count(c => c == '#'));
+            Assert.All(address, c => Assert.InRange(c, '!', '~'));
+            Assert.Equal("名前 x&y=z#@example.com", Fragment(address)["account"]);
+            Assert.Equal(GoogleAuthPage.OfficialPage + "#status=cancelled&lang=zh-Hant", GoogleAuthPage.CancelledAddress());
+            // (what a client that does not follow the redirect gets: the link, encoded)
+            Assert.Contains("href=\"" + System.Net.WebUtility.HtmlEncode(address) + "\"", GoogleAuthPage.Redirecting(address));
+        }
+        finally { Loc.SetForTesting(Loc.Source); }
+    }
+
+    // ---------------------------------------------------------------- cryptdrive: links
+
+    [Theory]
+    [InlineData("cryptdrive://auth-complete", true, "auth-complete")]
+    [InlineData("\"cryptdrive://auth-complete/\"", true, "auth-complete")]
+    [InlineData("CRYPTDRIVE:auth-complete?x=1", true, "auth-complete")]
+    [InlineData("cryptdrive://C:/Users/x/vault/../../evil", true, "")]
+    [InlineData("cryptdrive:", true, "")]
+    [InlineData("settings", false, null)]
+    [InlineData("https://cryptdrive.example", false, null)]
+    public void A_link_only_ever_brings_the_window_forward(string argument, bool link, string? what)
+    {
+        Assert.Equal(link, UriProtocol.IsLink(argument));
+        if (!link) return;
+        Assert.Equal([UriProtocol.ActivateRequest, what!], UriProtocol.RequestFor(argument));
+    }
+
+    [Fact]
+    public void The_scheme_is_registered_for_this_user_only_and_another_programs_is_left_alone()
+    {
+        var name = @"Software\CryptDrive.Tests\" + Guid.NewGuid().ToString("N");
+        var executable = Path.Combine(_root, "CryptDrive.exe");
+        File.WriteAllBytes(executable, []);
+        try
+        {
+            using var root = Registry.CurrentUser.CreateSubKey(name);
+            UriProtocol.Register(executable, root);
+            using (var key = root.OpenSubKey(@"Software\Classes\cryptdrive"))
+            {
+                Assert.NotNull(key);
+                Assert.Equal("URL:CryptDrive", key!.GetValue(null));
+                Assert.Equal("", key.GetValue("URL Protocol"));
+                Assert.Equal($"\"{executable}\" \"%1\"", key.OpenSubKey(@"shell\open\command")!.GetValue(null));
+                Assert.Equal($"\"{executable}\",0", key.OpenSubKey("DefaultIcon")!.GetValue(null));
+            }
+            // Another program's "cryptdrive" is not taken over, nor taken away.
+            using (var command = root.CreateSubKey(@"Software\Classes\cryptdrive\shell\open\command")) command.SetValue(null, "\"C:\\Other\\Other.exe\" \"%1\"");
+            UriProtocol.Register(executable, root);
+            Assert.Equal("\"C:\\Other\\Other.exe\" \"%1\"", root.OpenSubKey(@"Software\Classes\cryptdrive\shell\open\command")!.GetValue(null));
+            UriProtocol.Unregister(root);
+            Assert.NotNull(root.OpenSubKey(@"Software\Classes\cryptdrive"));
+            // CryptDrive's own: taken away by the uninstaller.
+            using (var command = root.CreateSubKey(@"Software\Classes\cryptdrive\shell\open\command")) command.SetValue(null, UriProtocol.CommandFor(executable));
+            UriProtocol.Unregister(root);
+            Assert.Null(root.OpenSubKey(@"Software\Classes\cryptdrive"));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(name, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public void The_stores_manifest_declares_the_scheme_with_the_link_as_its_argument()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "CryptDrive.slnx"))) folder = folder.Parent;
+        Assert.NotNull(folder);
+        var document = System.Xml.Linq.XDocument.Load(Path.Combine(folder!.FullName, "src", "CryptDrive", "StorePackage", "AppxManifest.xml"));
+        var protocol = Assert.Single(document.Descendants(), element => element.Name.LocalName == "Protocol");
+        Assert.Equal(UriProtocol.Scheme, (string?)protocol.Attribute("Name"));
+        Assert.Equal("\"%1\"", (string?)protocol.Attribute("Parameters"));
+        Assert.Equal("windows.protocol", (string?)protocol.Parent!.Attribute("Category"));
+    }
+}

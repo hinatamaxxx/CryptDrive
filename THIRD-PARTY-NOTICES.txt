@@ -1,0 +1,108 @@
+Third-Party Software Notices & Acknowledgements for CryptDrive
+================================================================================
+
+CryptDrive itself is commercial software and is not open source; its own terms
+are in LICENSE.txt. The MIT License at the bottom of this document applies only
+to the third-party libraries bundled or linked by CryptDrive.
+
+--------------------------------------------------------------------------------
+1. Third-Party Libraries Used (MIT License)
+--------------------------------------------------------------------------------
+- .NET Runtime / WPF (bundled in the Microsoft Store package)
+  Copyright (c) .NET Foundation and Contributors
+  https://github.com/dotnet/runtime
+  https://github.com/dotnet/wpf
+
+- Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole)
+  Copyright (c) 2017 David Hall
+  https://github.com/dahall/Vanara
+
+- GitHub Primer Octicons (mark-github-16 Invertocat vector icon)
+  Copyright (c) GitHub, Inc.
+  https://github.com/primer/octicons
+  (GitHub and the Invertocat mark are trademarks of GitHub, Inc., used strictly
+  on buttons linking to CryptDrive's GitHub repository and issue tracker.)
+
+--------------------------------------------------------------------------------
+2. Public Specifications Implemented Independently in C#
+--------------------------------------------------------------------------------
+CryptDrive does not design custom cryptographic algorithms. It uses .NET's
+standard System.Security.Cryptography APIs for the AES block cipher, AES-256-GCM,
+PBKDF2-HMAC-SHA256, HMAC-SHA256, SHA-1/SHA-256, HKDF, and CSPRNG (and calls
+Windows DPAPI via crypt32.dll P/Invoke). For specifications not provided by .NET
+—scrypt (Salsa20/8, BlockMix, ROMix; RFC 7914), AES-SIV (RFC 5297), AES-CMAC
+(RFC 4493), and AES Key Wrap (RFC 3394)—CryptDrive implements them in C# and
+verifies them against published RFC test vectors, without copying source code
+from other implementations:
+
+- Cryptomator Vault Format 8 / SIV_GCM (file name encryption with AES-SIV /
+  RFC 5297 using two 256-bit keys & AES-CMAC / RFC 4493, file content encryption
+  with AES-256-GCM, password key derivation with scrypt / RFC 7914, key wrapping
+  with RFC 3394, and recovery keys with RFC 4648 Base32)
+  https://docs.cryptomator.org/security/vault/
+  https://github.com/cryptomator/cryptomator
+
+- Google Drive API v3 & OAuth 2.0 Loopback with PKCE (RFC 7636, RFC 3339)
+  https://developers.google.com/drive/api/v3/about-sdk
+
+--------------------------------------------------------------------------------
+3. Reference Samples, Open-Source Findings, UI & Icon Design References
+--------------------------------------------------------------------------------
+No source code or graphical assets were copied from the projects below; their
+public specifications, documentation, samples, issue discussions, design
+guidelines, and reference OSS behavior were studied without copying source code:
+
+- Microsoft Windows-classic-samples (CloudMirror, MIT License) & Microsoft Learn
+  Windows Cloud Files API (cldapi.h) documentation — consulted for placeholder
+  lifecycle, oplock handling, and hydration callbacks.
+  https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/CloudMirror
+
+- ownCloud Desktop Client (https://github.com/owncloud/client), Nextcloud
+  Desktop Client (https://github.com/nextcloud/desktop), and Cryptomator
+  (https://github.com/cryptomator/cryptomator) — public documentation, issue
+  reports, and reference Windows Cloud Files (cfapi) behavior were studied
+  (zero source code copied) to harden hydration size checks, undelete flags,
+  placeholder identity verification, and atomic file saves.
+
+- Microsoft WinUI 3 (microsoft-ui-xaml) — consulted for Windows 11 control
+  dimensions, spacing, and dropdown motion design.
+  https://github.com/microsoft/microsoft-ui-xaml
+
+- Chromium (https://chromium.googlesource.com/chromium/src) — TabContainer
+  200 ms quadratic ease-out timing curve referenced for tab strip motion in
+  CryptDrive Explorer.
+
+- yomiyasu (https://github.com/nanaism/yomiyasu) — consulted as a reference for
+  Japanese UI text readability, spacing, and typography balance.
+
+- App Icon Design References & System Typography — CryptDrive's app and explorer
+  icons (cloud + shield, folder + shield) are original vector geometries
+  generated mathematically in PowerShell/WPF (Generate-AppIcon.ps1), informed by
+  Windows 11 Fluent Iconography 48x48 keyline proportions and the public icon
+  design/generation references below (zero graphical assets copied). In-app UI
+  glyphs (except the Section 1 GitHub mark) use Segoe Fluent Icons /
+  Segoe MDL2 Assets provided by Windows.
+  https://github.com/RianStudio/app_logo_design_skill
+  https://github.com/sergiobanhos/generate-icons
+  https://github.com/microsoft/fluentui-system-icons
+
+--------------------------------------------------------------------------------
+The MIT License (MIT) — Applies to Section 1 Components Only
+--------------------------------------------------------------------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
