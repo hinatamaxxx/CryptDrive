@@ -168,7 +168,7 @@
           "name": "体験版ではどこまで試せますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Microsoft Store から無料でダウンロードし、初回設定ウィザードで「設定せずにデモ保管庫を試す」を押せば、OAuth 接続キーの設定も Google ログインもなしで、パスワード demo によりネット経由の閲覧専用「デモ保管庫」をそのまま開けます。本物の暗号化ファイル（.c9r）が ☁ → ✓ で復号される様子や、脱線して書いた README.txt・読み物『暗号化よもやま話』（全 9 本）を試せます。ご自身の保管庫を使う場合は、購入前に OAuth 接続キーの簡易確認を行い、製品版（買い切り）購入後に Google ログインして利用します（※製品版の有効化時にデモの一時ファイルは自動消去されます）。"
+            "text": "無料ダウンロード後、「設定せずにデモ保管庫を試す」を押せば、API 設定も Google ログインも不要（パスワード demo）で本物の暗号化ファイル（.c9r）の復号や読み物を試せます。自分の保管庫は、購入前に API キーの簡易確認を行い、製品版の購入後にログインして使います。"
           }
         },
         {
@@ -176,7 +176,7 @@
           "name": "なぜ最初に無料の Google API キー（JSON）を作るのですか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "共有の「Google でログイン」を維持するには毎年の高額な外部審査費がかかり買い切りにできないことと、通信枠の共有による速度制限を避けるためです。無料 Chrome 拡張 Muse に専用プロンプトを貼れば、ファミレスの配膳ロボットみたいに約 9〜10 分で JSON ファイルまで運んできてくれます（詳しくは API 設定ガイド へ）。"
+            "text": "共有ログインの維持に伴う外部審査コストを避けて「買い切り」を実現し、他人との通信枠共有による速度制限も防ぐためです。無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます（詳しくは API 設定ガイド へ）。"
           }
         },
         {
@@ -184,7 +184,7 @@
           "name": "将来ソフトの開発が止まったり、開発者が無人島へ行ったりしたら？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "独自形式は使わず、オープン仕様の Cryptomator Vault Format 8（SIV_GCM）をそのまま採用しています。たとえ明日、開発者のひなたMAX@hinatamaxxx が南の無人島へ移住しても、公式の Cryptomator（Windows / Mac / Linux / iPhone / Android）で同じ保管庫を同じパスワードのまま開けます。"
+            "text": "オープン仕様の Cryptomator 1.7 以降（Vault Format 8 / SIV_GCM）互換なので、開発者のひなたMAX@hinatamaxxx が無人島へ移住しても、公式の Cryptomator（PC / スマホ）で同じパスワードのまま開けます。"
           }
         },
         {
@@ -192,39 +192,47 @@
           "name": "紹介動画の動きが妙にツルッツルじゃないですか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "動画生成 AI のフェイク映像ではなく、本物の仕様をコードから 1 フレームずつ計算して 60fps で書き出しているため、人間の手ブレがなくて妙に滑らかになっています（笑）。"
+            "text": "動画生成 AI ではなく、本物の仕様をコードから 1 フレームずつ 60fps で描画しているため、人間の手ブレがなくて滑らかになっています（笑）。"
           }
         },
         {
           "@type": "Question",
-          "name": "Google ドライブの特定のフォルダーだけにパスワードをかけられますか？ パソコン版 Google ドライブや WinFsp は必要ですか？",
+          "name": "Google ドライブの特定フォルダーだけ暗号化できますか？ 公式アプリや WinFsp は必要ですか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Google ドライブの通常のフォルダーには、直接パスワードを設定できません。CryptDrive でパスワード付きの保管庫を作り、守りたいファイルだけを入れると、ファイル名も中身も PC で暗号化してから送れます。Google ドライブとは API で直接通信し、エクスプローラーとの連携には Windows 11 標準の Cloud Files API を使うので、どちらも不要です。"
+            "text": "守りたいファイルだけをパスワード付き保管庫に入れれば、ファイル名も中身も PC 上で暗号化して保存できます。Google Drive API と Windows 11 標準の Cloud Files API に直結するため、パソコン版 Google ドライブも WinFsp も不要です。"
           }
         },
         {
           "@type": "Question",
-          "name": "外付け HDD の動画や大量の写真・生成 AI 画像を送ると、内蔵 SSD の空き容量は減りませんか？",
+          "name": "外付け HDD から大量のファイルを送ると、内蔵 SSD の空き容量は減りませんか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "CryptDrive エクスプローラーからなら、ファイルを暗号化してローカルストレージ消費なしに直接アップロードできます（動作ログ・同期記録・検索索引などの小さな管理データのみローカルに保存されます）。同じ保管庫内の移動・コピーもクラウド側で行い、ファイル本体のダウンロードは 0 バイトです。閲覧時は開いたファイルを必要に応じて取得します。開いたり固定したりしたファイルはロック後も PC に残るので、同期後に Windows エクスプローラーで右クリックして「空き領域を増やす」を選んでください。"
+            "text": "CryptDrive エクスプローラーからなら、ファイルを暗号化してローカルストレージ消費なしに直接アップロードできます（小さな管理データのみ保存／保管庫内の移動・複製もダウンロード 0 バイト）。閲覧後に PC に残ったファイルも、解錠中に Windows エクスプローラーの右クリック「空き領域を増やす」で解放できます。"
           }
         },
         {
           "@type": "Question",
-          "name": "買い切り後に月額料金はかかりますか？ 買い替え後や複数台の Windows 11 PC でも使えますか？",
+          "name": "買い切り後に月額料金はかかりますか？ 複数台の Windows 11 PC でも使えますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "CryptDrive は一度の買い切りで、個人でも業務でも月額料金なしで使えます。買い替え先やご自身のほかの Windows 11 PC では、購入時と同じ Microsoft アカウントで Microsoft Store にサインインし、アプリで「購入を復元」を押してください。Google ドライブの容量を追加する場合の料金は別です。"
+            "text": "一度の買い切りで月額料金はかかりません（個人・業務とも利用可、Google ドライブの容量料金は別）。買い替え先や別の Windows 11 PC でも、同じ Microsoft アカウントでサインインして「購入を復元」を押せば使えます。"
           }
         },
         {
           "@type": "Question",
-          "name": "なぜ Google ドライブ専用なのですか？ 他のクラウドや NAS・ローカルフォルダーには対応しないのですか？",
+          "name": "なぜ Google ドライブにしか対応していないのですか？ NAS やローカルフォルダーには対応しませんか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Google ドライブに絞っている理由は 2 つあります。1 つ目は開発コストの問題で、個人開発の初回リリースであれこれ手を広げて公開が遅れるより、まず 1 つのクラウドに絞って転送・同期・ロック保護の完成度を徹底的に仕上げたかったためです。2 つ目は、大容量（数百 GB〜数 TB 以上）になった途端、AI 機能まで付く Google AI Plus / Pro / Ultra 等の容量単価が他社サービスと比べても圧倒的に安く、コスト面で Google ドライブ以外を選ぶメリットがほぼないためです。この圧倒的コスパの Google ドライブを「自動スキャンの誤検知や垢BANの心配なく安心して使える鍵付き保管庫」にするのが一番便利だと考えました（他のクラウドストレージへの対応は今後の反響を見ながら検討します）。なお、NAS やローカルフォルダーへの対応予定はありません。その用途なら無料の公式 Cryptomator で十分だからです。CryptDrive はあくまで「クラウド上の暗号化ファイルを、直接アップロードできる専用エクスプローラーとオンライン／オフライン状態が分かる Windows エクスプローラーで快適に扱うこと」に特化したソフトであり、直接アップロードが不要なローカルファイルは用途に合わないと考えています。"
+            "text": "大容量帯では Google AI Plus / Pro / Ultra 等の容量単価が他社より圧倒的に安く、自動スキャンの誤検知・垢BAN対策として鍵付き保管庫にするのが最も実用的だからです（他クラウドは反響を見て検討）。NAS やローカル用途は無料の公式 Cryptomator で十分なため対応予定はなく、クラウド直接アップロードとオンライン／オフライン状態（☁／✓）の管理に特化しています。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "1 日 750 GB でアップロードが止まることがあるのはなぜですか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "CryptDrive 固有の制限ではなく、Google ドライブ側の 1 日 750 GB のアップロード・複製上限（Web・公式アプリ・API 合算／移動・名前変更・読み出しは対象外）に達したためです。暗号化後最大 5 TB の単一ファイルに対応し、750 GB を跨いだ送信中ファイルは最後まで完了したあと約 24 時間待機になります。"
           }
         }
       ]
@@ -1829,35 +1837,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. 体験版ではどこまで試せますか？</dt>
-          <dd>Microsoft Store から無料でダウンロードし、初回設定ウィザードで「設定せずにデモ保管庫を試す」を押せば、OAuth 接続キー設定も Google ログインもなしで、パスワード <code>demo</code> によりネット経由の閲覧専用「デモ保管庫」を直接開けます。本物の暗号化ファイル（<code>.c9r</code>）が <code>☁ → ✓</code> で復号される様子や、脱線して書いた <code>README.txt</code>・読み物『暗号化よもやま話』（全 9 本）をそのまま試せます。ご自身の保管庫を使う場合は、購入前に OAuth 接続キーの簡易確認を行い、製品版購入後に Google ログインします（※製品版の有効化時にデモの一時ファイルは自動消去されます）。</dd>
+          <dd>無料ダウンロード後、「設定せずにデモ保管庫を試す」を押せば、API 設定も Google ログインも不要（パスワード <code>demo</code>）で本物の暗号化ファイル（<code>.c9r</code>）の復号や読み物を試せます。自分の保管庫は、購入前に API キーの簡易確認を行い、製品版の購入後にログインして使います。</dd>
         </div>
         <div class="faq-item">
           <dt>Q. なぜ最初に無料の Google API キー（JSON）を作るのですか？</dt>
-          <dd>共有の「Google でログイン」を維持するには毎年の高額な外部審査費がかかり買い切りにできないことと、通信枠の共有による速度制限を避けるためです。無料 Chrome 拡張 Muse に専用プロンプトを貼れば、ファミレスの配膳ロボットみたいに約 9〜10 分で JSON ファイルまで運んできてくれます（詳しくは <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a> へ）。</dd>
+          <dd>共有ログインの維持に伴う外部審査コストを避けて「買い切り」を実現し、他人との通信枠共有による速度制限も防ぐためです。無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます（詳しくは <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a> へ）。</dd>
         </div>
         <div class="faq-item">
           <dt>Q. 将来ソフトの開発が止まったり、開発者が無人島へ行ったりしたら？</dt>
-          <dd>独自形式は使わず、オープン仕様の Cryptomator Vault Format 8（<code>SIV_GCM</code>）をそのまま採用しています。たとえ明日、開発者のひなたMAX@hinatamaxxx が南の無人島へ移住しても、公式の Cryptomator（Windows / Mac / Linux / iPhone / Android）で同じ保管庫を同じパスワードのまま開けます。</dd>
+          <dd>オープン仕様の Cryptomator 1.7 以降（Vault Format 8 / <code>SIV_GCM</code>）互換なので、開発者のひなたMAX@hinatamaxxx が無人島へ移住しても、公式の Cryptomator（PC / スマホ）で同じパスワードのまま開けます。</dd>
         </div>
         <div class="faq-item">
           <dt>Q. 紹介動画の動きが妙にツルッツルじゃないですか？</dt>
-          <dd>動画生成 AI のフェイク映像ではなく、本物の仕様をコードから 1 フレームずつ計算して 60fps で書き出しているため、人間の手ブレがなくて妙に滑らかになっています（笑）。</dd>
+          <dd>動画生成 AI ではなく、本物の仕様をコードから 1 フレームずつ 60fps で描画しているため、人間の手ブレがなくて滑らかになっています（笑）。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Google ドライブの特定のフォルダーだけにパスワードをかけられますか？ パソコン版 Google ドライブや WinFsp は必要ですか？</dt>
-          <dd>Google ドライブの通常のフォルダーには、直接パスワードを設定できません。CryptDrive でパスワード付きの保管庫を作り、守りたいファイルだけを入れると、ファイル名も中身も PC で暗号化してから送れます。Google ドライブとは API で直接通信し、エクスプローラーとの連携には Windows 11 標準の Cloud Files API を使うので、どちらも不要です。</dd>
+          <dt>Q. Google ドライブの特定フォルダーだけ暗号化できますか？ 公式アプリや WinFsp は必要ですか？</dt>
+          <dd>守りたいファイルだけをパスワード付き保管庫に入れれば、ファイル名も中身も PC 上で暗号化して保存できます。Google Drive API と Windows 11 標準の Cloud Files API に直結するため、パソコン版 Google ドライブも WinFsp も不要です。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 外付け HDD の動画や大量の写真・生成 AI 画像を送ると、内蔵 SSD の空き容量は減りませんか？</dt>
-          <dd>CryptDrive エクスプローラーからなら、ファイルを暗号化してローカルストレージ消費なしに直接アップロードできます（動作ログ・同期記録・検索索引などの小さな管理データのみローカルに保存されます）。同じ保管庫内の移動・コピーもクラウド側で行い、ファイル本体のダウンロードは 0 バイトです。閲覧時は開いたファイルを必要に応じて取得します。開いたり固定したりしたファイルはロック後も PC に残るので、同期後に Windows エクスプローラーで右クリックして「空き領域を増やす」を選んでください。</dd>
+          <dt>Q. 外付け HDD から大量のファイルを送ると、内蔵 SSD の空き容量は減りませんか？</dt>
+          <dd>CryptDrive エクスプローラーからなら、ファイルを暗号化してローカルストレージ消費なしに直接アップロードできます（小さな管理データのみ保存／保管庫内の移動・複製もダウンロード 0 バイト）。閲覧後に PC に残ったファイルも、解錠中に Windows エクスプローラーの右クリック「空き領域を増やす」で解放できます。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 買い切り後に月額料金はかかりますか？ 買い替え後や複数台の Windows 11 PC でも使えますか？</dt>
-          <dd>CryptDrive は一度の買い切りで、個人でも業務でも月額料金なしで使えます。買い替え先やご自身のほかの Windows 11 PC では、購入時と同じ Microsoft アカウントで Microsoft Store にサインインし、アプリで「購入を復元」を押してください。Google ドライブの容量を追加する場合の料金は別です。</dd>
+          <dt>Q. 買い切り後に月額料金はかかりますか？ 複数台の Windows 11 PC でも使えますか？</dt>
+          <dd>一度の買い切りで月額料金はかかりません（個人・業務とも利用可、Google ドライブの容量料金は別）。買い替え先や別の Windows 11 PC でも、同じ Microsoft アカウントでサインインして「購入を復元」を押せば使えます。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. なぜ Google ドライブ専用なのですか？ 他のクラウドや NAS・ローカルフォルダーには対応しないのですか？</dt>
-          <dd>Google ドライブに絞っている理由は 2 つあります。1 つ目は開発コストの問題で、個人開発の初回リリースであれこれ手を広げて公開が遅れるより、まず 1 つのクラウドに絞って転送・同期・ロック保護の完成度を徹底的に仕上げたかったためです。2 つ目は、大容量（数百 GB〜数 TB 以上）になった途端、AI 機能まで付く Google AI Plus / Pro / Ultra 等の容量単価が他社サービスと比べても圧倒的に安く、コスト面で Google ドライブ以外を選ぶメリットがほぼないためです。この圧倒的コスパの Google ドライブを「自動スキャンの誤検知や垢BANの心配なく安心して使える鍵付き保管庫」にするのが一番便利だと考えました（他のクラウドストレージへの対応は今後の反響を見ながら検討します）。なお、NAS やローカルフォルダーへの対応予定はありません。その用途なら無料の公式 Cryptomator で十分だからです。CryptDrive はあくまで「クラウド上の暗号化ファイルを、直接アップロードできる専用エクスプローラーとオンライン／オフライン状態が分かる Windows エクスプローラーで快適に扱うこと」に特化したソフトであり、直接アップロードが不要なローカルファイルは用途に合わないと考えています。</dd>
+          <dt>Q. なぜ Google ドライブにしか対応していないのですか？ NAS やローカルフォルダーには対応しませんか？</dt>
+          <dd>大容量帯では Google AI Plus / Pro / Ultra 等の容量単価が他社より圧倒的に安く、自動スキャンの誤検知・垢BAN対策として鍵付き保管庫にするのが最も実用的だからです（他クラウドは反響を見て検討）。NAS やローカル用途は無料の公式 Cryptomator で十分なため対応予定はなく、クラウド直接アップロードとオンライン／オフライン状態（☁／✓）の管理に特化しています。</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. 1 日 750 GB でアップロードが止まることがあるのはなぜですか？</dt>
+          <dd>CryptDrive 固有の制限ではなく、Google ドライブ側の 1 日 750 GB のアップロード・複製上限（Web・公式アプリ・API 合算／移動・名前変更・読み出しは対象外）に達したためです。暗号化後最大 5 TB の単一ファイルに対応し、750 GB を跨いだ送信中ファイルは最後まで完了したあと約 24 時間待機になります。</dd>
         </div>
       </dl>
     </div>
@@ -1866,35 +1878,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. What can I try in the trial version?</dt>
-          <dd>Download free from Microsoft Store and click "Try Demo Vault without setup" in the first-launch wizard to open the online-fetched read-only Demo Vault with password <code>demo</code>—no OAuth key setup and no Google sign-in required. You can watch genuine <code>.c9r</code> files decrypt live (<code>☁ → ✓</code>) and browse the slightly-sidetracked <code>README.txt</code> plus 9 <em>Encryption Trivia</em> essays. For your own Google Drive vaults, you run the quick OAuth connection key check before purchasing the Full License and sign in with Google after purchase (all demo temp files are wiped automatically when you unlock the Full License).</dd>
+          <dd>After downloading for free, click "Try Demo Vault without setup" to try decrypting real <code>.c9r</code> files and reading the built-in notes—no API setup or Google sign-in needed (password: <code>demo</code>). For your own vaults, run the quick API key check before purchase and sign in after buying the Full License.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Why do I create my own free Google API key (JSON) once?</dt>
-          <dd>A shared "Sign in with Google" button requires costly annual third-party audits that would prevent a one-time purchase, and a shared quota would let other users throttle your speeds. Paste our prompt into the free Chrome AI extension Muse and it brings back the JSON file in ~9–10 minutes like a restaurant waiter robot (see the <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API Setup Guide</a>).</dd>
+          <dt>Q. Why do I create my own free Google API key (JSON) first?</dt>
+          <dd>It avoids costly external audits required for a shared login so CryptDrive can stay a one-time purchase, and prevents speed throttling from shared quotas. With the free Chrome extension Muse, setup takes about 9–10 minutes (see the <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API Setup Guide</a>).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. What if development stops or the developer moves to a desert island?</dt>
-          <dd>CryptDrive uses no proprietary format—it implements open Cryptomator Vault Format 8 (<code>SIV_GCM</code>) as-is. Even if hinatamaxxx moves to a tropical island tomorrow, you can open the exact same vault with the exact same password in official Cryptomator on Windows, Mac, Linux, iPhone, or Android.</dd>
+          <dd>CryptDrive is compatible with open standard Cryptomator 1.7+ (Vault Format 8 / <code>SIV_GCM</code>). Even if developer hinatamaxxx moves to a desert island, you can open your vault with the same password in official Cryptomator (PC / mobile).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Why do the promo videos look suspiciously silky-smooth?</dt>
-          <dd>They aren't fake AI-generated videos—every frame is rendered from code at 60fps based on the real specs, so there's zero human mouse jitter (lol).</dd>
+          <dd>They aren't AI-generated videos—every frame is rendered from code at 60fps based on the real specs, so there's zero human mouse jitter (lol).</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Can I password-protect just a specific Google Drive folder? Do I need Google Drive for Desktop or WinFsp?</dt>
-          <dd>Regular Google Drive folders do not support native passwords. Create a password-protected vault in CryptDrive and put only the files you want to protect inside—both filenames and contents are encrypted on your PC before upload. CryptDrive talks directly to Google Drive via API and integrates with File Explorer via Windows 11's native Cloud Files API, so neither Google Drive for Desktop nor WinFsp is needed.</dd>
+          <dt>Q. Can I encrypt just a specific Google Drive folder? Do I need Google Drive for Desktop or WinFsp?</dt>
+          <dd>Put only the files you want to protect into a password-protected vault—both filenames and contents are encrypted on your PC before saving. Because CryptDrive connects directly to Google Drive API and Windows 11's native Cloud Files API, neither Google Drive for Desktop nor WinFsp is needed.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Will uploading videos from an external HDD or large batches of photos and AI images eat up my internal SSD space?</dt>
-          <dd>From CryptDrive Explorer, you can encrypt and upload files straight to Google Drive with zero local storage used (only small management data such as operation logs, sync records, and the search index are stored locally). Moves and copies within the same vault happen in the cloud with 0 bytes downloaded. When browsing, only files you open are fetched on demand. Because opened or pinned files remain on your PC even after locking, right-click them in Windows File Explorer after syncing and choose "Free up space".</dd>
+          <dt>Q. Will uploading lots of files from an external HDD use up my internal SSD space?</dt>
+          <dd>From CryptDrive Explorer, files are encrypted and uploaded directly with zero local storage used (only tiny management data is saved; moves and copies within a vault download 0 bytes). Any files left on your PC after viewing can be released while unlocked by right-clicking in Windows File Explorer and choosing "Free up space".</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Are there any monthly fees after the one-time purchase? Can I use it on a new PC or multiple Windows 11 PCs?</dt>
-          <dd>CryptDrive is a single one-time purchase with no monthly fees for both personal and business use. On a replacement PC or your other Windows 11 PCs, sign in to Microsoft Store with the same Microsoft account used for the purchase and click "Restore purchase" in the app. Any additional Google Drive storage plan is billed separately by Google.</dd>
+          <dt>Q. Are there any monthly fees after the one-time purchase? Can I use it on multiple Windows 11 PCs?</dt>
+          <dd>It is a single one-time purchase with no monthly fees (personal and business use allowed; Google Drive storage plans are separate). On a new or additional Windows 11 PC, sign in with the same Microsoft account and click "Restore purchase".</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Why is it Google Drive only? Will you support other clouds, NAS, or local folders?</dt>
-          <dd>There are two reasons we focus on Google Drive. First, as a solo developer shipping v1.0, I wanted to perfect transfer speed, sync reliability, and lock protection on one cloud rather than spreading thin and delaying release. Second, once you reach hundreds of GB to multiple TB, plans like Google AI Plus / Pro / Ultra (bundled with AI features) offer an overwhelmingly lower cost per TB than competing consumer clouds, so turning Google Drive into a private vault you can use without fearing automated scan false-positives or account bans delivers the highest practical value (support for other clouds will be considered based on future feedback). However, there are no plans to support NAS or local folders—free official Cryptomator already covers local/NAS encryption well, whereas CryptDrive is purpose-built for encrypted cloud vaults via its direct-upload built-in Explorer and Windows File Explorer integration with online/offline status.</dd>
+          <dt>Q. Why is it Google Drive only? Will you support NAS or local folders?</dt>
+          <dd>In high-capacity tiers, plans like Google AI Plus / Pro / Ultra offer overwhelmingly lower cost per capacity than competitors, making a locked vault against automated scan false-positives and account bans the most practical choice (other clouds will be considered based on feedback). There are no plans for NAS or local folders since free official Cryptomator already covers them; CryptDrive specializes in direct cloud uploads and managing online/offline status (☁/✓).</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. Why can uploads pause at 750 GB per day?</dt>
+          <dd>This is not a CryptDrive limit, but Google Drive's 750 GB/day upload and copy limit (combined across Web, official app, and API; moves, renames, and reads are excluded). Single files up to 5 TB (encrypted size) are supported; an in-progress file that crosses 750 GB finishes uploading before new uploads wait about 24 hours.</dd>
         </div>
       </dl>
     </div>
@@ -1903,35 +1919,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. 体验版可以试用到什么程度？</dt>
-          <dd>从 Microsoft Store 免费下载并在首次设置向导中点击“免设置试用演示保险库”，无需配置 OAuth 连接密钥也无需登录 Google，即可直接用密码 <code>demo</code> 打开通过网络获取的只读「演示保险库」。您可以直接体验真实加密文件（<code>.c9r</code>）以 <code>☁ → ✓</code> 实时解密的过程，以及顺手写出来的 <code>README.txt</code> 和 9 篇《加密闲聊专栏》。若要使用自己的保险库，需在购买前完成 OAuth 连接密钥快速检查，并在购买正式版后登录 Google（激活正式版时演示临时文件会自动清理）。</dd>
+          <dd>免费下载后点击“免设置试用演示保险库”，无需配置 API 也无需登录 Google（密码 <code>demo</code>），即可体验真实加密文件（<code>.c9r</code>）解密与内置读物。使用自己的保险库时，需在购买前快速检查 API 密钥，购买正式版后再登录使用。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 为什么首次要自己创建免费的 Google API 密钥（JSON）？</dt>
-          <dd>若采用共享的“使用 Google 登录”，每年需支付高昂的外部安全审查费而无法一次性买断，而且共用配额会导致互相限速。只需把专用提示词粘贴到免费 Chrome 扩展 Muse 中，它就会像餐厅送餐机器人一样在约 9〜10 分钟内帮您拿回 JSON 文件（详见 <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 配置指南</a>）。</dd>
+          <dt>Q. 为什么首次要创建免费的 Google API 密钥（JSON）？</dt>
+          <dd>为了省去维护共享登录所需的高昂外部审查成本以实现一次性买断，同时避免与他人共享配额导致限速。使用免费 Chrome 扩展 Muse 约 9〜10 分钟即可完成创建（详见 <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 配置指南</a>）。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 如果将来软件停止开发，或者开发者去了无人岛怎么办？</dt>
-          <dd>本应用不采用任何私有格式，完全遵循开放标准 Cryptomator Vault Format 8（<code>SIV_GCM</code>）。就算明天开发者 hinatamaxxx 搬去了南洋无人岛，您依然可以用官方 Cryptomator（Windows / Mac / Linux / iPhone / Android）输入相同密码打开同一个保险库。</dd>
+          <dt>Q. 如果将来软件停止开发，或开发者去了无人岛怎么办？</dt>
+          <dd>本应用兼容开放标准 Cryptomator 1.7 及以上（Vault Format 8 / <code>SIV_GCM</code>），就算开发者 hinatamaxxx 搬去无人岛，您依然可以用官方 Cryptomator（PC / 手机）输入相同密码直接打开。</dd>
         </div>
         <div class="faq-item">
           <dt>Q. 介绍视频里的画面怎么顺滑得有点奇怪？</dt>
-          <dd>那不是视频生成 AI 做出来的假画面，而是根据真实规格用代码逐帧计算并以 60fps 渲染出来的，因为没有人手抖动所以显得格外顺滑（笑）。</dd>
+          <dd>那不是视频生成 AI，而是根据真实规格用代码逐帧以 60fps 渲染出来的，没有人手抖动所以格外顺滑（笑）。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 可以只给 Google 云端硬盘中的特定文件夹加密码吗？需要安装 Google 云端硬盘桌面版或 WinFsp 吗？</dt>
-          <dd>Google 云端硬盘的普通文件夹无法直接设置密码。用 CryptDrive 创建带密码的保险库并放入需要保护的文件，即可先在电脑上将文件名与内容一并加密后再上传。应用直接通过 API 连接 Google 云端硬盘，并使用 Windows 11 原生 Cloud Files API 与资源管理器集成，因此两者都不需要。</dd>
+          <dt>Q. 可以只加密 Google 云端硬盘中的特定文件夹吗？需要官方客户端或 WinFsp 吗？</dt>
+          <dd>只需将要保护的文件放入带密码的保险库，文件名和内容就会在电脑上加密后保存。因直连 Google Drive API 与 Windows 11 原生 Cloud Files API，无需安装 Google 云端硬盘桌面版或 WinFsp。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 上传外接硬盘中的视频或大量照片、生成 AI 图片时，会占用内置 SSD 剩余空间吗？</dt>
-          <dd>通过 CryptDrive 专属资源管理器，可将文件加密后不占本机存储空间直接上传（仅运行日志、同步记录与搜索索引等少量管理数据保存在本地）。同一保险库内的移动与复制也在云端完成（文件本体下载 0 字节）。浏览时仅按需拉取您打开的文件；已打开或固定保留的文件在锁定后仍会留在电脑上，同步完成后请在 Windows 资源管理器中右键选择“释放空间”。</dd>
+          <dt>Q. 从外接硬盘上传大量文件时，会占用内置 SSD 的可用空间吗？</dt>
+          <dd>通过 CryptDrive 资源管理器可将文件加密后不占本机存储空间直接上传（仅保存少量管理数据，库内移动和复制下载 0 字节）。浏览后留在电脑上的文件，可在解锁状态下于 Windows 资源管理器中右键点击“释放空间”进行释放。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 一次性买断后还有月费吗？换新电脑或多台 Windows 11 电脑能继续用吗？</dt>
-          <dd>CryptDrive 为一次性买断，无论个人还是企业业务使用都没有月费。更换新电脑或在您自己的其他 Windows 11 电脑上使用时，请用购买时的同一 Microsoft 账号登录 Microsoft Store，并在应用内点击“恢复购买”。如需扩充 Google 云端硬盘容量，相关费用另计。</dd>
+          <dt>Q. 一次性买断后还有月费吗？可以在多台 Windows 11 电脑上使用吗？</dt>
+          <dd>一次性买断无任何月费（个人和业务均可使用，Google 云端硬盘容量费用另计）。换新电脑或在其他 Windows 11 电脑上，用同一 Microsoft 账号登录并点击“恢复购买”即可继续使用。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 为什么仅支持 Google 云端硬盘？会支持其他网盘、NAS 或本地文件夹吗？</dt>
-          <dd>聚焦 Google 云端硬盘有两个原因。第一是开发成本考量：作为个人开发者的首个版本，与其面面俱到而拖延发布，不如先专注于一个云端服务，将传输、同步与锁定保护的完成度打磨到位。第二是大容量（数百 GB 至数 TB 以上）档位下，附带 AI 功能的 Google AI Plus / Pro / Ultra 等方案单位容量成本远低于其他消费级网盘，将性价比极高的 Google 云端硬盘打造成“无需担心自动扫描误判或封号的加密保险库”最具实用价值（其他云存储将视后续反馈考虑）。此外，暂无支持 NAS 或本地文件夹的计划——这类需求使用免费的官方 Cryptomator 即可胜任，而 CryptDrive 专注于通过可直传的专属资源管理器与支持在线/离线状态查看的 Windows 资源管理器高效管理云端加密文件。</dd>
+          <dt>Q. 为什么仅支持 Google 云端硬盘？会支持 NAS 或本地文件夹吗？</dt>
+          <dd>在大容量档位下，Google AI Plus / Pro / Ultra 等方案的单位容量成本远低于其他网盘，将其做成加密保险库来防范自动扫描误判和封号最为实用（其他云存储将视反馈考虑）。NAS 与本地用途使用免费的官方 Cryptomator 即可，因此暂无支持计划；本应用专注于云端直接上传与在线/离线状态（☁/✓）管理。</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. 为什么有时上传会在每天 750 GB 时暂停？</dt>
+          <dd>这不是 CryptDrive 的限制，而是达到了 Google 云端硬盘每天 750 GB 的上传与复制上限（网页端、官方客户端与 API 合计；移动、重命名和读取不计入）。支持加密后最大 5 TB 的单文件，跨过 750 GB 的传输中文件会完成上传，随后需等待约 24 小时。</dd>
         </div>
       </dl>
     </div>
@@ -1940,35 +1960,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. 體驗版可以試用到什麼程度？</dt>
-          <dd>從 Microsoft Store 免費下載並在首次設定精靈中點擊「免設定試用示範保管庫」，不需設定 OAuth 連線金鑰也不用登入 Google，就能直接以密碼 <code>demo</code> 開啟透過網路取得的唯讀「示範保管庫」。您可以直接體驗真實加密檔（<code>.c9r</code>）以 <code>☁ → ✓</code> 即時解密的過程，以及寫到脫線的 <code>README.txt</code> 和 9 篇《加密閒聊小劇場》。若要使用自己的保管庫，則需在購買前完成 OAuth 連線金鑰快速檢查，並於購買正式版後登入 Google（啟用正式版時示範暫存檔會自動清除）。</dd>
+          <dd>免費下載後點擊「免設定試用示範保管庫」，不需 API 設定也不用登入 Google（密碼 <code>demo</code>），即可體驗真實加密檔（<code>.c9r</code>）解密與內建讀物。使用自己的保管庫時，請於購買前快速檢查 API 金鑰，購買正式版後再登入使用。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 為什麼首次要自己建立免費的 Google API 金鑰（JSON）？</dt>
-          <dd>若採用共用的「使用 Google 登入」，每年需負擔高額外部資安審查費而無法買斷，且共用配額會互相拖慢速度。只要將專用提示詞貼給免費 Chrome 擴充功能 Muse，它就會像餐廳送餐機器人一樣在約 9〜10 分鐘內把 JSON 檔送到您面前（詳見 <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定指南</a>）。</dd>
+          <dt>Q. 為什麼首次要建立免費的 Google API 金鑰（JSON）？</dt>
+          <dd>為了免去維護共用登入所需的外部審查成本以實現一次買斷，並避免與他人共用配額而遭限速。使用免費 Chrome 擴充功能 Muse 約 9〜10 分鐘即可完成建立（詳見 <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定指南</a>）。</dd>
         </div>
         <div class="faq-item">
           <dt>Q. 如果未來軟體停止開發，或開發者跑去無人島怎麼辦？</dt>
-          <dd>本應用程式不使用私有格式，而是直接採用開放標準 Cryptomator Vault Format 8（<code>SIV_GCM</code>）。就算明天開發者 hinatamaxxx 移居南方無人島，您依然能用官方 Cryptomator（Windows / Mac / Linux / iPhone / Android）輸入相同密碼開啟同一個保管庫。</dd>
+          <dd>本應用程式相容開放標準 Cryptomator 1.7 以上（Vault Format 8 / <code>SIV_GCM</code>），就算開發者 hinatamaxxx 移居無人島，您依然能用官方 Cryptomator（PC / 手機）以相同密碼直接開啟。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 介紹影片的畫面動作是不是滑順得有點太誇張？</dt>
-          <dd>那不是影片生成 AI 的假畫面，而是依照真實規格用程式碼逐格運算並以 60fps 匯出的，因為沒有人手晃動所以看起來格外滑順（笑）。</dd>
+          <dt>Q. 介紹影片的動作是不是滑順得有點誇張？</dt>
+          <dd>那不是影片生成 AI，而是依照真實規格用程式碼逐格以 60fps 繪製的，沒有人手晃動所以格外滑順（笑）。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 可以只為 Google 雲端硬碟的特定資料夾加上密碼嗎？需要電腦版 Google 雲端硬碟或 WinFsp 嗎？</dt>
-          <dd>Google 雲端硬碟的一般資料夾無法直接設定密碼。使用 CryptDrive 建立帶密碼的保管庫並放入想保護的檔案，即可在電腦上將檔名與內容一併加密後再上傳。應用程式透過 API 直接與 Google 雲端硬碟通訊，並以 Windows 11 原生 Cloud Files API 整合檔案總管，因此兩者皆不需要。</dd>
+          <dt>Q. 可以只加密 Google 雲端硬碟的特定資料夾嗎？需要官方應用程式或 WinFsp 嗎？</dt>
+          <dd>只需將想保護的檔案放入帶密碼的保管庫，檔名與內容就會在電腦上加密後儲存。因直連 Google Drive API 與 Windows 11 原生 Cloud Files API，不需要電腦版 Google 雲端硬碟或 WinFsp。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 上傳外接硬碟的影片或大量照片、生成 AI 圖片時，會消耗內建 SSD 的可用空間嗎？</dt>
-          <dd>透過 CryptDrive 專屬檔案總管，即可將檔案加密後不佔本機儲存空間直接上傳（僅操作日誌、同步紀錄與搜尋索引等少量管理資料儲存在本機）。同一保管庫內的移動與複製也在雲端完成（檔案本體下載 0 位元組）。瀏覽時僅依需要擷取開啟的檔案；已開啟或固定保留的檔案在鎖定後仍會留存於電腦上，同步後請在 Windows 檔案總管中按右鍵選擇「釋放空間」。</dd>
+          <dt>Q. 從外接硬碟上傳大量檔案時，會消耗內建 SSD 的可用空間嗎？</dt>
+          <dd>透過 CryptDrive 檔案總管可將檔案加密後不佔本機儲存空間直接上傳（僅儲存少量管理資料，保管庫內移動與複製下載 0 位元組）。瀏覽後留在電腦上的檔案，可在解鎖狀態下於 Windows 檔案總管中按右鍵選擇「釋放空間」來釋放。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 買斷後還需要月費嗎？換新電腦或多台 Windows 11 電腦也能使用嗎？</dt>
-          <dd>CryptDrive 為一次性買斷，個人與商業用途皆無月費。更換電腦或於您名下的其他 Windows 11 電腦使用時，請以購買時的同一個 Microsoft 帳戶登入 Microsoft Store，再於應用程式內點擊「還原購買」。若需加購 Google 雲端硬碟空間，費用另計。</dd>
+          <dt>Q. 買斷後還需要月費嗎？可以在多台 Windows 11 電腦上使用嗎？</dt>
+          <dd>一次買斷沒有任何月費（個人與商業皆可用，Google 雲端硬碟空間費用另計）。更換電腦或在其他 Windows 11 電腦上，以同一個 Microsoft 帳戶登入並點擊「還原購買」即可使用。</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 為什麼僅支援 Google 雲端硬碟？會支援其他雲端硬碟、NAS 或本機資料夾嗎？</dt>
-          <dd>專注於 Google 雲端硬碟有兩個原因。第一是開發成本考量：身為個人開發者的首個版本，與其一次支援多家而延後發布，不如先聚焦單一雲端服務，徹底打磨傳輸、同步與鎖定保護的穩定度。第二是進入大容量（數百 GB 至數 TB 以上）區間後，附帶 AI 功能的 Google AI Plus / Pro / Ultra 等方案單位容量價格遠低於其他雲端服務，把高性價比的 Google 雲端硬碟打造成「不怕自動掃描誤判或停權的加密保管庫」最為實用（其他雲端空間將視後續回饋評估）。另外，沒有支援 NAS 或本機資料夾的計畫——這類用途使用免費的官方 Cryptomator 就很適合，而 CryptDrive 專精於以可直傳的專屬檔案總管與能看線上／離線狀態的 Windows 檔案總管來順暢管理雲端加密檔案。</dd>
+          <dt>Q. 為什麼僅支援 Google 雲端硬碟？會支援 NAS 或本機資料夾嗎？</dt>
+          <dd>在大容量區間中，Google AI Plus / Pro / Ultra 等方案的單位容量單價遠低於其他業者，將其化為加密保管庫以防範自動掃描誤判與停權最為實用（其他雲端將視回饋評估）。NAS 與本機用途使用免費的官方 Cryptomator 已足夠，因此沒有支援計畫；本應用專注於雲端直接上傳與線上／離線狀態（☁／✓）管理。</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. 為什麼上傳有時會在每天 750 GB 時暫停？</dt>
+          <dd>這並非 CryptDrive 的限制，而是達到 Google 雲端硬碟每天 750 GB 的上傳與複製上限（網頁、官方應用與 API 合計；移動、重新命名與讀取不計入）。支援加密後最大 5 TB 的單一檔案，跨過 750 GB 的傳送中檔案會完成上傳，之後需等待約 24 小時。</dd>
         </div>
       </dl>
     </div>
@@ -1977,35 +2001,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. 체험판에서는 어디까지 사용해 볼 수 있나요?</dt>
-          <dd>Microsoft Store에서 무료로 다운로드한 뒤 최초 설정 마법사에서 ‘설정 없이 데모 보관함 체험하기’를 누르면 OAuth 연결 키 설정이나 Google 로그인 없이도 비밀번호 <code>demo</code>로 온라인 읽기 전용 ‘데모 보관함’을 바로 열 수 있습니다. 실제 암호화 파일(<code>.c9r</code>)이 <code>☁ → ✓</code>로 복호화되는 과정과 곁길로 새며 쓴 <code>README.txt</code>·읽을거리 ‘암호화 잡담’(총 9편)을 그대로 체험할 수 있습니다. 본인 보관함을 사용하려면 구매 전에 OAuth 연결 키 간단 확인을 마치고 정식 라이선스 구매 후 Google에 로그인합니다(정식 라이선스 활성화 시 데모 임시 파일은 자동 삭제됩니다).</dd>
+          <dd>무료 다운로드 후 ‘설정 없이 데모 보관함 체험하기’를 누르면 API 설정과 Google 로그인 없이(비밀번호 <code>demo</code>) 실제 암호화 파일(<code>.c9r</code>) 복호화와 읽을거리를 체험할 수 있습니다. 본인 보관함은 구매 전 API 키 간단 확인을 마치고 정식 버전 구매 후 로그인해 사용합니다.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 왜 처음에 무료 Google API 키(JSON)를 직접 만들어야 하나요?</dt>
-          <dd>공용 ‘Google로 로그인’을 유지하려면 매년 고가의 외부 보안 심사비가 들어 일회성 구매를 제공할 수 없고, API 할당량을 공유하면 속도 제한에 걸리기 때문입니다. 무료 Chrome 확장 프로그램 Muse에 전용 프롬프트를 붙여넣으면 패밀리레스토랑 서빙 로봇처럼 약 9~10분 만에 JSON 파일까지 가져다줍니다(자세한 내용은 <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 설정 가이드</a> 참조).</dd>
+          <dt>Q. 왜 처음에 무료 Google API 키(JSON)를 만드나요?</dt>
+          <dd>공용 로그인 유지에 드는 외부 심사 비용을 피해서 일회성 구매를 실현하고, 타인과의 할당량 공유로 인한 속도 제한도 막기 위함입니다. 무료 Chrome 확장 프로그램 Muse를 쓰면 약 9~10분 만에 만들 수 있습니다(자세한 내용은 <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 설정 가이드</a> 참조).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. 나중에 개발이 중단되거나 개발자가 무인도로 떠나면 어떡하나요?</dt>
-          <dd>독자 형식을 쓰지 않고 개방형 표준인 Cryptomator Vault Format 8(<code>SIV_GCM</code>)을 그대로 채택했습니다. 설령 내일 개발자 hinatamaxxx가 남쪽 무인도로 이주하더라도 공식 Cryptomator(Windows / Mac / Linux / iPhone / Android)에서 같은 보관함을 같은 비밀번호로 그대로 열 수 있습니다.</dd>
+          <dd>개방형 표준인 Cryptomator 1.7 이상(Vault Format 8 / <code>SIV_GCM</code>)과 호환되므로, 개발자 hinatamaxxx가 무인도로 이주하더라도 공식 Cryptomator(PC / 모바일)에서 같은 비밀번호로 그대로 열 수 있습니다.</dd>
         </div>
         <div class="faq-item">
           <dt>Q. 소개 영상 움직임이 유난히 매끄럽지 않나요?</dt>
-          <dd>영상 생성 AI로 만든 가짜 영상이 아니라 실제 사양을 코드로 1프레임씩 계산해 60fps로 렌더링했기 때문에 사람 손떨림이 없어 유난히 매끄럽게 보입니다(웃음).</dd>
+          <dd>영상 생성 AI가 아니라 실제 사양을 코드로 1프레임씩 60fps로 렌더링했기 때문에 사람 손떨림 없이 매끄럽게 보입니다(웃음).</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Google 드라이브의 특정 폴더에만 비밀번호를 걸 수 있나요? 데스크톱용 Google 드라이브나 WinFsp가 필요한가요?</dt>
-          <dd>Google 드라이브의 일반 폴더에는 직접 비밀번호를 설정할 수 없습니다. CryptDrive로 비밀번호가 설정된 보관함을 만들고 보호할 파일만 넣으면 파일 이름과 내용 모두 PC에서 암호화해 전송합니다. Google 드라이브와는 API로 직접 통신하고 파일 탐색기 연동에는 Windows 11 기본 Cloud Files API를 사용하므로 둘 다 필요하지 않습니다.</dd>
+          <dt>Q. Google 드라이브의 특정 폴더만 암호화할 수 있나요? 공식 앱이나 WinFsp가 필요한가요?</dt>
+          <dd>보호할 파일만 비밀번호 보관함에 넣으면 파일 이름과 내용 모두 PC에서 암호화해 저장합니다. Google Drive API와 Windows 11 기본 Cloud Files API에 직접 연결되므로 데스크톱용 Google 드라이브도 WinFsp도 필요 없습니다.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 외장 HDD의 동영상이나 대량의 사진·생성 AI 이미지를 올리면 내장 SSD 여유 공간이 줄어들지 않나요?</dt>
-          <dd>CryptDrive 전용 탐색기에서 올리면 파일을 암호화해 로컬 스토리지 소비 없이 직접 업로드합니다(동작 로그·동기화 기록·검색 색인 같은 소량의 관리 데이터만 로컬에 저장됩니다). 같은 보관함 내 이동·복사도 클라우드에서 처리되어 파일 본체 다운로드는 0바이트입니다. 열람 시에는 연 파일만 필요에 따라 내려받습니다. 열거나 고정한 파일은 잠금 후에도 PC에 남으므로 동기화 후 Windows 파일 탐색기에서 우클릭해 ‘공간 확보’를 선택해 주세요.</dd>
+          <dt>Q. 외장 HDD에서 대량의 파일을 올리면 내장 SSD 여유 공간이 줄어들지 않나요?</dt>
+          <dd>CryptDrive 탐색기에서는 파일을 암호화해 로컬 저장소 소비 없이 직접 업로드할 수 있습니다(소량의 관리 데이터만 저장, 보관함 내 이동·복사도 다운로드 0바이트). 열람 후 PC에 남은 파일도 잠금 해제 상태에서 Windows 파일 탐색기 우클릭 ‘공간 확보’로 비울 수 있습니다.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 일회성 구매 후 월 구독료가 있나요? PC 교체 후나 여러 대의 Windows 11 PC에서도 쓸 수 있나요?</dt>
-          <dd>CryptDrive는 한 번의 일회성 구매로 개인·업무 모두 월 구독료 없이 사용할 수 있습니다. 새로 교체한 PC나 본인의 다른 Windows 11 PC에서는 구매할 때 사용한 것과 동일한 Microsoft 계정으로 Microsoft Store에 로그인한 뒤 앱에서 ‘구매 복원’을 눌러 주세요. Google 드라이브 용량을 추가하는 비용은 별도입니다.</dd>
+          <dt>Q. 일회성 구매 후 월 구독료가 있나요? 여러 대의 Windows 11 PC에서도 쓸 수 있나요?</dt>
+          <dd>한 번의 구매로 월 구독료가 없습니다(개인·업무 모두 가능, Google 드라이브 용량 요금은 별도). 교체한 PC나 다른 Windows 11 PC에서도 같은 Microsoft 계정으로 로그인해 ‘구매 복원’을 누르면 사용할 수 있습니다.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. 왜 Google 드라이브 전용인가요? 다른 클라우드나 NAS·로컬 폴더는 지원하지 않나요?</dt>
-          <dd>Google 드라이브에 집중한 이유는 두 가지입니다. 첫째는 개발 비용 문제로, 1인 개발의 첫 출시에서 여러 서비스를 동시에 다루다 출시가 늦어지기보다 먼저 하나의 클라우드에 집중해 전송·동기화·잠금 보호의 완성도를 철저히 높이고 싶었습니다. 둘째는 수백 GB~수 TB 이상의 대용량 구간에서 AI 기능까지 포함된 Google AI Plus / Pro / Ultra 등의 용량당 단가가 타사 대비 압도적으로 저렴해, 이 Google 드라이브를 ‘자동 스캔 오탐이나 계정 정지 걱정 없이 안심하고 쓰는 암호화 보관함’으로 만드는 것이 가장 실용적이라고 판단했기 때문입니다(다른 클라우드 지원은 향후 반응에 따라 검토합니다). 한편 NAS나 로컬 폴더 지원 계획은 없습니다. 그 용도라면 무료 공식 Cryptomator로 충분하며, CryptDrive는 직접 업로드 전용 탐색기와 온라인/오프라인 상태를 확인할 수 있는 Windows 파일 탐색기 통합을 통해 클라우드 암호화 보관함을 쾌적하게 다루는 데 특화된 앱입니다.</dd>
+          <dt>Q. 왜 Google 드라이브만 지원하나요? NAS나 로컬 폴더는 지원하지 않나요?</dt>
+          <dd>대용량 구간에서는 Google AI Plus / Pro / Ultra 등의 용량당 단가가 타사보다 압도적으로 저렴해, 자동 스캔 오탐과 계정 정지 대책으로 잠금 보관함을 쓰는 것이 가장 실용적이기 때문입니다(다른 클라우드는 반응에 따라 검토). NAS·로컬 용도는 무료 공식 Cryptomator로 충분하므로 지원 계획이 없으며, 클라우드 직접 업로드와 온라인/오프라인 상태(☁/✓) 관리에 특화되어 있습니다.</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. 하루 750 GB에서 업로드가 멈추는 경우가 있는 이유는 무엇인가요?</dt>
+          <dd>CryptDrive 자체 제한이 아니라 Google 드라이브의 하루 750 GB 업로드·복사 한도(웹·공식 앱·API 합산, 이동·이름 변경·읽기는 제외)에 도달했기 때문입니다. 암호화 후 최대 5 TB 단일 파일을 지원하며, 750 GB를 넘긴 전송 중 파일은 끝까지 완료된 뒤 약 24시간 대기합니다.</dd>
         </div>
       </dl>
     </div>
@@ -2014,35 +2042,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. ¿Qué puedo probar en la versión de prueba?</dt>
-          <dd>Descárgala gratis desde Microsoft Store y pulsa «Probar demo» en el asistente inicial para abrir directamente la Bóveda de demostración en línea (solo lectura) con la contraseña <code>demo</code>, sin configurar ninguna clave OAuth ni iniciar sesión en Google. Verás archivos <code>.c9r</code> reales descifrarse en vivo (<code>☁ → ✓</code>), además del <code>README.txt</code> y 9 textos de <em>Curiosidades de cifrado</em>. Para usar tus propias bóvedas, realiza la comprobación rápida de tu clave OAuth antes de comprar e inicia sesión en Google tras adquirir la licencia completa (los archivos temporales de la demo se borran automáticamente al activarla).</dd>
+          <dd>Tras descargarla gratis, pulsa «Probar demo» para probar el descifrado real de archivos <code>.c9r</code> y las lecturas incluidas sin configurar la API ni iniciar sesión en Google (contraseña: <code>demo</code>). Para tus propias bóvedas, realiza la comprobación rápida de la clave API antes de comprar e inicia sesión tras adquirir la versión completa.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. ¿Por qué creo una vez mi propia clave gratuita de Google API (JSON)?</dt>
-          <dd>Mantener un botón compartido de «Iniciar sesión con Google» exige costosas auditorías externas anuales que impedirían el pago único, y una cuota compartida limitaría la velocidad entre usuarios. Si pegas nuestro prompt en la extensión gratuita de Chrome Muse, te trae el archivo JSON en unos 9–10 minutos como un robot mesero (consulta la <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guía de API</a>).</dd>
+          <dt>Q. ¿Por qué creo primero una clave gratuita de Google API (JSON)?</dt>
+          <dd>Evita los costosos costes de auditoría externa de un inicio de sesión compartido para mantener el pago único y previene límites de velocidad por compartir cuota con otros. Con la extensión gratuita Muse para Chrome la creas en unos 9–10 minutos (más detalles en la <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guía de API</a>).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. ¿Qué pasa si el desarrollo se detiene o el desarrollador se muda a una isla desierta?</dt>
-          <dd>CryptDrive no usa ningún formato propietario: implementa directamente el estándar abierto Cryptomator Vault Format 8 (<code>SIV_GCM</code>). Incluso si hinatamaxxx se muda mañana a una isla tropical, podrás abrir exactamente la misma bóveda con la misma contraseña usando Cryptomator oficial en Windows, Mac, Linux, iPhone o Android.</dd>
+          <dd>Es compatible con el estándar abierto Cryptomator 1.7 o superior (Vault Format 8 / <code>SIV_GCM</code>): aunque el desarrollador hinatamaxxx se mude a una isla desierta, podrás abrir tu bóveda con la misma contraseña en Cryptomator oficial (PC / móvil).</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. ¿Por qué los videos de demostración se ven sospechosamente fluidos?</dt>
-          <dd>No son videos falsos generados por IA: cada fotograma se calcula desde código a 60 fps siguiendo la especificación real, así que no hay temblor humano del ratón (jaja).</dd>
+          <dt>Q. ¿Por qué los videos de presentación se ven sospechosamente fluidos?</dt>
+          <dd>No son videos generados por IA: cada fotograma se dibuja desde código a 60 fps según las especificaciones reales, sin temblor humano del ratón (jaja).</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. ¿Puedo poner contraseña solo a una carpeta concreta de Google Drive? ¿Necesito Google Drive para ordenadores o WinFsp?</dt>
-          <dd>Las carpetas normales de Google Drive no admiten contraseña directa. Crea una bóveda protegida con contraseña en CryptDrive y guarda allí solo los archivos que quieras proteger: tanto los nombres como el contenido se cifran en tu PC antes de subirse. CryptDrive se comunica directamente con la API de Google Drive y usa la Cloud Files API nativa de Windows 11, así que no necesitas ninguno de los dos.</dd>
+          <dt>Q. ¿Puedo cifrar solo una carpeta específica de Google Drive? ¿Necesito la app oficial o WinFsp?</dt>
+          <dd>Solo guarda los archivos que quieras proteger dentro de una bóveda con contraseña: tanto los nombres como el contenido se cifran en tu PC antes de guardarse. Al conectarse directamente a Google Drive API y a la Cloud Files API nativa de Windows 11, no necesitas Google Drive para ordenadores ni WinFsp.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Al subir videos desde un disco externo o miles de fotos e imágenes de IA, ¿se consume espacio del SSD interno?</dt>
-          <dd>Desde el Explorador de CryptDrive puedes cifrar y subir archivos directo a Google Drive sin consumir almacenamiento local (solo se guardan localmente pequeños datos de gestión como registros de operación, historial de sincronización y el índice de búsqueda). Mover o copiar dentro de la misma bóveda se realiza en la nube con 0 bytes descargados. Al navegar solo se descargan bajo demanda los archivos que abres. Como los archivos abiertos o fijados permanecen en tu PC incluso tras bloquear, haz clic derecho en el Explorador de Windows después de sincronizar y elige «Liberar espacio».</dd>
+          <dt>Q. Al enviar muchos archivos desde un disco externo, ¿se reduce el espacio libre del SSD interno?</dt>
+          <dd>Desde el Explorador de CryptDrive puedes cifrar y subir archivos directamente sin consumir almacenamiento local (solo guarda mínimos datos de gestión; mover o copiar dentro de la bóveda descarga 0 bytes). Los archivos que queden en tu PC tras verlos se liberan mientras esté desbloqueada haciendo clic derecho en el Explorador de Windows y eligiendo «Liberar espacio».</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. ¿Hay cuotas mensuales tras la compra única? ¿Puedo usarlo en una PC nueva o en varias PC con Windows 11?</dt>
-          <dd>CryptDrive es una compra única sin suscripciones ni pagos mensuales, tanto para uso personal como profesional. En una PC nueva o en tus otras PC con Windows 11, inicia sesión en Microsoft Store con la misma cuenta de Microsoft con la que compraste y pulsa «Restaurar compra» en la app. El almacenamiento adicional de Google Drive se contrata aparte con Google.</dd>
+          <dt>Q. ¿Hay cuotas mensuales tras la compra única? ¿Puedo usarlo en varias PC con Windows 11?</dt>
+          <dd>Es una sola compra única sin pagos mensuales (uso personal y profesional; el almacenamiento de Google Drive se cobra aparte). En una PC nueva u otra con Windows 11, inicia sesión con la misma cuenta de Microsoft y pulsa «Restaurar compra».</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. ¿Por qué es solo para Google Drive? ¿Habrá soporte para otras nubes, NAS o carpetas locales?</dt>
-          <dd>Hay dos razones para centrarnos en Google Drive. Primero, como desarrollador independiente lanzando la v1.0, preferí perfeccionar transferencias, sincronización y protección de bloqueo en una sola nube en lugar de dispersar esfuerzos y retrasar el lanzamiento. Segundo, a partir de cientos de GB hasta varios TB, planes como Google AI Plus / Pro / Ultra (que además incluyen funciones de IA) ofrecen un costo por capacidad muy inferior al de otras nubes de consumo, por lo que convertir Google Drive en una bóveda privada sin temor a falsos positivos de escaneo automático o suspensiones de cuenta aporta el mayor valor práctico (se evaluarán otras nubes según los comentarios futuros). Sin embargo, no hay planes para soportar NAS ni carpetas locales: para eso el Cryptomator oficial gratuito ya es ideal, mientras que CryptDrive está diseñado específicamente para bóvedas cifradas en la nube con su Explorador integrado de subida directa y su integración con el Explorador de Windows con estado en línea/sin conexión.</dd>
+          <dt>Q. ¿Por qué solo es compatible con Google Drive? ¿Admitirá NAS o carpetas locales?</dt>
+          <dd>En planes de gran capacidad, opciones como Google AI Plus / Pro / Ultra ofrecen un costo por capacidad muy inferior al de otros servicios, por lo que convertirlo en una bóveda con llave frente a falsos positivos de escaneo automático y suspensiones de cuenta resulta lo más práctico (se evaluarán otras nubes según los comentarios). No hay planes para NAS ni carpetas locales porque el Cryptomator oficial gratuito ya basta; CryptDrive se especializa en subidas directas a la nube y gestión del estado en línea/sin conexión (☁/✓).</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. ¿Por qué a veces las subidas se detienen a los 750 GB al día?</dt>
+          <dd>No es una limitación de CryptDrive, sino el límite de Google Drive de 750 GB diarios para subidas y copias (combinado entre Web, app oficial y API; se excluyen movimientos, renombrados y lecturas). Admite archivos individuales de hasta 5 TB (tamaño cifrado): un archivo en curso que supere los 750 GB termina de subirse y luego hay que esperar unas 24 horas.</dd>
         </div>
       </dl>
     </div>
@@ -2051,35 +2083,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. O que posso testar na versão de avaliação?</dt>
-          <dd>Baixe gratuitamente na Microsoft Store e clique em “Testar demonstração” no assistente inicial para abrir direto o Cofre de Demonstração online (somente leitura) com a senha <code>demo</code>, sem configurar chave OAuth nem fazer login no Google. Você vê arquivos <code>.c9r</code> reais sendo descriptografados ao vivo (<code>☁ → ✓</code>), além do <code>README.txt</code> e de 9 textos de <em>Curiosidades de Criptografia</em>. Para usar seus próprios cofres, faça a verificação rápida da sua chave OAuth antes da compra e faça login no Google depois de adquirir a Licença Completa (os arquivos temporários da demo são apagados automaticamente ao ativar).</dd>
+          <dd>Após baixar gratuitamente, clique em “Testar demonstração” para experimentar a descriptografia real de arquivos <code>.c9r</code> e os textos inclusos, sem configurar API nem fazer login no Google (senha: <code>demo</code>). Para seus próprios cofres, faça a verificação rápida da chave de API antes de comprar e faça login após adquirir a versão completa.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Por que preciso criar uma vez minha própria chave gratuita da Google API (JSON)?</dt>
-          <dd>Manter um botão compartilhado de “Entrar com Google” exige auditorias anuais caríssimas que impediriam o pagamento único, e uma cota compartilhada derrubaria a velocidade de todos. Colando nosso prompt na extensão gratuita Muse para Chrome, ela busca o arquivo JSON em cerca de 9 a 10 minutos como um robô garçom (veja o <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guia da API</a>).</dd>
+          <dt>Q. Por que criar primeiro uma chave gratuita da Google API (JSON)?</dt>
+          <dd>Evita os altos custos de auditoria externa de um login compartilhado para viabilizar o pagamento único e impede limites de velocidade por cota compartilhada. Com a extensão gratuita Muse para Chrome, leva cerca de 9 a 10 minutos (veja o <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guia da API</a>).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. E se o desenvolvimento parar ou o desenvolvedor se mudar para uma ilha deserta?</dt>
-          <dd>O CryptDrive não usa formato proprietário — ele implementa o padrão aberto Cryptomator Vault Format 8 (<code>SIV_GCM</code>) como ele é. Mesmo que hinatamaxxx se mude amanhã para uma ilha deserta, você abre exatamente o mesmo cofre com a mesma senha no Cryptomator oficial para Windows, Mac, Linux, iPhone ou Android.</dd>
+          <dd>É compatível com o padrão aberto Cryptomator 1.7 ou superior (Vault Format 8 / <code>SIV_GCM</code>): mesmo se o desenvolvedor hinatamaxxx se mudar para uma ilha deserta, você abre o cofre com a mesma senha no Cryptomator oficial (PC / celular).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Por que os vídeos de apresentação parecem lisos demais?</dt>
-          <dd>Não são vídeos falsos gerados por IA: cada quadro é renderizado por código a 60 fps com base nas especificações reais, sem nenhum tremido humano no mouse (kkk).</dd>
+          <dd>Não são vídeos gerados por IA: cada quadro é renderizado por código a 60 fps a partir das especificações reais, sem nenhum tremido humano no mouse (kkk).</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Posso colocar senha só em uma pasta específica do Google Drive? Preciso do Google Drive para computador ou do WinFsp?</dt>
-          <dd>Pastas comuns do Google Drive não permitem senha direta. Crie um cofre protegido por senha no CryptDrive e coloque nele apenas os arquivos que quer proteger — nomes e conteúdos são criptografados no PC antes do envio. O CryptDrive fala direto com a API do Google Drive e usa a Cloud Files API nativa do Windows 11, então nenhum dos dois é necessário.</dd>
+          <dt>Q. Posso criptografar apenas uma pasta específica do Google Drive? Preciso do app oficial ou do WinFsp?</dt>
+          <dd>Coloque apenas os arquivos que quer proteger em um cofre com senha — nomes e conteúdos são criptografados no PC antes de salvar. Por conectar-se diretamente à API do Google Drive e à Cloud Files API nativa do Windows 11, não precisa do Google Drive para computador nem do WinFsp.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Enviar vídeos de um HD externo ou milhares de fotos e imagens de IA vai consumir espaço do SSD interno?</dt>
-          <dd>Pelo Explorador do CryptDrive você criptografa e envia arquivos direto ao Google Drive sem consumir espaço local (apenas pequenos dados de gerenciamento, como logs de operação, registros de sincronização e o índice de busca, ficam salvos localmente). Mover e copiar dentro do mesmo cofre também acontece na nuvem, com 0 bytes baixados. Ao navegar, apenas os arquivos abertos são baixados sob demanda. Como arquivos abertos ou fixados permanecem no PC mesmo após bloquear, clique com o botão direito no Explorador de Arquivos do Windows após sincronizar e escolha “Liberar espaço”.</dd>
+          <dt>Q. Enviar muitos arquivos de um HD externo reduz o espaço livre do SSD interno?</dt>
+          <dd>Pelo Explorador do CryptDrive você criptografa e envia arquivos diretamente sem consumir armazenamento local (apenas pequenos dados de gerenciamento são salvos; mover e copiar no cofre baixam 0 bytes). Arquivos que ficarem no PC após a visualização podem ser liberados com o cofre desbloqueado clicando com o botão direito no Explorador de Arquivos do Windows em “Liberar espaço”.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Há mensalidade depois da compra única? Posso usar em um PC novo ou em vários PCs com Windows 11?</dt>
-          <dd>O CryptDrive é pagamento único, sem mensalidades, tanto para uso pessoal quanto profissional. Em um PC novo ou nos seus outros PCs com Windows 11, entre na Microsoft Store com a mesma conta Microsoft usada na compra e clique em “Restaurar compra” no aplicativo. Planos extras de espaço do Google Drive são cobrados à parte pelo Google.</dd>
+          <dt>Q. Há mensalidade depois da compra única? Posso usar em vários PCs com Windows 11?</dt>
+          <dd>É pagamento único, sem mensalidades (uso pessoal e profissional; o armazenamento do Google Drive é cobrado à parte). Em um PC novo ou outro com Windows 11, entre com a mesma conta Microsoft e clique em “Restaurar compra”.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Por que é exclusivo para Google Drive? Vai suportar outras nuvens, NAS ou pastas locais?</dt>
-          <dd>Há dois motivos para focar no Google Drive. Primeiro, como desenvolvedor solo lançando a v1.0, preferi entregar transferências, sincronização e proteção de bloqueio impecáveis em uma única nuvem em vez de dividir esforços e atrasar o lançamento. Segundo, em grandes capacidades (centenas de GB a vários TB), planos como Google AI Plus / Pro / Ultra (que ainda incluem recursos de IA) têm custo por TB muito menor que outras nuvens pessoais, então transformar o Google Drive em um cofre privado sem medo de falsos positivos de varredura automática ou banimento de conta traz o maior valor prático (outras nuvens serão consideradas conforme o feedback futuro). Porém, não há planos para suportar NAS ou pastas locais: para esse uso o Cryptomator oficial gratuito já é ótimo, enquanto o CryptDrive foi feito sob medida para cofres criptografados na nuvem com seu Explorador integrado de envio direto e integração ao Explorador do Windows com status online/offline.</dd>
+          <dt>Q. Por que só funciona com o Google Drive? Vai suportar NAS ou pastas locais?</dt>
+          <dd>Em planos de grande capacidade, opções como Google AI Plus / Pro / Ultra têm custo por capacidade muito menor que concorrentes, tornando um cofre trancado contra falsos positivos de varredura automática e banimentos de conta a escolha mais prática (outras nuvens serão consideradas conforme o feedback). Não há planos para NAS ou pastas locais pois o Cryptomator oficial gratuito já resolve isso; o CryptDrive é especializado em upload direto para a nuvem e gestão de status online/offline (☁/✓).</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. Por que os envios podem pausar ao atingir 750 GB por dia?</dt>
+          <dd>Não é um limite do CryptDrive, mas o limite diário de 750 GB de envio e cópia do Google Drive (somando Web, app oficial e API; mover, renomear e ler não contam). Suporta arquivos únicos de até 5 TB (tamanho criptografado); um arquivo em envio que ultrapasse 750 GB termina de subir antes de aguardar cerca de 24 horas.</dd>
         </div>
       </dl>
     </div>
@@ -2088,35 +2124,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. Que puis-je essayer dans la version d’essai ?</dt>
-          <dd>Téléchargez gratuitement l’application sur le Microsoft Store puis cliquez sur « Essayer la démo » dans l’assistant de démarrage pour ouvrir directement le Coffre de démonstration en ligne (lecture seule) avec le mot de passe <code>demo</code>, sans clé OAuth ni connexion Google. Vous verrez de vrais fichiers <code>.c9r</code> se déchiffrer en direct (<code>☁ → ✓</code>) et pourrez lire le <code>README.txt</code> ainsi que 9 chroniques sur le chiffrement. Pour vos propres coffres, une vérification rapide de votre clé OAuth précède l’achat unique et la connexion Google s’effectue après l’achat (les fichiers temporaires de démo sont effacés automatiquement à l’activation).</dd>
+          <dd>Après le téléchargement gratuit, cliquez sur « Essayer la démo » pour tester le déchiffrement de vrais fichiers <code>.c9r</code> et les lectures incluses sans configuration API ni connexion Google (mot de passe : <code>demo</code>). Pour vos propres coffres, effectuez la vérification rapide de la clé API avant l’achat, puis connectez-vous après avoir acheté la version complète.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Pourquoi créer une seule fois sa propre clé gratuite Google API (JSON) ?</dt>
-          <dd>Un bouton partagé « Se connecter avec Google » impose de coûteux audits externes annuels incompatibles avec un achat unique, et un quota partagé briderait les débits. En collant notre prompt dans l’extension Chrome gratuite Muse, elle vous rapporte le fichier JSON en 9 à 10 minutes comme un robot serveur (voir le <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guide API</a>).</dd>
+          <dt>Q. Pourquoi créer d’abord une clé gratuite Google API (JSON) ?</dt>
+          <dd>Cela évite les coûts d’audit externe liés au maintien d’une connexion partagée afin de proposer un achat unique, tout en évitant les bridages de vitesse dus au quota partagé. Avec l’extension Chrome gratuite Muse, la création prend environ 9 à 10 minutes (voir le <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guide API</a>).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Et si le développement s’arrête ou si le développeur part vivre sur une île déserte ?</dt>
-          <dd>CryptDrive n’utilise aucun format propriétaire : il adopte tel quel le standard ouvert Cryptomator Vault Format 8 (<code>SIV_GCM</code>). Même si hinatamaxxx s’exile demain sur une île tropicale, vous pourrez ouvrir exactement le même coffre avec le même mot de passe dans Cryptomator officiel (Windows, Mac, Linux, iPhone ou Android).</dd>
+          <dd>CryptDrive est compatible avec le standard ouvert Cryptomator 1.7 ou supérieur (Vault Format 8 / <code>SIV_GCM</code>) : même si le développeur hinatamaxxx s’installe sur une île déserte, vous pourrez ouvrir votre coffre avec le même mot de passe dans Cryptomator officiel (PC / mobile).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Pourquoi les vidéos de présentation sont-elles étrangement fluides ?</dt>
-          <dd>Ce ne sont pas de fausses vidéos générées par IA : chaque image est calculée par code en 60 ips d’après les vraies spécifications, sans tremblement humain de souris (haha).</dd>
+          <dd>Ce ne sont pas des vidéos générées par IA : chaque image est dessinée par code à 60 ips d’après les vraies spécifications, sans tremblement humain (haha).</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Puis-je protéger par mot de passe un seul dossier Google Drive ? Ai-je besoin de Google Drive pour ordinateur ou de WinFsp ?</dt>
-          <dd>Les dossiers ordinaires de Google Drive ne permettent pas d’ajouter un mot de passe. Créez un coffre protégé par mot de passe dans CryptDrive et placez-y uniquement les fichiers à protéger : noms et contenus sont chiffrés sur votre PC avant l’envoi. CryptDrive communique directement via l’API Google Drive et s’intègre via la Cloud Files API native de Windows 11 : aucun des deux outils n’est nécessaire.</dd>
+          <dt>Q. Puis-je chiffrer uniquement un dossier précis de Google Drive ? Ai-je besoin de l’app officielle ou de WinFsp ?</dt>
+          <dd>Placez uniquement les fichiers à protéger dans un coffre protégé par mot de passe : noms et contenus sont chiffrés sur votre PC avant enregistrement. CryptDrive se connecte directement à Google Drive API et à la Cloud Files API native de Windows 11, donc ni Google Drive pour ordinateur ni WinFsp ne sont nécessaires.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Envoyer des vidéos d’un disque externe ou de nombreuses photos et images IA va-t-il remplir mon SSD interne ?</dt>
-          <dd>Depuis l’Explorateur CryptDrive, vous pouvez chiffrer et téléverser vos fichiers directement vers Google Drive sans consommer d’espace local (seules de petites données de gestion comme les journaux d’activité, l’historique de synchronisation et l’index de recherche sont enregistrées localement). Les déplacements et copies dans un même coffre se font côté cloud (0 octet téléchargé). En consultation, seuls les fichiers que vous ouvrez sont récupérés à la demande. Comme les fichiers ouverts ou épinglés restent sur le PC après verrouillage, faites un clic droit dans l’Explorateur Windows après synchronisation et choisissez « Libérer de l’espace ».</dd>
+          <dt>Q. Envoyer beaucoup de fichiers depuis un disque externe réduit-il l’espace libre du SSD interne ?</dt>
+          <dd>Depuis l’Explorateur CryptDrive, les fichiers sont chiffrés et envoyés directement sans consommer d’espace local (seules de petites données de gestion sont enregistrées ; déplacer ou copier dans un coffre télécharge 0 octet). Les fichiers restés sur le PC après consultation se libèrent lorsque le coffre est déverrouillé via un clic droit dans l’Explorateur Windows puis « Libérer de l’espace ».</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Y a-t-il un abonnement après l’achat unique ? Puis-je l’utiliser sur un nouveau PC ou plusieurs PC Windows 11 ?</dt>
-          <dd>CryptDrive est un achat unique sans aucun frais mensuel, pour un usage personnel comme professionnel. Sur un nouveau PC ou vos autres PC Windows 11, connectez-vous au Microsoft Store avec le même compte Microsoft que lors de l’achat puis cliquez sur « Restaurer l’achat » dans l’application. L’espace de stockage Google Drive supplémentaire reste facturé séparément par Google.</dd>
+          <dt>Q. Y a-t-il des frais mensuels après l’achat unique ? Puis-je l’utiliser sur plusieurs PC Windows 11 ?</dt>
+          <dd>C’est un achat unique sans aucun abonnement mensuel (usage personnel et professionnel ; le stockage Google Drive est facturé à part). Sur un nouveau PC ou un autre PC Windows 11, connectez-vous avec le même compte Microsoft puis cliquez sur « Restaurer l’achat ».</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Pourquoi uniquement Google Drive ? Prendrez-vous en charge d’autres clouds, les NAS ou les dossiers locaux ?</dt>
-          <dd>Deux raisons expliquent ce choix. Premièrement, en tant que développeur indépendant lançant la v1.0, j’ai préféré perfectionner les transferts, la synchronisation et le verrouillage sur un seul cloud plutôt que de me disperser et retarder la sortie. Deuxièmement, dès que l’on atteint des centaines de Go ou plusieurs To, des offres comme Google AI Plus / Pro / Ultra (incluant en plus des fonctions d’IA) proposent un coût par capacité nettement inférieur aux autres clouds grand public : transformer Google Drive en coffre privé sans craindre les faux positifs d’analyse automatique ni les suspensions de compte apporte le plus grand bénéfice pratique (d’autres clouds seront envisagés selon les retours). En revanche, aucun support des NAS ni des dossiers locaux n’est prévu : le Cryptomator officiel gratuit remplit déjà très bien ce rôle, tandis que CryptDrive est conçu spécifiquement pour les coffres chiffrés dans le cloud grâce à son Explorateur intégré à téléversement direct et son intégration à l’Explorateur Windows avec état en ligne/hors ligne.</dd>
+          <dt>Q. Pourquoi uniquement Google Drive ? Prendrez-vous en charge les NAS ou les dossiers locaux ?</dt>
+          <dd>Dans les grandes capacités, des offres comme Google AI Plus / Pro / Ultra affichent un coût par capacité nettement inférieur aux concurrents, faisant d’un coffre verrouillé contre les faux positifs d’analyse automatique et les suspensions de compte le choix le plus pratique (d’autres clouds seront envisagés selon les retours). Aucun support NAS ni dossier local n’est prévu car Cryptomator officiel gratuit suffit déjà ; CryptDrive est spécialisé dans le téléversement direct vers le cloud et la gestion de l’état en ligne/hors ligne (☁/✓).</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. Pourquoi les téléversements peuvent-ils s’arrêter à 750 Go par jour ?</dt>
+          <dd>Ce n’est pas une limite de CryptDrive, mais la limite quotidienne de Google Drive de 750 Go pour l’envoi et la copie (cumulée entre Web, app officielle et API ; déplacements, renommages et lectures exclus). Les fichiers individuels jusqu’à 5 To (taille chiffrée) sont pris en charge : un fichier en cours dépassant 750 Go termine son envoi avant une attente d’environ 24 heures.</dd>
         </div>
       </dl>
     </div>
@@ -2125,35 +2165,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. Was lässt sich in der Testversion ausprobieren?</dt>
-          <dd>Nach dem kostenlosen Download im Microsoft Store klicken Sie im Einrichtungsassistenten auf „Demo-Tresor ohne Einrichtung testen“ und öffnen den online abgerufenen schreibgeschützten Demo-Tresor mit dem Passwort <code>demo</code> direkt – ganz ohne OAuth-Schlüssel und ohne Google-Anmeldung. Dort erleben Sie echte <code>.c9r</code>-Entschlüsselung (<code>☁ → ✓</code>) samt abgeschweifter <code>README.txt</code> und 9 Beiträgen in „Verschlüsselungs-Plauderecke“. Für eigene Google-Drive-Tresore erfolgt vor dem Kauf die Kurzprüfung Ihres OAuth-Verbindungsschlüssels und nach dem Kauf die Google-Anmeldung (Demo-Temporärdateien werden beim Freischalten der Vollversion automatisch gelöscht).</dd>
+          <dd>Nach dem kostenlosen Download klicken Sie auf „Demo-Tresor ohne Einrichtung testen“ und probieren die Entschlüsselung echter <code>.c9r</code>-Dateien sowie die enthaltenen Texte ohne API-Einrichtung und Google-Anmeldung aus (Passwort: <code>demo</code>). Für eigene Tresore erfolgt vor dem Kauf die Kurzprüfung des API-Schlüssels und nach dem Kauf der Vollversion die Anmeldung.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Warum muss man einmalig einen eigenen kostenlosen Google-API-Schlüssel (JSON) erstellen?</dt>
-          <dd>Ein gemeinsamer „Mit Google anmelden“-Login verlangt teure jährliche Sicherheitsprüfungen, die einen Einmalkauf unmöglich machen würden, und ein geteiltes Kontingent würde alle ausbremsen. Mit unserem Prompt für die kostenlose Chrome-Erweiterung Muse holt sie wie ein Restaurant-Servierroboter in ca. 9–10 Minuten die JSON-Datei für Sie ab (Details in der <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API-Anleitung</a>).</dd>
+          <dt>Q. Warum erstellt man zuerst einen kostenlosen Google-API-Schlüssel (JSON)?</dt>
+          <dd>So entfallen teure externe Prüfkosten für einen gemeinsamen Login, wodurch der Einmalkauf möglich wird, und es gibt keine Drosselung durch geteilte Kontingente. Mit der kostenlosen Chrome-Erweiterung Muse dauert die Einrichtung etwa 9–10 Minuten (Details in der <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API-Anleitung</a>).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Was passiert, wenn die Entwicklung endet oder der Entwickler auf eine einsame Insel zieht?</dt>
-          <dd>CryptDrive nutzt kein eigenes Format, sondern den offenen Standard Cryptomator Vault Format 8 (<code>SIV_GCM</code>) unverändert. Selbst wenn hinatamaxxx morgen auf eine einsame Insel auswandert, öffnen Sie denselben Tresor mit demselben Passwort im offiziellen Cryptomator (Windows / Mac / Linux / iPhone / Android).</dd>
+          <dd>CryptDrive ist kompatibel mit dem offenen Standard Cryptomator 1.7 oder neuer (Vault Format 8 / <code>SIV_GCM</code>): Selbst wenn Entwickler hinatamaxxx auf eine einsame Insel auswandert, öffnen Sie Ihren Tresor mit demselben Passwort im offiziellen Cryptomator (PC / Smartphone).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Wirken die Bewegungen in den Demovideos nicht verdächtig flüssig?</dt>
-          <dd>Das sind keine KI-Fake-Videos, sondern echte Spezifikationen, die per Code Frame für Frame in 60fps gerendert wurden — ganz ohne menschliches Mauswackeln (lol).</dd>
+          <dd>Das sind keine KI-Videos, sondern echte Spezifikationen, die per Code Frame für Frame mit 60fps gerendert wurden — ganz ohne menschliches Zittern (lol).</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Kann ich nur einen bestimmten Google-Drive-Ordner mit einem Passwort schützen? Brauche ich Google Drive für Desktop oder WinFsp?</dt>
-          <dd>Normale Google-Drive-Ordner lassen sich nicht direkt mit einem Passwort versehen. Erstellen Sie in CryptDrive einen passwortgeschützten Tresor und legen Sie nur die zu schützenden Dateien hinein — Dateinamen und Inhalte werden lokal auf Ihrem PC vor dem Hochladen verschlüsselt. CryptDrive kommuniziert direkt per API mit Google Drive und nutzt die native Cloud Files API von Windows 11, sodass beides nicht benötigt wird.</dd>
+          <dt>Q. Kann ich nur einen bestimmten Google-Drive-Ordner verschlüsseln? Brauche ich die offizielle App oder WinFsp?</dt>
+          <dd>Legen Sie einfach die zu schützenden Dateien in einen passwortgeschützten Tresor — Dateinamen und Inhalte werden auf Ihrem PC verschlüsselt gespeichert. Da CryptDrive direkt mit der Google Drive API und der nativen Cloud Files API von Windows 11 spricht, sind weder Google Drive für Desktop noch WinFsp nötig.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Verbraucht das Hochladen von Videos einer externen Festplatte oder vieler Fotos und KI-Bilder Platz auf meiner internen SSD?</dt>
-          <dd>Über den CryptDrive-Explorer werden Dateien verschlüsselt und ohne lokalen Speicherverbrauch direkt hochgeladen (nur kleine Verwaltungsdaten wie Betriebsprotokolle, Synchronisationsverlauf und der Suchindex werden lokal gespeichert). Verschieben und Kopieren innerhalb desselben Tresors erfolgt komplett in der Cloud (0 Byte Download). Beim Durchsuchen werden nur geöffnete Dateien bei Bedarf abgerufen. Da geöffnete oder angeheftete Dateien auch nach dem Sperren auf dem PC verbleiben, wählen Sie nach der Synchronisierung per Rechtsklick im Windows-Explorer „Speicherplatz freigeben“.</dd>
+          <dt>Q. Verbraucht das Hochladen vieler Dateien von einer externen Festplatte Platz auf meiner internen SSD?</dt>
+          <dd>Über den CryptDrive-Explorer werden Dateien verschlüsselt und ohne lokalen Speicherverbrauch direkt hochgeladen (nur kleine Verwaltungsdaten werden gespeichert; Verschieben und Kopieren im Tresor laden 0 Byte herunter). Nach dem Ansehen auf dem PC verbliebene Dateien geben Sie im entsperrten Zustand per Rechtsklick im Windows-Explorer über „Speicherplatz freigeben“ wieder frei.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Fallen nach dem Einmalkauf monatliche Gebühren an? Kann ich die App auf einem neuen oder mehreren Windows-11-PCs nutzen?</dt>
-          <dd>CryptDrive ist ein einmaliger Kauf ohne monatliche Kosten — sowohl privat als auch geschäftlich. Melden Sie sich auf einem neuen oder weiteren Windows-11-PC mit demselben Microsoft-Konto im Microsoft Store an und klicken Sie in der App auf „Kauf wiederherstellen“. Zusätzlicher Google-Drive-Speicherplatz wird separat von Google abgerechnet.</dd>
+          <dt>Q. Fallen nach dem Einmalkauf monatliche Gebühren an? Kann ich es auf mehreren Windows-11-PCs nutzen?</dt>
+          <dd>Ein einmaliger Kauf ohne monatliche Kosten (privat und geschäftlich nutzbar; Google-Drive-Speicherplatz wird separat abgerechnet). Auf einem neuen oder weiteren Windows-11-PC melden Sie sich mit demselben Microsoft-Konto an und klicken auf „Kauf wiederherstellen“.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Warum nur Google Drive? Werden andere Clouds, NAS oder lokale Ordner unterstützt?</dt>
-          <dd>Die Konzentration auf Google Drive hat zwei Gründe. Erstens wollte ich als Einzelentwickler für v1.0 lieber eine Cloud-Anbindung bei Übertragung, Synchronisierung und Sperrschutz bis ins Detail perfektionieren, statt den Release durch zu viele Baustellen zu verzögern. Zweitens bieten Tarife wie Google AI Plus / Pro / Ultra (inklusive KI-Funktionen) ab mehreren hundert GB bis mehreren TB deutlich niedrigere Kosten pro Kapazität als andere Privatkunden-Clouds — Google Drive zu einem privaten Tresor ohne Sorge vor automatischen Scan-Fehlalarmen oder Kontosperren zu machen, bietet daher den größten praktischen Nutzen (weitere Cloud-Dienste werden je nach Feedback geprüft). Für NAS oder lokale Ordner ist jedoch keine Unterstützung geplant: Dafür eignet sich das kostenlose offizielle Cryptomator bereits hervorragend, während CryptDrive gezielt für verschlüsselte Cloud-Tresore mit direktem Upload im integrierten Explorer und Online-/Offline-Status im Windows-Explorer entwickelt wurde.</dd>
+          <dt>Q. Warum wird nur Google Drive unterstützt? Werden NAS oder lokale Ordner unterstützt?</dt>
+          <dd>In hohen Speicherstufen bieten Tarife wie Google AI Plus / Pro / Ultra deutlich niedrigere Kosten pro Kapazität als die Konkurrenz, sodass ein gesperrter Tresor gegen automatische Scan-Fehlalarme und Kontosperren am praktischsten ist (weitere Clouds werden je nach Feedback geprüft). Für NAS oder lokale Ordner gibt es keine Pläne, da das kostenlose offizielle Cryptomator dafür ausreicht; CryptDrive ist auf direkten Cloud-Upload und die Verwaltung von Online-/Offline-Status (☁/✓) spezialisiert.</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. Warum können Uploads bei 750 GB pro Tag pausieren?</dt>
+          <dd>Dies ist kein Limit von CryptDrive, sondern das tägliche Google-Drive-Limit von 750 GB für Uploads und Kopien (kombiniert über Web, offizielle App und API; Verschieben, Umbenennen und Lesen ausgenommen). Einzeldateien bis 5 TB (verschlüsselte Größe) werden unterstützt; eine laufende Datei über 750 GB wird fertig hochgeladen, danach gilt eine Wartezeit von etwa 24 Stunden.</dd>
         </div>
       </dl>
     </div>
@@ -2162,35 +2206,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. Sejauh mana saya bisa mencoba di versi uji coba?</dt>
-          <dd>Unduh gratis dari Microsoft Store lalu klik “Coba demo tanpa setelan” di panduan awal untuk langsung membuka Brankas Demo online (hanya-baca) dengan kata sandi <code>demo</code>—tanpa perlu menyiapkan kunci OAuth maupun login Google. Anda dapat menyaksikan file <code>.c9r</code> asli didekripsi langsung (<code>☁ → ✓</code>) serta membaca <code>README.txt</code> dan 9 tulisan <em>Bisik-Bisik Rahasia Enkripsi</em>. Untuk brankas milik sendiri, lakukan pemeriksaan singkat kunci OAuth sebelum membeli dan login Google setelah membeli Lisensi Penuh (file sementara demo terhapus otomatis saat aktivasi).</dd>
+          <dd>Setelah mengunduh gratis, klik “Coba demo tanpa setelan” untuk mencoba dekripsi file <code>.c9r</code> asli dan bacaan bawaan tanpa setelan API maupun login Google (kata sandi: <code>demo</code>). Untuk brankas sendiri, lakukan pemeriksaan singkat kunci API sebelum membeli lalu login setelah membeli versi penuh.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Mengapa saya harus membuat sendiri kunci Google API (JSON) gratis satu kali?</dt>
-          <dd>Tombol bersama “Masuk dengan Google” memerlukan audit keamanan eksternal tahunan yang mahal sehingga tidak memungkinkan sistem sekali beli, dan kuota bersama akan saling memperlambat kecepatan. Tempelkan prompt khusus ke ekstensi Chrome gratis Muse, dan dalam sekitar 9–10 menit file JSON akan dibawakan seperti robot pelayan restoran (lihat <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Panduan API</a>).</dd>
+          <dt>Q. Mengapa perlu membuat kunci Google API (JSON) gratis di awal?</dt>
+          <dd>Untuk menghindari biaya audit eksternal demi mempertahankan sistem sekali beli, sekaligus mencegah pembatasan kecepatan akibat berbagi kuota dengan orang lain. Dengan ekstensi Chrome gratis Muse, pembuatannya hanya sekitar 9–10 menit (lihat <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Panduan API</a>).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Bagaimana jika pengembangan berhenti atau pengembangnya pindah ke pulau terpencil?</dt>
-          <dd>CryptDrive tidak memakai format tertutup, melainkan standar terbuka Cryptomator Vault Format 8 (<code>SIV_GCM</code>) apa adanya. Kalaupun besok hinatamaxxx pindah ke pulau terpencil, Anda tetap dapat membuka brankas yang sama dengan kata sandi yang sama di Cryptomator resmi (Windows / Mac / Linux / iPhone / Android).</dd>
+          <dd>Kompatibel dengan standar terbuka Cryptomator 1.7+ (Vault Format 8 / <code>SIV_GCM</code>): kalaupun pengembang hinatamaxxx pindah ke pulau terpencil, Anda tetap dapat membukanya dengan kata sandi yang sama di Cryptomator resmi (PC / ponsel).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Kenapa gerakan di video promonya terasa terlalu mulus?</dt>
-          <dd>Itu bukan video palsu buatan AI, melainkan spesifikasi asli yang dirender satu frame demi satu frame dari kode pada 60fps sehingga tanpa getaran tangan manusia (haha).</dd>
+          <dd>Itu bukan AI pembuat video, melainkan spesifikasi asli yang dirender frame demi frame dari kode pada 60fps sehingga tanpa getaran tangan manusia (haha).</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Bisakah saya memberi kata sandi hanya pada folder Google Drive tertentu? Apakah perlu Google Drive untuk desktop atau WinFsp?</dt>
-          <dd>Folder biasa di Google Drive tidak bisa diberi kata sandi langsung. Buat brankas berkunci sandi di CryptDrive lalu masukkan file yang ingin dilindungi—nama file maupun isinya dienkripsi di PC sebelum dikirim. CryptDrive terhubung langsung ke Google Drive API dan memakai Cloud Files API bawaan Windows 11, jadi keduanya tidak diperlukan.</dd>
+          <dt>Q. Bisakah hanya mengenkripsi folder Google Drive tertentu? Apakah perlu aplikasi resmi atau WinFsp?</dt>
+          <dd>Masukkan saja file yang ingin dilindungi ke brankas berkunci sandi—nama file dan isinya dienkripsi di PC sebelum disimpan. Karena terhubung langsung ke Google Drive API dan Cloud Files API bawaan Windows 11, Google Drive untuk desktop maupun WinFsp tidak diperlukan.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Apakah mengunggah video dari hard disk eksternal atau banyak foto dan gambar AI akan mengurangi ruang kosong SSD internal?</dt>
-          <dd>Dari CryptDrive Explorer, Anda dapat mengenkripsi dan mengunggah file langsung ke Google Drive tanpa memakai penyimpanan lokal (hanya data pengelolaan kecil seperti log operasi, catatan sinkronisasi, dan indeks pencarian yang disimpan di lokal). Pemindahan dan penyalinan di dalam brankas yang sama juga terjadi di cloud (0 byte diunduh). Saat menelusuri, hanya file yang Anda buka yang diambil sesuai kebutuhan. Karena file yang pernah dibuka atau disematkan tetap ada di PC setelah dikunci, klik kanan di Windows File Explorer setelah sinkronisasi dan pilih “Kosongkan ruang”.</dd>
+          <dt>Q. Apakah mengirim banyak file dari HDD eksternal akan mengurangi ruang kosong SSD internal?</dt>
+          <dd>Dari CryptDrive Explorer, file dienkripsi dan diunggah langsung tanpa memakan penyimpanan lokal (hanya data pengelolaan kecil yang disimpan; pindah dan salin di dalam brankas mengunduh 0 byte). File yang tersisa di PC setelah dilihat dapat dibebaskan saat brankas terbuka lewat klik kanan di Windows File Explorer lalu pilih “Kosongkan ruang”.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Apakah ada biaya bulanan setelah sekali beli? Bisakah dipakai di PC baru atau beberapa PC Windows 11?</dt>
-          <dd>CryptDrive adalah pembelian satu kali tanpa biaya bulanan, baik untuk penggunaan pribadi maupun bisnis. Di PC pengganti atau PC Windows 11 Anda lainnya, masuk ke Microsoft Store dengan akun Microsoft yang sama saat pembelian lalu klik “Pulihkan pembelian” di aplikasi. Biaya tambahan kapasitas Google Drive terpisah dari Google.</dd>
+          <dt>Q. Apakah ada biaya bulanan setelah sekali beli? Bisakah dipakai di beberapa PC Windows 11?</dt>
+          <dd>Sekali beli tanpa biaya bulanan (untuk pribadi maupun bisnis; biaya kapasitas Google Drive terpisah). Di PC pengganti atau PC Windows 11 lainnya, masuk dengan akun Microsoft yang sama lalu klik “Pulihkan pembelian”.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Mengapa hanya mendukung Google Drive? Apakah akan mendukung cloud lain, NAS, atau folder lokal?</dt>
-          <dd>Ada dua alasan kami berfokus pada Google Drive. Pertama, sebagai pengembang solo untuk rilis perdana v1.0, saya ingin menyempurnakan kecepatan transfer, sinkronisasi, dan perlindungan kunci pada satu layanan cloud terlebih dahulu daripada menunda peluncuran. Kedua, pada kapasitas besar (ratusan GB hingga beberapa TB), paket seperti Google AI Plus / Pro / Ultra (lengkap dengan fitur AI) menawarkan biaya per kapasitas yang jauh lebih rendah dibanding layanan cloud konsumen lain, sehingga menjadikan Google Drive brankas pribadi tanpa khawatir salah deteksi pemindaian otomatis atau pemblokiran akun memberikan manfaat paling besar (dukungan cloud lain akan dipertimbangkan berdasarkan masukan pengguna). Namun, tidak ada rencana mendukung NAS atau folder lokal—Cryptomator resmi gratis sudah sangat tepat untuk enkripsi lokal/NAS, sedangkan CryptDrive dirancang khusus untuk brankas terenkripsi di cloud melalui Explorer bawaan unggah langsung dan integrasi Windows File Explorer dengan status online/offline.</dd>
+          <dt>Q. Mengapa hanya mendukung Google Drive? Apakah akan mendukung NAS atau folder lokal?</dt>
+          <dd>Pada kapasitas besar, paket seperti Google AI Plus / Pro / Ultra menawarkan biaya per kapasitas jauh lebih murah dibanding pesaing, sehingga menjadikannya brankas terkunci terhadap salah deteksi pemindaian otomatis dan pemblokiran akun adalah pilihan paling praktis (cloud lain dipertimbangkan sesuai masukan). Tidak ada rencana untuk NAS atau folder lokal karena Cryptomator resmi gratis sudah mencukupi; CryptDrive berfokus pada unggah langsung ke cloud dan pengelolaan status online/offline (☁/✓).</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. Mengapa unggahan terkadang berhenti di 750 GB per hari?</dt>
+          <dd>Ini bukan batasan CryptDrive, melainkan batas unggah dan salin 750 GB/hari dari Google Drive (gabungan Web, aplikasi resmi, dan API; pindah, ganti nama, dan baca tidak dihitung). File tunggal hingga 5 TB (ukuran terenkripsi) didukung; file yang sedang diunggah melewati 750 GB akan selesai terlebih dahulu sebelum menunggu sekitar 24 jam.</dd>
         </div>
       </dl>
     </div>
@@ -2199,35 +2247,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. เวอร์ชันทดลองใช้งานลองอะไรได้บ้าง?</dt>
-          <dd>ดาวน์โหลดฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ตู้นิรภัยตัวอย่างโดยไม่ต้องตั้งค่า” ในตัวช่วยตั้งค่าครั้งแรก เพื่อเปิด “ตู้นิรภัยตัวอย่าง” แบบอ่านอย่างเดียวผ่านอินเทอร์เน็ตด้วยรหัสผ่าน <code>demo</code> ได้ทันทีโดยไม่ต้องตั้งค่าคีย์ OAuth และไม่ต้องลงชื่อเข้าใช้ Google คุณจะได้เห็นไฟล์เข้ารหัสจริง (<code>.c9r</code>) ถอดรหัสสดๆ (<code>☁ → ✓</code>) พร้อมอ่าน <code>README.txt</code> และบทความ <em>เกร็ดเล็กเกร็ดน้อยเรื่องการเข้ารหัส</em> ครบ 9 ตอน หากต้องการใช้ตู้นิรภัยของตัวเอง ให้ตรวจสอบคีย์ OAuth แบบสั้นก่อนซื้อ และลงชื่อเข้าใช้ Google หลังซื้อเวอร์ชันเต็ม (ไฟล์ชั่วคราวของตัวอย่างจะถูกลบอัตโนมัติเมื่อเปิดใช้งานเวอร์ชันเต็ม)</dd>
+          <dd>หลังดาวน์โหลดฟรีแล้วกด “ทดลองใช้ตู้นิรภัยตัวอย่างโดยไม่ต้องตั้งค่า” ก็สามารถลองถอดรหัสไฟล์เข้ารหัสจริง (<code>.c9r</code>) และอ่านบทความในแอปได้ทันทีโดยไม่ต้องตั้งค่า API หรือลงชื่อเข้าใช้ Google (รหัสผ่าน <code>demo</code>) สำหรับตู้นิรภัยของตัวเอง ให้ตรวจสอบคีย์ API แบบสั้นก่อนซื้อ แล้วจึงลงชื่อเข้าใช้หลังซื้อเวอร์ชันเต็ม</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. ทำไมต้องสร้างคีย์ Google API (JSON) ฟรีของตัวเองในครั้งแรก?</dt>
-          <dd>การดูแลปุ่ม “ลงชื่อเข้าใช้ด้วย Google” แบบใช้ร่วมกันมีค่าตรวจความปลอดภัยภายนอกรายปีสูงมากจนไม่สามารถขายแบบซื้อขาดได้ และโควต้าที่ใช้ร่วมกันจะทำให้ความเร็วถูกจำกัด เพียงวางพรอมต์เฉพาะลงในส่วนขยาย Chrome ฟรี Muse ระบบจะช่วยจัดการจนได้ไฟล์ JSON ในราว 9–10 นาทีเหมือนหุ่นยนต์เสิร์ฟอาหาร (ดูรายละเอียดที่ <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">คู่มือการตั้งค่า API</a>)</dd>
+          <dt>Q. ทำไมต้องสร้างคีย์ Google API (JSON) ฟรีในครั้งแรก?</dt>
+          <dd>เพื่อหลีกเลี่ยงค่าตรวจสอบความปลอดภัยภายนอกจากการใช้ระบบล็อกอินร่วมกันจนสามารถขายแบบซื้อขาดได้ และป้องกันการจำกัดความเร็วจากการแชร์โควต้ากับผู้อื่น ใช้ส่วนขยาย Chrome ฟรี Muse ช่วยสร้างได้ในราว 9–10 นาที (ดูรายละเอียดที่ <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">คู่มือการตั้งค่า API</a>)</dd>
         </div>
         <div class="faq-item">
           <dt>Q. ถ้าอนาคตแอปหยุดพัฒนา หรือผู้พัฒนาหนีไปอยู่เกาะร้างล่ะ?</dt>
-          <dd>CryptDrive ไม่ใช้ฟอร์แมตปิดของตัวเอง แต่ใช้มาตรฐานเปิด Cryptomator Vault Format 8 (<code>SIV_GCM</code>) เต็มรูปแบบ ต่อให้พรุ่งนี้ hinatamaxxx ย้ายไปอยู่เกาะร้างทางใต้ คุณก็ยังเปิดตู้นิรภัยเดิมด้วยรหัสผ่านเดิมผ่านแอป Cryptomator ทางการได้ทั้งบน Windows / Mac / Linux / iPhone / Android</dd>
+          <dd>รองรับมาตรฐานเปิด Cryptomator 1.7 ขึ้นไป (Vault Format 8 / <code>SIV_GCM</code>) แม้ผู้พัฒนา hinatamaxxx จะย้ายไปอยู่เกาะร้าง คุณก็ยังเปิดตู้นิรภัยด้วยรหัสผ่านเดิมในแอป Cryptomator ทางการ (PC / มือถือ) ได้ตามปกติ</dd>
         </div>
         <div class="faq-item">
           <dt>Q. ทำไมวิดีโอแนะนำดูลื่นผิดปกติ?</dt>
-          <dd>ไม่ใช่วิดีโอปลอมที่สร้างจาก AI แต่คำนวณทุกเฟรมจากโค้ดตามสเปกจริงที่ 60fps จึงไม่มีอาการมือสั่นของมนุษย์ เลยดูลื่นเป็นพิเศษครับ (555)</dd>
+          <dd>ไม่ใช่วิดีโอจาก AI แต่เรนเดอร์ตามสเปกจริงจากโค้ดทีละเฟรมที่ 60fps จึงไม่มีอาการมือสั่นของมนุษย์ เลยดูลื่นเป็นพิเศษครับ (555)</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. ตั้งรหัสผ่านเฉพาะบางโฟลเดอร์บน Google Drive ได้ไหม? ต้องติดตั้ง Google Drive สำหรับเดสก์ท็อปหรือ WinFsp หรือเปล่า?</dt>
-          <dd>โฟลเดอร์ปกติของ Google Drive ไม่สามารถตั้งรหัสผ่านโดยตรงได้ ให้สร้างตู้นิรภัยแบบมีรหัสผ่านใน CryptDrive แล้วใส่เฉพาะไฟล์ที่ต้องการปกป้อง ระบบจะเข้ารหัสทั้งชื่อไฟล์และเนื้อหาบนพีซีก่อนส่งขึ้นคลาวด์ แอปสื่อสารกับ Google Drive ผ่าน API โดยตรงและเชื่อมกับ File Explorer ด้วย Cloud Files API มาตรฐานของ Windows 11 จึงไม่ต้องติดตั้งทั้งสองอย่าง</dd>
+          <dt>Q. เข้ารหัสเฉพาะบางโฟลเดอร์บน Google Drive ได้ไหม? ต้องติดตั้งแอปทางการหรือ WinFsp หรือเปล่า?</dt>
+          <dd>เพียงนำไฟล์ที่ต้องการปกป้องใส่ไว้ในตู้นิรภัยที่มีรหัสผ่าน ระบบจะเข้ารหัสทั้งชื่อไฟล์และเนื้อหาบนพีซีก่อนบันทึก เนื่องจากเชื่อมต่อตรงกับ Google Drive API และ Cloud Files API มาตรฐานของ Windows 11 จึงไม่ต้องใช้ Google Drive สำหรับเดสก์ท็อปหรือ WinFsp</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. อัปโหลดวิดีโอจากฮาร์ดดิสก์ภายนอกหรือรูปภาพและภาพ AI จำนวนมาก จะกินพื้นที่ว่างใน SSD ภายในไหม?</dt>
-          <dd>หากอัปโหลดผ่าน CryptDrive Explorer จะเข้ารหัสและส่งตรงโดยไม่กินพื้นที่จัดเก็บในเครื่อง (เก็บเฉพาะข้อมูลจัดการขนาดเล็ก เช่น บันทึกการทำงาน ประวัติการซิงก์ และดัชนีการค้นหาไว้ในเครื่องเท่านั้น) การย้ายและคัดลอกภายในตู้นิรภัยเดียวกันก็ทำบนคลาวด์ทั้งหมด (ดาวน์โหลดตัวไฟล์ 0 ไบต์) ตอนเปิดดูจะดึงเฉพาะไฟล์ที่คุณเปิดตามต้องการ ไฟล์ที่เคยเปิดหรือปักหมุดไว้จะยังอยู่บนพีซีหลังล็อก หลังซิงก์เสร็จให้คลิกขวาใน Windows File Explorer แล้วเลือก “เพิ่มพื้นที่ว่าง”</dd>
+          <dt>Q. อัปโหลดไฟล์จำนวนมากจากฮาร์ดดิสก์ภายนอก จะลดพื้นที่ว่างใน SSD ภายในไหม?</dt>
+          <dd>ผ่าน CryptDrive Explorer สามารถเข้ารหัสและอัปโหลดตรงได้โดยไม่กินพื้นที่จัดเก็บในเครื่อง (เก็บเฉพาะข้อมูลจัดการขนาดเล็ก การย้ายและคัดลอกในตู้นิรภัยดาวน์โหลด 0 ไบต์) ไฟล์ที่ค้างบนพีซีหลังเปิดดูสามารถคืนพื้นที่ได้ขณะปลดล็อกโดยคลิกขวาใน Windows File Explorer แล้วเลือก “เพิ่มพื้นที่ว่าง”</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. ซื้อขาดแล้วมีค่ารายเดือนไหม? ใช้กับพีซีเครื่องใหม่หรือ Windows 11 หลายเครื่องได้หรือไม่?</dt>
-          <dd>CryptDrive ซื้อขาดครั้งเดียว ไม่มีค่ารายเดือนทั้งใช้งานส่วนตัวและงานธุรกิจ บนพีซีเครื่องใหม่หรือพีซี Windows 11 เครื่องอื่นของคุณ เพียงลงชื่อเข้าใช้ Microsoft Store ด้วยบัญชี Microsoft เดิมที่ใช้ซื้อแล้วกด “กู้คืนการซื้อ” ในแอป ค่าพื้นที่เก็บข้อมูล Google Drive เพิ่มเติมจะคิดแยกต่างหากโดย Google</dd>
+          <dt>Q. ซื้อขาดแล้วมีค่ารายเดือนไหม? ใช้บนพีซี Windows 11 หลายเครื่องได้หรือไม่?</dt>
+          <dd>ซื้อขาดครั้งเดียวไม่มีค่ารายเดือน (ใช้ได้ทั้งส่วนตัวและธุรกิจ ค่าพื้นที่ Google Drive คิดแยกต่างหาก) บนเครื่องใหม่หรือพีซี Windows 11 เครื่องอื่น เพียงลงชื่อเข้าใช้ด้วยบัญชี Microsoft เดิมแล้วกด “กู้คืนการซื้อ”</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. ทำไมถึงรองรับเฉพาะ Google Drive? จะรองรับคลาวด์อื่น NAS หรือโฟลเดอร์ในเครื่องไหม?</dt>
-          <dd>มีสองเหตุผลที่โฟกัสเฉพาะ Google Drive ประการแรก ในฐานะผู้พัฒนาอิสระสำหรับเวอร์ชัน 1.0 ผมอยากขัดเกลาการโอนถ่าย การซิงก์ และการป้องกันการล็อกบนคลาวด์เดียวให้สมบูรณ์แบบที่สุดแทนที่จะขยายขอบเขตจนเปิดตัวล่าช้า ประการที่สอง เมื่อขยับสู่ความจุขนาดใหญ่ (หลายร้อย GB ถึงหลาย TB) แพ็กเกจอย่าง Google AI Plus / Pro / Ultra (ที่มีฟีเจอร์ AI รวมอยู่ด้วย) มีราคาต่อความจุถูกกว่าคลาวด์ทั่วไปเจ้าอื่นอย่างชัดเจน การเปลี่ยน Google Drive ให้เป็นตู้นิรภัยส่วนตัวที่ใช้ได้อย่างสบายใจโดยไม่ต้องกังวลเรื่องระบบสแกนอัตโนมัติตรวจจับผิดพลาดหรือการแบนบัญชีจึงคุ้มค่าที่สุด (การรองรับคลาวด์อื่นจะพิจารณาตามเสียงตอบรับในอนาคต) ทั้งนี้ ไม่มีแผนรองรับ NAS หรือโฟลเดอร์ในเครื่อง เนื่องจาก Cryptomator ทางการแบบฟรีตอบโจทย์งานในเครื่องและ NAS ได้ดีอยู่แล้ว ส่วน CryptDrive ออกแบบมาเฉพาะสำหรับการจัดการตู้นิรภัยเข้ารหัสบนคลาวด์ด้วย Explorer ในตัวที่อัปโหลดตรงและการผสาน Windows File Explorer ที่ดูสถานะออนไลน์/ออฟไลน์ได้</dd>
+          <dt>Q. ทำไมถึงรองรับเฉพาะ Google Drive? จะรองรับ NAS หรือโฟลเดอร์ในเครื่องไหม?</dt>
+          <dd>ในระดับความจุสูง แพ็กเกจอย่าง Google AI Plus / Pro / Ultra มีราคาต่อความจุถูกกว่าคู่แข่งอย่างชัดเจน การทำให้เป็นตู้นิรภัยล็อกรหัสเพื่อป้องกันระบบสแกนอัตโนมัติตรวจจับผิดพลาดและการแบนบัญชีจึงใช้งานได้จริงที่สุด (คลาวด์อื่นจะพิจารณาตามเสียงตอบรับ) ไม่มีแผนรองรับ NAS หรือโฟลเดอร์ในเครื่องเพราะ Cryptomator ทางการแบบฟรีก็เพียงพอแล้ว โดยแอปนี้เน้นการอัปโหลดตรงขึ้นคลาวด์และการจัดการสถานะออนไลน์/ออฟไลน์ (☁/✓)</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. ทำไมการอัปโหลดอาจหยุดพักเมื่อครบ 750 GB ต่อวัน?</dt>
+          <dd>ไม่ใช่ข้อจำกัดของ CryptDrive แต่เป็นเพดานอัปโหลดและคัดลอก 750 GB/วัน ของ Google Drive (รวมทั้งเว็บ แอปทางการ และ API โดยไม่นับการย้าย เปลี่ยนชื่อ และอ่านไฟล์) รองรับไฟล์เดี่ยวหลังเข้ารหัสสูงสุด 5 TB โดยไฟล์ที่กำลังส่งข้าม 750 GB จะอัปโหลดจนเสร็จก่อน แล้วจึงรอประมาณ 24 ชั่วโมง</dd>
         </div>
       </dl>
     </div>
@@ -2236,35 +2288,39 @@
       <dl class="faq-list">
         <div class="faq-item">
           <dt>Q. Bản dùng thử cho phép trải nghiệm đến mức nào?</dt>
-          <dd>Tải miễn phí từ Microsoft Store rồi bấm “Dùng thử Kho Demo không cần thiết lập” trong trình hướng dẫn khởi chạy đầu tiên để mở ngay Kho lưu trữ dùng thử chỉ đọc trực tuyến bằng mật khẩu <code>demo</code>—không cần khóa OAuth và không cần đăng nhập Google. Bạn có thể xem tệp mã hóa thật (<code>.c9r</code>) giải mã trực tiếp (<code>☁ → ✓</code>), đọc <code>README.txt</code> cùng 9 bài <em>Chuyện bên lề về mã hóa</em>. Khi muốn dùng kho riêng, bạn kiểm tra nhanh khóa OAuth trước khi mua và đăng nhập Google sau khi mua Bản đầy đủ (tệp tạm của kho dùng thử sẽ tự động xóa khi kích hoạt).</dd>
+          <dd>Sau khi tải miễn phí, bấm “Dùng thử Kho Demo không cần thiết lập” để trải nghiệm giải mã tệp <code>.c9r</code> thật và các bài đọc tích hợp mà không cần thiết lập API hay đăng nhập Google (mật khẩu <code>demo</code>). Với kho riêng, bạn kiểm tra nhanh khóa API trước khi mua và đăng nhập sau khi mua bản đầy đủ.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Tại sao lần đầu cần tự tạo khóa Google API (JSON) miễn phí?</dt>
-          <dd>Duy trì nút “Đăng nhập bằng Google” dùng chung đòi hỏi chi phí kiểm định bảo mật bên ngoài rất cao hằng năm khiến không thể bán mua đứt, đồng thời hạn mức dùng chung dễ gây bóp tốc độ. Chỉ cần dán câu lệnh có sẵn vào tiện ích Chrome miễn phí Muse, nó sẽ tự làm và mang tệp JSON về trong khoảng 9–10 phút như robot phục vụ (xem thêm <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Hướng dẫn API</a>).</dd>
+          <dt>Q. Tại sao ban đầu cần tạo khóa Google API (JSON) miễn phí?</dt>
+          <dd>Nhằm tránh chi phí kiểm định bên ngoài của đăng nhập dùng chung để duy trì hình thức mua đứt, đồng thời tránh bị giới hạn tốc độ do chia sẻ hạn mức với người khác. Dùng tiện ích Chrome miễn phí Muse chỉ mất khoảng 9–10 phút (xem <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Hướng dẫn API</a>).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Lỡ tương lai phần mềm ngừng phát triển hoặc tác giả ra đảo hoang ở thì sao?</dt>
-          <dd>CryptDrive không dùng định dạng độc quyền mà tuân thủ nguyên bản chuẩn mở Cryptomator Vault Format 8 (<code>SIV_GCM</code>). Dù ngày mai hinatamaxxx có dọn ra đảo hoang, bạn vẫn mở được chính kho lưu trữ đó bằng đúng mật khẩu cũ trên ứng dụng Cryptomator chính thức (Windows / Mac / Linux / iPhone / Android).</dd>
+          <dd>Tương thích chuẩn mở Cryptomator 1.7 trở lên (Vault Format 8 / <code>SIV_GCM</code>): dù nhà phát triển hinatamaxxx có dọn ra đảo hoang, bạn vẫn mở được bằng đúng mật khẩu đó trên Cryptomator chính thức (PC / điện thoại).</dd>
         </div>
         <div class="faq-item">
           <dt>Q. Sao video giới thiệu nhìn mượt đến lạ vậy?</dt>
-          <dd>Đó không phải video giả do AI tạo ra mà được tính toán từng khung hình bằng mã nguồn ở 60fps dựa trên thông số thật, nên không có độ rung tay người (haha).</dd>
+          <dd>Không phải AI tạo video mà là thông số thật được vẽ từng khung hình bằng mã nguồn ở 60fps nên không có độ rung tay người (haha).</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Có thể đặt mật khẩu cho riêng một thư mục trên Google Drive không? Có cần Google Drive cho máy tính hay WinFsp không?</dt>
-          <dd>Thư mục Google Drive thông thường không hỗ trợ đặt mật khẩu trực tiếp. Hãy tạo kho lưu trữ có mật khẩu trong CryptDrive và bỏ những tệp cần bảo vệ vào đó—cả tên tệp lẫn nội dung đều được mã hóa trên PC trước khi gửi lên. Ứng dụng giao tiếp trực tiếp với Google Drive API và tích hợp File Explorer qua Cloud Files API gốc của Windows 11, nên không cần cả hai công cụ kia.</dd>
+          <dt>Q. Có thể chỉ mã hóa một thư mục cụ thể trên Google Drive không? Có cần ứng dụng chính thức hay WinFsp không?</dt>
+          <dd>Chỉ cần đưa các tệp muốn bảo vệ vào kho có mật khẩu, cả tên tệp lẫn nội dung đều được mã hóa trên PC trước khi lưu. Vì kết nối trực tiếp Google Drive API và Cloud Files API gốc của Windows 11 nên không cần Google Drive cho máy tính hay WinFsp.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Tải video từ ổ cứng ngoài hay lượng lớn ảnh và ảnh AI lên có làm giảm dung lượng trống của SSD bên trong không?</dt>
-          <dd>Từ CryptDrive Explorer, bạn có thể mã hóa và tải thẳng tệp lên Google Drive mà không tốn dung lượng ổ cứng (chỉ lưu cục bộ dữ liệu quản lý nhỏ như nhật ký hoạt động, bản ghi đồng bộ và chỉ mục tìm kiếm). Di chuyển và sao chép trong cùng kho cũng diễn ra hoàn toàn trên đám mây (0 byte tải xuống). Khi duyệt, tệp chỉ được tải về theo yêu cầu khi bạn mở. Vì tệp đã mở hoặc đã ghim vẫn nằm trên PC sau khi khóa, hãy nhấp chuột phải trong Windows File Explorer sau khi đồng bộ và chọn “Giải phóng dung lượng”.</dd>
+          <dt>Q. Gửi nhiều tệp từ ổ cứng ngoài có làm giảm dung lượng trống của SSD bên trong không?</dt>
+          <dd>Từ CryptDrive Explorer, tệp được mã hóa và tải thẳng lên mà không tốn dung lượng cục bộ (chỉ lưu dữ liệu quản lý nhỏ; di chuyển và sao chép trong kho tải xuống 0 byte). Tệp còn lại trên PC sau khi xem có thể giải phóng khi đang mở khóa bằng cách nhấp chuột phải trong Windows File Explorer rồi chọn “Giải phóng dung lượng”.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Sau khi mua đứt có mất phí hằng tháng không? Có dùng được trên máy mới hoặc nhiều PC Windows 11 không?</dt>
-          <dd>CryptDrive chỉ cần mua đứt một lần, không có phí hằng tháng cho cả nhu cầu cá nhân lẫn công việc. Khi đổi máy hoặc dùng trên các PC Windows 11 khác của bạn, hãy đăng nhập Microsoft Store bằng đúng tài khoản Microsoft đã mua rồi bấm “Khôi phục giao dịch mua” trong ứng dụng. Chi phí nâng cấp dung lượng Google Drive (nếu có) được tính riêng bởi Google.</dd>
+          <dt>Q. Sau khi mua đứt có mất phí hằng tháng không? Có dùng được trên nhiều PC Windows 11 không?</dt>
+          <dd>Mua đứt một lần, không mất phí hằng tháng (dùng được cho cá nhân và công việc; phí dung lượng Google Drive tính riêng). Khi đổi máy hoặc dùng trên PC Windows 11 khác, hãy đăng nhập cùng tài khoản Microsoft rồi bấm “Khôi phục giao dịch mua”.</dd>
         </div>
         <div class="faq-item">
-          <dt>Q. Tại sao chỉ hỗ trợ Google Drive? Ứng dụng có hỗ trợ đám mây khác, NAS hay thư mục cục bộ không?</dt>
-          <dd>Có hai lý do để tập trung vào Google Drive. Thứ nhất, là nhà phát triển độc lập cho bản v1.0 đầu tiên, tôi muốn hoàn thiện tối đa tốc độ truyền tải, đồng bộ và bảo vệ khóa trên một nền tảng đám mây thay vì dàn trải làm chậm ngày ra mắt. Thứ hai, ở mức dung lượng lớn (từ vài trăm GB đến nhiều TB), các gói như Google AI Plus / Pro / Ultra (đi kèm cả tính năng AI) có đơn giá theo dung lượng thấp hơn hẳn các dịch vụ đám mây cá nhân khác, nên biến Google Drive thành kho riêng tư không lo quét tự động báo nhầm hay khóa tài khoản mang lại giá trị thực tế cao nhất (các đám mây khác sẽ được cân nhắc theo phản hồi sau này). Tuy nhiên, ứng dụng không có kế hoạch hỗ trợ NAS hay thư mục cục bộ—Cryptomator chính thức miễn phí đã đáp ứng rất tốt nhu cầu cục bộ/NAS, trong khi CryptDrive được thiết kế chuyên biệt cho kho mã hóa trên đám mây với trình duyệt tệp tích hợp tải thẳng và tích hợp Windows File Explorer hiển thị trạng thái trực tuyến/ngoại tuyến.</dd>
+          <dt>Q. Tại sao chỉ hỗ trợ Google Drive? Ứng dụng có hỗ trợ NAS hay thư mục cục bộ không?</dt>
+          <dd>Ở mức dung lượng lớn, các gói như Google AI Plus / Pro / Ultra có đơn giá theo dung lượng thấp hơn hẳn đối thủ, nên biến nó thành kho có khóa để tránh quét tự động báo nhầm và khóa tài khoản là lựa chọn thực tế nhất (các đám mây khác sẽ cân nhắc theo phản hồi). Không có kế hoạch hỗ trợ NAS hay thư mục cục bộ vì Cryptomator chính thức miễn phí đã đủ; ứng dụng tập trung vào tải thẳng lên đám mây và quản lý trạng thái trực tuyến/ngoại tuyến (☁/✓).</dd>
+        </div>
+        <div class="faq-item">
+          <dt>Q. Tại sao việc tải lên đôi khi tạm dừng ở mức 750 GB mỗi ngày?</dt>
+          <dd>Đây không phải giới hạn của CryptDrive mà là hạn mức tải lên và sao chép 750 GB/ngày của Google Drive (gộp Web, ứng dụng chính thức và API; không tính di chuyển, đổi tên và đọc). Hỗ trợ tệp đơn tối đa 5 TB (kích thước sau mã hóa); tệp đang gửi vượt mốc 750 GB sẽ tải xong rồi chờ khoảng 24 giờ.</dd>
         </div>
       </dl>
     </div>
