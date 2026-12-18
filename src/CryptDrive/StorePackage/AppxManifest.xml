@@ -46,7 +46,7 @@
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
   <Applications>
-    <Application Id="CryptDrive" Executable="CryptDrive.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="CryptDrive" Executable="CryptDrive.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="gui">
       <uap:VisualElements DisplayName="CryptDrive" Description="CryptDrive - Cryptomator-format encrypted vaults in Google Drive, in its own explorer and in Windows Explorer"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square71x71Logo="Assets\Square71x71Logo.png" ShortName="CryptDrive">

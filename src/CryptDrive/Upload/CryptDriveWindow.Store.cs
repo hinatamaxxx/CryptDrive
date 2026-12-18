@@ -180,79 +180,91 @@ public sealed partial class CryptDriveWindow
         _ = PurchaseLicenseAsync(targetOwner);
     }
 
+    private bool _purchasingLicense;
+
     private Task PurchaseLicenseAsync() => PurchaseLicenseAsync(null);
 
     private async Task PurchaseLicenseAsync(Window? ownerWindow)
     {
-        if (!Google.GoogleAuth.HasClient) return;
-        var targetOwner = ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
-        if (!StoreLicense.FromStore && !AppUpdater.IsStoreBuild
-            && StoreLicense.Current.Source == LicenseSource.Override && !StoreLicense.IsLicensed)
+        if (_purchasingLicense || !Google.GoogleAuth.HasClient) return;
+        _purchasingLicense = true;
+        try
         {
-            if (!Dialogs.Confirm(
-                    targetOwner,
-                    Loc.T("製品版ライセンスの購入（テストモード）"),
-                    Loc.T("ローカル検証モードのため課金は発生しません。購入完了後の状態に切り替えますか？"),
-                    Loc.T("購入完了にする"),
-                    cancelFirst: true,
-                    cancelText: Loc.T("キャンセル")))
-                return;
+            var targetOwner = ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
+            if (!StoreLicense.FromStore && !AppUpdater.IsStoreBuild
+                && StoreLicense.Current.Source == LicenseSource.Override && !StoreLicense.IsLicensed)
+            {
+                if (!Dialogs.Confirm(
+                        targetOwner,
+                        Loc.T("製品版ライセンスの購入（テストモード）"),
+                        Loc.T("ローカル検証モードのため課金は発生しません。購入完了後の状態に切り替えますか？"),
+                        Loc.T("購入完了にする"),
+                        cancelFirst: true,
+                        cancelText: Loc.T("キャンセル")))
+                    return;
+            }
+            var owner = new WindowInteropHelper(targetOwner ?? this).Handle;
+            if (owner == 0) owner = new WindowInteropHelper(this).Handle;
+            PurchaseOutcome outcome;
+            try { outcome = await StoreLicense.RequestPurchaseAsync(owner); }
+            catch (OperationCanceledException error) when (!Cancellation.IsRequested(error, CancellationToken.None))
+            {
+                outcome = PurchaseOutcome.NotPurchased;
+            }
+            catch (Exception error) when (error is System.Runtime.InteropServices.COMException or InvalidOperationException or TimeoutException)
+            {
+                Console.Error.WriteLine($"Store purchase failed: {AppLog.Describe(error)}");
+                outcome = PurchaseOutcome.ServerError;
+            }
+            Refresh();
+            if (StoreLicense.IsLicensed)
+            {
+                CloseDemoExplorers();
+                targetOwner = targetOwner is { IsLoaded: true, IsVisible: true } ? targetOwner : DialogOwner;
+            }
+            switch (outcome)
+            {
+                case PurchaseOutcome.Purchased:
+                    if (StoreLicense.IsLicensed)
+                    {
+                        Dialogs.Message(targetOwner, Loc.T("製品版ライセンスが有効になりました"),
+                            Loc.T("ご購入ありがとうございます。暗号化保管庫の作成・取り込み・エクスプローラー連携をすべてご利用いただけます。"));
+                    }
+                    else
+                    {
+                        Dialogs.Message(targetOwner, Loc.T("ライセンスが確認できませんでした"),
+                            Loc.T("すでにライセンスを購入済みの場合は、購入時と同じ Microsoft アカウントで Microsoft Store にサインインしているか確認してください。"));
+                    }
+                    break;
+                case PurchaseOutcome.AlreadyPurchased:
+                    if (StoreLicense.IsLicensed)
+                    {
+                        Dialogs.Message(targetOwner, Loc.T("製品版ライセンスを確認しました"),
+                            Loc.T("この Microsoft アカウントではすでに製品版ライセンスを購入済みです。すべての機能をご利用いただけます。"));
+                    }
+                    else
+                    {
+                        Dialogs.Message(targetOwner, Loc.T("ライセンスが確認できませんでした"),
+                            Loc.T("すでにライセンスを購入済みの場合は、購入時と同じ Microsoft アカウントで Microsoft Store にサインインしているか確認してください。"));
+                    }
+                    break;
+                case PurchaseOutcome.NotPurchased:
+                    break;
+                case PurchaseOutcome.NetworkError:
+                    Dialogs.Message(targetOwner, Loc.T("購入を完了できませんでした"),
+                        Loc.T("ネットワーク接続を確認してから、もう一度お試しください。"));
+                    break;
+                case PurchaseOutcome.NotAvailable:
+                    Dialogs.Message(targetOwner, Loc.T("購入画面を開けませんでした"),
+                        Loc.T("このビルドでは Microsoft Store のアプリ内購入を利用できません。Microsoft Store 版の CryptDrive からお試しください。"));
+                    break;
+                default:
+                    Dialogs.Message(targetOwner, Loc.T("購入を完了できませんでした"),
+                        Loc.T("Microsoft Store で一時的なエラーが発生しました。しばらくしてからもう一度お試しください。"));
+                    break;
+            }
         }
-        var owner = new WindowInteropHelper(targetOwner ?? this).Handle;
-        if (owner == 0) owner = new WindowInteropHelper(this).Handle;
-        PurchaseOutcome outcome;
-        try { outcome = await StoreLicense.RequestPurchaseAsync(owner); }
-        catch (OperationCanceledException error) when (!Cancellation.IsRequested(error, CancellationToken.None))
-        {
-            outcome = PurchaseOutcome.NotPurchased;
-        }
-        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or InvalidOperationException or TimeoutException)
-        {
-            Console.Error.WriteLine($"Store purchase failed: {AppLog.Describe(error)}");
-            outcome = PurchaseOutcome.ServerError;
-        }
-        Refresh();
-        switch (outcome)
-        {
-            case PurchaseOutcome.Purchased:
-                if (StoreLicense.IsLicensed)
-                {
-                    Dialogs.Message(targetOwner, Loc.T("製品版ライセンスが有効になりました"),
-                        Loc.T("ご購入ありがとうございます。暗号化保管庫の作成・取り込み・エクスプローラー連携をすべてご利用いただけます。"));
-                }
-                else
-                {
-                    Dialogs.Message(targetOwner, Loc.T("ライセンスが確認できませんでした"),
-                        Loc.T("すでにライセンスを購入済みの場合は、購入時と同じ Microsoft アカウントで Microsoft Store にサインインしているか確認してください。"));
-                }
-                break;
-            case PurchaseOutcome.AlreadyPurchased:
-                if (StoreLicense.IsLicensed)
-                {
-                    Dialogs.Message(targetOwner, Loc.T("製品版ライセンスを確認しました"),
-                        Loc.T("この Microsoft アカウントではすでに製品版ライセンスを購入済みです。すべての機能をご利用いただけます。"));
-                }
-                else
-                {
-                    Dialogs.Message(targetOwner, Loc.T("ライセンスが確認できませんでした"),
-                        Loc.T("すでにライセンスを購入済みの場合は、購入時と同じ Microsoft アカウントで Microsoft Store にサインインしているか確認してください。"));
-                }
-                break;
-            case PurchaseOutcome.NotPurchased:
-                break;
-            case PurchaseOutcome.NetworkError:
-                Dialogs.Message(targetOwner, Loc.T("購入を完了できませんでした"),
-                    Loc.T("ネットワーク接続を確認してから、もう一度お試しください。"));
-                break;
-            case PurchaseOutcome.NotAvailable:
-                Dialogs.Message(targetOwner, Loc.T("購入画面を開けませんでした"),
-                    Loc.T("このビルドでは Microsoft Store のアプリ内購入を利用できません。Microsoft Store 版の CryptDrive からお試しください。"));
-                break;
-            default:
-                Dialogs.Message(targetOwner, Loc.T("購入を完了できませんでした"),
-                    Loc.T("Microsoft Store で一時的なエラーが発生しました。しばらくしてからもう一度お試しください。"));
-                break;
-        }
+        finally { _purchasingLicense = false; }
     }
 
     private bool _refreshingLicense;
@@ -270,6 +282,8 @@ public sealed partial class CryptDriveWindow
             Refresh();
             if (StoreLicense.IsLicensed)
             {
+                CloseDemoExplorers();
+                targetOwner = targetOwner is { IsLoaded: true, IsVisible: true } ? targetOwner : DialogOwner;
                 Dialogs.Message(targetOwner, Loc.T("製品版ライセンスを確認しました"),
                     Loc.T("製品版ライセンスが有効です。暗号化保管庫の作成・取り込み・解錠をご利用いただけます。"));
             }

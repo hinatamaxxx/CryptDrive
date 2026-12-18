@@ -49,10 +49,9 @@ try
     }
     if (args.Length == 0 || args[0] is "gui" or "tray")
     {
-        // No arguments (double-clicking the exe): the first vault opens in Windows Explorer (CryptDrive's window when there is none).
-        // (the Store's package starts at sign-in through its startup task, which may pass no arguments: in the notification area too)
-        var mode = args.Length == 0 ? (MsixPackage.IsStorePackage && PackageStartupTask.LaunchedAtSignIn() ? TrayStartMode.Hidden : TrayStartMode.Open)
-            : args[0] == "tray" ? TrayStartMode.Hidden : TrayStartMode.Window;
+        // Store MSIX primary app activation (uap10:Parameters="gui", or 0-arg non-sign-in fallback): opens CryptDrive's main/settings window.
+        // Store startup task at sign-in stays hidden in the tray; standalone unpackaged exe double-click retains TrayStartMode.Open.
+        var mode = Program.ResolveStartMode(args, MsixPackage.IsStorePackage, PackageStartupTask.LaunchedAtSignIn);
         return TrayApplication.Run(mode, RunVaultBridgeAsync);
     }
     if (args[0] is "add-vault" or "settings" or "explore")
@@ -514,6 +513,18 @@ internal partial class Program
 {
     /// <summary>Environment variable redirecting profile data to an isolated folder in non-Store dev runs (ignored in Store packages and STORE_BUILD).</summary>
     internal const string SandboxDirVariable = "CRYPTDRIVE_SANDBOX_DIR";
+
+    /// <summary>
+    /// Resolves the initial <see cref="TrayStartMode"/> for <c>[]</c>, <c>["gui"]</c>, or <c>["tray"]</c>.
+    /// Store MSIX 0-arg launches open the main/settings window unless activated by the sign-in startup task;
+    /// unpackaged 0-arg double-clicks retain <see cref="TrayStartMode.Open"/>.
+    /// </summary>
+    internal static TrayStartMode ResolveStartMode(string[] args, bool isStorePackage, Func<bool> launchedAtSignIn) =>
+        args.Length == 0
+            ? isStorePackage
+                ? (launchedAtSignIn() ? TrayStartMode.Hidden : TrayStartMode.Window)
+                : TrayStartMode.Open
+            : args[0] == "tray" ? TrayStartMode.Hidden : TrayStartMode.Window;
 
     /// <summary>
     /// Strips dev-only launch flags (<c>--dev-relaunch</c>, <c>--dev-clean</c>, <c>--dev-experimental</c>, <c>--dev-no-dokan</c>, <c>--dev-license=*</c>) from

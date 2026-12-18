@@ -2919,12 +2919,12 @@ public sealed partial class CryptDriveWindow
         var closingProgrammatically = false;
         dialog.Closing += (_, e) =>
         {
-            if ((_signingIn || _pickingJson || _verifyingClient) && !AllowClose)
+            if ((_signingIn || _pickingJson || _verifyingClient) && !AllowClose && !_closingDemoExplorers)
             {
                 e.Cancel = true;
                 return;
             }
-            if (standaloneFirstWindow && !AllowClose && !closingProgrammatically
+            if (standaloneFirstWindow && !AllowClose && !_closingDemoExplorers && !closingProgrammatically
                 && (Dialogs.ShowForTesting is null || EnableStandaloneClosePromptForTesting.Value)
                 && IsInitialSetupLocked)
             {
@@ -2995,6 +2995,34 @@ public sealed partial class CryptDriveWindow
         });
         Loc.Changed += onWizardLanguageChanged;
         dialog.Closed += (_, _) => Loc.Changed -= onWizardLanguageChanged;
+
+        var pendingLicenseRebuild = false;
+        Window? activeVerifyDonePopup = null;
+
+        void FlushPendingLicenseRebuild()
+        {
+            if (!pendingLicenseRebuild || closed || _verifyingClient || _signingIn || _pickingJson) return;
+            pendingLicenseRebuild = false;
+            rebuildCurrentWizardView?.Invoke();
+        }
+
+        Action onWizardLicenseChanged = () => dialog.Dispatcher.BeginInvoke(() =>
+        {
+            if (closed) return;
+            if (StoreLicense.IsLicensed && activeVerifyDonePopup is { IsLoaded: true } openVerifyDone)
+            {
+                try { openVerifyDone.Close(); } catch (InvalidOperationException) { }
+            }
+            if (_verifyingClient || _signingIn || _pickingJson)
+            {
+                pendingLicenseRebuild = true;
+                return;
+            }
+            pendingLicenseRebuild = false;
+            rebuildCurrentWizardView?.Invoke();
+        });
+        StoreLicense.Changed += onWizardLicenseChanged;
+        dialog.Closed += (_, _) => StoreLicense.Changed -= onWizardLicenseChanged;
 
         dialog.PreviewKeyDown += (_, e) =>
         {
@@ -3335,13 +3363,48 @@ public sealed partial class CryptDriveWindow
             if (StoreLicense.IsLicensed)
             {
                 if (await RegisterGoogleClientFromJsonAsync() && !closed)
+                {
+                    pendingLicenseRebuild = false;
                     showDoneView!();
+                    return;
+                }
+                FlushPendingLicenseRebuild();
                 return;
             }
             var picked = PickClientJsonFile(dialog);
-            if (picked is null || closed) return;
+            if (picked is null || closed)
+            {
+                FlushPendingLicenseRebuild();
+                return;
+            }
+            if (StoreLicense.IsLicensed)
+            {
+                if (await RegisterGoogleClientFromJsonAsync(preselectedFile: picked) && !closed)
+                {
+                    pendingLicenseRebuild = false;
+                    showDoneView!();
+                    return;
+                }
+                FlushPendingLicenseRebuild();
+                return;
+            }
             var confirmedFile = ConfirmPickedJsonFilePopup(picked);
-            if (confirmedFile is null || closed) return;
+            if (confirmedFile is null || closed)
+            {
+                FlushPendingLicenseRebuild();
+                return;
+            }
+            if (StoreLicense.IsLicensed)
+            {
+                if (await RegisterGoogleClientFromJsonAsync(preselectedFile: confirmedFile) && !closed)
+                {
+                    pendingLicenseRebuild = false;
+                    showDoneView!();
+                    return;
+                }
+                FlushPendingLicenseRebuild();
+                return;
+            }
             showVerifyView!(sourceKind, onBack, () => Google.GoogleAuth.ReadClientJson(File.ReadAllText(confirmedFile)), Path.GetFileName(confirmedFile));
         }
 
@@ -3694,19 +3757,25 @@ public sealed partial class CryptDriveWindow
 
                 if (verified)
                 {
-                    var purchaseLink = Dialogs.Link(Loc.T("製品版購入へ進む…"), maxWidth: 200, margin: new Thickness(0));
-                    purchaseLink.VerticalAlignment = VerticalAlignment.Center;
-                    System.Windows.Automation.AutomationProperties.SetAutomationId(purchaseLink, "WizardDonePurchaseLink");
-                    purchaseLink.Click += (_, _) =>
+                    var isLicensed = StoreLicense.IsLicensed;
+                    UIElement? footerAside = null;
+                    if (!isLicensed)
                     {
-                        if (closed) return;
-                        if (onPurchaseRequested is not null) onPurchaseRequested();
-                        closingProgrammatically = true;
-                        dialog.Close();
-                        if (onPurchaseRequested is null) _ = PurchaseLicenseAsync();
-                    };
+                        var purchaseLink = Dialogs.Link(Loc.T("製品版購入へ進む…"), maxWidth: 200, margin: new Thickness(0));
+                        purchaseLink.VerticalAlignment = VerticalAlignment.Center;
+                        System.Windows.Automation.AutomationProperties.SetAutomationId(purchaseLink, "WizardDonePurchaseLink");
+                        purchaseLink.Click += (_, _) =>
+                        {
+                            if (closed) return;
+                            if (onPurchaseRequested is not null) onPurchaseRequested();
+                            closingProgrammatically = true;
+                            dialog.Close();
+                            if (onPurchaseRequested is null) _ = PurchaseLicenseAsync();
+                        };
+                        footerAside = purchaseLink;
+                    }
                     var okBtn = FooterNavButton(
-                        Loc.T("完了（アプリを試す）"),
+                        isLicensed ? Loc.T("OK") : Loc.T("完了（アプリを試す）"),
                         () =>
                         {
                             if (closed) return;
@@ -3717,7 +3786,7 @@ public sealed partial class CryptDriveWindow
                         automationId: "WizardDoneOkButton");
                     okBtn.Width = verifyBtnWidth;
                     okBtn.IsDefault = true;
-                    SetView(settledLayout, WizardFooter(aside: purchaseLink, okBtn), onPrev: null, onNext: null);
+                    SetView(settledLayout, WizardFooter(aside: footerAside, okBtn), onPrev: null, onNext: null);
                 }
                 else
                 {
@@ -3846,25 +3915,36 @@ public sealed partial class CryptDriveWindow
                     if (verifyLangPicker is not null) verifyLangPicker.IsEnabled = true;
                 }
 
-                if (succeeded && !closed)
+                if (!succeeded && !closed)
                 {
+                    FlushPendingLicenseRebuild();
+                }
+                else if (succeeded && !closed)
+                {
+                    pendingLicenseRebuild = false;
                     rebuildCurrentWizardView = () => RenderSettledVerifyView(verified: true, failedStep: 0, failureMessage: null);
                     if (IsVisible) Refresh();
 
-                    var pagePurchaseLink = Dialogs.Link(Loc.T("製品版購入へ進む…"), maxWidth: 200, margin: new Thickness(0));
-                    pagePurchaseLink.VerticalAlignment = VerticalAlignment.Center;
-                    System.Windows.Automation.AutomationProperties.SetAutomationId(pagePurchaseLink, "WizardDonePurchaseLink");
-                    pagePurchaseLink.Click += (_, _) =>
+                    var isLicensed = StoreLicense.IsLicensed;
+                    UIElement? footerAside = null;
+                    if (!isLicensed)
                     {
-                        if (closed) return;
-                        if (onPurchaseRequested is not null) onPurchaseRequested();
-                        closingProgrammatically = true;
-                        dialog.Close();
-                        if (onPurchaseRequested is null) _ = PurchaseLicenseAsync();
-                    };
+                        var pagePurchaseLink = Dialogs.Link(Loc.T("製品版購入へ進む…"), maxWidth: 200, margin: new Thickness(0));
+                        pagePurchaseLink.VerticalAlignment = VerticalAlignment.Center;
+                        System.Windows.Automation.AutomationProperties.SetAutomationId(pagePurchaseLink, "WizardDonePurchaseLink");
+                        pagePurchaseLink.Click += (_, _) =>
+                        {
+                            if (closed) return;
+                            if (onPurchaseRequested is not null) onPurchaseRequested();
+                            closingProgrammatically = true;
+                            dialog.Close();
+                            if (onPurchaseRequested is null) _ = PurchaseLicenseAsync();
+                        };
+                        footerAside = pagePurchaseLink;
+                    }
 
                     var doneBtn = FooterNavButton(
-                        Loc.T("完了（アプリを試す）"),
+                        isLicensed ? Loc.T("OK") : Loc.T("完了（アプリを試す）"),
                         () =>
                         {
                             if (closed) return;
@@ -3877,11 +3957,12 @@ public sealed partial class CryptDriveWindow
                     doneBtn.IsDefault = true;
                     activePrev = null;
                     activeNext = null;
-                    footerHost.Content = WizardFooter(aside: pagePurchaseLink, doneBtn);
+                    var settledFooter = WizardFooter(aside: footerAside, doneBtn);
+                    footerHost.Content = settledFooter;
 
                     var wantsPurchase = false;
                     var enterApp = false;
-                    if (Dialogs.ShowForTesting is null)
+                    if (!isLicensed && Dialogs.ShowForTesting is null)
                     {
                         var donePopup = Dialogs.Create(dialog, Loc.T("登録完了"), 460);
                         donePopup.SizeToContent = SizeToContent.Manual;
@@ -3920,7 +4001,9 @@ public sealed partial class CryptDriveWindow
                             LineHeight = 21
                         });
                         donePopup.Loaded += (_, _) => popupOkBtn.Focus();
-                        Dialogs.Show(donePopup);
+                        activeVerifyDonePopup = donePopup;
+                        try { Dialogs.Show(donePopup); }
+                        finally { activeVerifyDonePopup = null; }
                     }
 
                     if (!closed)
@@ -3937,7 +4020,7 @@ public sealed partial class CryptDriveWindow
                             closingProgrammatically = true;
                             dialog.Close();
                         }
-                        else
+                        else if (ReferenceEquals(footerHost.Content, settledFooter))
                         {
                             doneBtn.Focus();
                         }
@@ -4121,11 +4204,21 @@ public sealed partial class CryptDriveWindow
                 if (Google.GoogleAuth.HasClient && activeAccounts > 0)
                 {
                     if (await ReplaceGoogleClientCoreAsync(() => Google.GoogleAuth.StageClient(id, secret, null), activeAccounts, fileToOfferDelete: null) && !closed)
+                    {
+                        pendingLicenseRebuild = false;
                         showDoneView!();
+                        return;
+                    }
+                    FlushPendingLicenseRebuild();
                     return;
                 }
                 if (await SignInToGoogleAsync(new Google.GoogleSignInRequest(), () => Google.GoogleAuth.RegisterClient(id, secret, null)) && !closed)
+                {
+                    pendingLicenseRebuild = false;
                     showDoneView!();
+                    return;
+                }
+                FlushPendingLicenseRebuild();
             }
 
             var backBtn = FooterNavButton(Loc.T("戻る"), () => showChoiceView!(), automationId: "WizardBackButton", left: true);
@@ -4384,8 +4477,16 @@ public sealed partial class CryptDriveWindow
     /// <summary>An OAuth client connectivity probe is in flight (blocks concurrent clicks and wizard close).</summary>
     private bool _verifyingClient;
 
+    [ThreadStatic] internal static Func<Window?, string?>? PickClientJsonForTesting;
+
     private string? PickClientJsonFile(Window? owner)
     {
+        if (PickClientJsonForTesting is { } testPicker)
+        {
+            _pickingJson = true;
+            try { return testPicker(owner); }
+            finally { _pickingJson = false; }
+        }
         var picker = new Microsoft.Win32.OpenFileDialog
         {
             Title = Loc.T("Google Cloud からダウンロードした JSON ファイルを選択"),
@@ -4585,7 +4686,7 @@ public sealed partial class CryptDriveWindow
             var succeeded = false;
             verifyDialog.Closing += (_, e) =>
             {
-                if (inFlight && !AllowClose) e.Cancel = true;
+                if (inFlight && !AllowClose && !_closingDemoExplorers) e.Cancel = true;
             };
 
             var started = false;

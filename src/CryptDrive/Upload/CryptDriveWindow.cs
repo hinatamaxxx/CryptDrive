@@ -275,8 +275,12 @@ public sealed partial class CryptDriveWindow : Window
             if (StoreLicense.IsLicensed)
             {
                 _demoSetupDeferred = false;
+                var reopenLicensedExplorer = UpgradeDemoExplorerOnInitialLicense;
+                UpgradeDemoExplorerOnInitialLicense = false;
                 CloseDemoExplorers();
                 DemoVault.LockAndCleanUpOnLicense();
+                if (reopenLicensedExplorer)
+                    OpenOrActivateExplorer(Windows.TrayApplication.VaultToOpen(AppSettings.Load().Vaults)?.Id);
             }
             else
             {
@@ -1913,10 +1917,51 @@ public sealed partial class CryptDriveWindow : Window
     /// screen's work area). Works whether or not the vault is shown in Windows Explorer.
     /// </summary>
     /// <param name="selectItemPath">An item of <paramref name="path"/> to select and scroll into sight (the notification area's 📁 "ファイルの場所を開く").</param>
-    internal void CloseDemoExplorers()
+    /// <summary>
+    /// Set when a plain <c>explore</c> launch opened the Demo Explorer while the initial background online license check
+    /// was still pending; cleared if the user closes the Demo Explorer before licensing resolves.
+    /// </summary>
+    internal bool UpgradeDemoExplorerOnInitialLicense { get; set; }
+
+    private static void CloseOwnedWindows(Window owner)
     {
-        foreach (var explorer in _explorers.Where(window => window.ShowsVault(DemoVault.VaultId)).ToArray())
-            explorer.Close();
+        foreach (var owned in owner.OwnedWindows.Cast<Window>().ToArray())
+        {
+            CloseOwnedWindows(owned);
+            try { owned.Close(); } catch (InvalidOperationException) { }
+        }
+    }
+
+    private bool _closingDemoExplorers;
+
+    internal bool CloseDemoExplorers()
+    {
+        var demos = _explorers.Where(window => window.ShowsVault(DemoVault.VaultId)).ToArray();
+        foreach (var explorer in demos)
+        {
+            var prev = _closingDemoExplorers;
+            _closingDemoExplorers = true;
+            try { CloseOwnedWindows(explorer); }
+            finally { _closingDemoExplorers = prev; }
+            try { explorer.Close(); } catch (InvalidOperationException) { }
+        }
+        return demos.Length > 0;
+    }
+
+    /// <summary>
+    /// Brings the most recently used CryptDrive Explorer window to the foreground without disturbing its current folder
+    /// or tabs; opens a new Explorer window on <paramref name="defaultVaultId"/> when none is open.
+    /// </summary>
+    internal void OpenOrActivateExplorer(string? defaultVaultId)
+    {
+        if (_explorers.LastOrDefault() is { } existing)
+        {
+            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+            if (ShowExplorerForTesting is null) ComeToFront(existing);
+            else ExplorerActivated(existing);
+            return;
+        }
+        OpenExplorer(defaultVaultId);
     }
 
     public void OpenExplorer(string? vaultId, string path = "", bool newWindow = false, string? selectItemPath = null)
@@ -1942,7 +1987,7 @@ public sealed partial class CryptDriveWindow : Window
             window.OpenLocation(vaultId, path, selectItemPath);
             if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         }
-        if (ShowExplorerForTesting is null) window.Activate();
+        if (ShowExplorerForTesting is null) ComeToFront(window);
         else ExplorerActivated(window);
     }
 
@@ -2147,6 +2192,8 @@ public sealed partial class CryptDriveWindow : Window
         {
             _explorers.Remove(window);
             if (_explorers.Count == 0) _explorerHost = null;
+            if (!StoreLicense.IsLicensed && !_explorers.Any(w => w.ShowsVault(DemoVault.VaultId)))
+                UpgradeDemoExplorerOnInitialLicense = false;
         };
     }
 

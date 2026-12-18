@@ -90,7 +90,11 @@ internal static unsafe class WinRt
         if (instance != 0) Marshal.Release(instance);
     }
 
-    private static void* Slot(nint instance, int slot) => (*(void***)instance)[slot];
+    private static void* Slot(nint instance, int slot)
+    {
+        if (instance == 0) throw new COMException("Null COM interface pointer.");
+        return (*(void***)instance)[slot];
+    }
 
     /// <summary>A method that gives one interface pointer (a getter, or a method without arguments that starts an operation).</summary>
     public static nint CallForPointer(nint instance, int slot, string what)
@@ -194,6 +198,7 @@ internal static unsafe class WinRt
     /// </summary>
     private static void Wait(nint operation, TimeSpan timeout, CancellationToken cancellation, string what)
     {
+        if (operation == 0) throw new COMException($"{what} returned null.");
         var iid = IAsyncInfo;
         Check(Marshal.QueryInterface(operation, in iid, out var info), $"{what} (IAsyncInfo)");
         try

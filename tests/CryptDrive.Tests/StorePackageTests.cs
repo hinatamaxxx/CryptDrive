@@ -1,5 +1,12 @@
 using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Threading;
+using CryptDrive.Crypto;
+using CryptDrive.Explorer;
+using CryptDrive.Google;
+using CryptDrive.Localization;
 using CryptDrive.Upload;
+using CryptDrive.Vault;
 using CryptDrive.Windows;
 using Xunit;
 
@@ -90,7 +97,10 @@ public sealed class StorePackageTests
         var document = System.Xml.Linq.XDocument.Load(manifestPath);
         var apps = document.Descendants().Where(element => element.Name.LocalName == "Application").ToList();
         Assert.Equal(2, apps.Count);
-        Assert.Contains(apps, app => (string?)app.Attribute("Id") == "CryptDrive");
+        var cryptDrive = Assert.Single(apps, app => (string?)app.Attribute("Id") == "CryptDrive");
+        Assert.Equal("CryptDrive.exe", (string?)cryptDrive.Attribute("Executable"));
+        Assert.Equal("Windows.FullTrustApplication", (string?)cryptDrive.Attribute("EntryPoint"));
+        Assert.Equal("gui", (string?)cryptDrive.Attributes().FirstOrDefault(attr => attr.Name.LocalName == "Parameters"));
         var explorer = Assert.Single(apps, app => (string?)app.Attribute("Id") == "Explorer");
         Assert.Equal("CryptDrive.exe", (string?)explorer.Attribute("Executable"));
         Assert.Equal("Windows.FullTrustApplication", (string?)explorer.Attribute("EntryPoint"));
@@ -490,5 +500,561 @@ public sealed class StorePackageTests
             Assert.Equal(new LicenseState(licensed, LicenseSource.Store), StoreLicense.Current);
         }
         finally { StoreLicense.ResetForTesting(); }
+    }
+
+    [Fact]
+    public async Task Online_read_falls_back_to_store_when_local_cache_throws_and_stays_undetermined_if_store_says_false()
+    {
+        var clipSvcFailure = new COMException("ClipSVC unavailable", unchecked((int)0x80070422));
+        Func<bool> cacheFails = () => throw clipSvcFailure;
+        var licensed = new LicenseState(true, LicenseSource.Store);
+
+        // Local cache throws, online Store confirms ownership -> restored.
+        Assert.Equal(licensed, StoreLicense.Read(cacheFails, () => true, checkOnline: true));
+        // Local cache throws, online Store returns false -> rethrows ClipSVC failure (undetermined).
+        var thrown = Assert.Throws<COMException>(() => StoreLicense.Read(cacheFails, () => false, checkOnline: true));
+        Assert.Same(clipSvcFailure, thrown);
+
+        try
+        {
+            // Never verified: local failure + Store false stays fail-closed (Unlicensed).
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            await StoreLicense.RefreshCoreAsync(cacheFails, () => false, checkOnline: true);
+            Assert.Equal(LicenseState.Unlicensed, StoreLicense.Current);
+
+            // Local failure + Store true restores license.
+            await StoreLicense.RefreshCoreAsync(cacheFails, () => true, checkOnline: true);
+            Assert.Equal(licensed, StoreLicense.Current);
+
+            // Already verified: subsequent local failure + Store false preserves verified license.
+            await StoreLicense.RefreshCoreAsync(cacheFails, () => false, checkOnline: true);
+            Assert.Equal(licensed, StoreLicense.Current);
+        }
+        finally { StoreLicense.ResetForTesting(); }
+    }
+
+    [Theory]
+    [InlineData(PurchaseOutcome.NotPurchased)]
+    [InlineData(PurchaseOutcome.NetworkError)]
+    [InlineData(PurchaseOutcome.ServerError)]
+    [InlineData(PurchaseOutcome.NotAvailable)]
+    public async Task Purchase_cancel_or_error_skips_follow_up_refresh(PurchaseOutcome outcome)
+    {
+        try
+        {
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            var refreshCalls = 0;
+            await StoreLicense.CompletePurchaseAsync(outcome, 0, () =>
+            {
+                Interlocked.Increment(ref refreshCalls);
+                return Task.CompletedTask;
+            });
+            Assert.Equal(0, refreshCalls);
+            Assert.Equal(LicenseState.Unlicensed, StoreLicense.Current);
+        }
+        finally { StoreLicense.ResetForTesting(); }
+    }
+
+    [Theory]
+    [InlineData(PurchaseOutcome.Purchased)]
+    [InlineData(PurchaseOutcome.AlreadyPurchased)]
+    public async Task Confirmed_purchase_refreshes_in_background_while_error_outcome_awaits_refresh(PurchaseOutcome outcome)
+    {
+        try
+        {
+            // extendedError >= 0: licensed immediately, refresh starts in background without blocking return.
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            var bgRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var bgCalls = 0;
+            await StoreLicense.CompletePurchaseAsync(outcome, 0, () =>
+            {
+                Interlocked.Increment(ref bgCalls);
+                return bgRefresh.Task;
+            }).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, bgCalls);
+            Assert.False(bgRefresh.Task.IsCompleted);
+            Assert.Equal(new LicenseState(true, LicenseSource.Store), StoreLicense.Current);
+            bgRefresh.SetResult();
+
+            // extendedError < 0: awaits refresh synchronously so server-side ownership can still recover.
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            var syncRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var syncCalls = 0;
+            var completeTask = StoreLicense.CompletePurchaseAsync(outcome, unchecked((int)0x80072EE7), () =>
+            {
+                Interlocked.Increment(ref syncCalls);
+                return syncRefresh.Task;
+            });
+            Assert.Equal(1, syncCalls);
+            Assert.False(completeTask.IsCompleted);
+            syncRefresh.SetResult();
+            await completeTask.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally { StoreLicense.ResetForTesting(); }
+    }
+
+    [Fact]
+    public async Task StartAsync_exposes_InitialOnlineCheck_and_ResetForTesting_rejects_stale_in_flight_reads()
+    {
+        using var localStarted = new ManualResetEventSlim();
+        using var releaseLocal = new ManualResetEventSlim();
+        using var staleReadStarted = new ManualResetEventSlim();
+        using var releaseStaleRead = new ManualResetEventSlim();
+        using var releaseOnlineCheck = new ManualResetEventSlim();
+        try
+        {
+            // InitialOnlineCheck is already incomplete from StartAsync entry while the local read is still blocked,
+            // and stays incomplete until the follow-up online read finishes.
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            var startTask = StoreLicense.StartAsync(() =>
+            {
+                localStarted.Set();
+                releaseLocal.Wait();
+                return false;
+            }, () =>
+            {
+                releaseOnlineCheck.Wait();
+                return true;
+            });
+            var startupCheck = StoreLicense.InitialOnlineCheck;
+            Assert.False(startupCheck.IsCompleted);
+            Assert.True(localStarted.Wait(TimeSpan.FromSeconds(10)));
+            Assert.False(startupCheck.IsCompleted);
+
+            releaseLocal.Set();
+            await startTask.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Same(startupCheck, StoreLicense.InitialOnlineCheck);
+            Assert.False(startupCheck.IsCompleted);
+
+            releaseOnlineCheck.Set();
+            await startupCheck.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(startupCheck.IsCompleted);
+            Assert.Equal(new LicenseState(true, LicenseSource.Store), StoreLicense.Current);
+
+            // When the local cache confirms ownership, InitialOnlineCheck starts incomplete and completes with StartAsync.
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            localStarted.Reset();
+            releaseLocal.Reset();
+            var localHitStart = StoreLicense.StartAsync(() =>
+            {
+                localStarted.Set();
+                releaseLocal.Wait();
+                return true;
+            }, () => throw new InvalidOperationException("Online check should not run on local cache hit."));
+            var localHitCheck = StoreLicense.InitialOnlineCheck;
+            Assert.False(localHitCheck.IsCompleted);
+            Assert.True(localStarted.Wait(TimeSpan.FromSeconds(10)));
+            releaseLocal.Set();
+            await localHitStart.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(localHitCheck.IsCompleted);
+            Assert.Equal(new LicenseState(true, LicenseSource.Store), StoreLicense.Current);
+
+            // A read already in flight before ResetForTesting must never overwrite the post-reset state.
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            var staleRead = StoreLicense.RefreshCoreAsync(() => false, () =>
+            {
+                staleReadStarted.Set();
+                releaseStaleRead.Wait();
+                return true;
+            }, checkOnline: true);
+            Assert.True(staleReadStarted.Wait(TimeSpan.FromSeconds(10)));
+
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            Assert.True(StoreLicense.InitialOnlineCheck.IsCompleted);
+            releaseStaleRead.Set();
+            await staleRead.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(LicenseState.Unlicensed, StoreLicense.Current);
+        }
+        finally
+        {
+            releaseLocal.Set();
+            releaseOnlineCheck.Set();
+            releaseStaleRead.Set();
+            StoreLicense.ResetForTesting();
+        }
+    }
+
+    [Theory]
+    [InlineData(TrayStartMode.Window, null, 0, false)]
+    [InlineData(TrayStartMode.Hidden, null, 0, false)]
+    [InlineData(TrayStartMode.Window, new[] { "settings" }, 0, false)]
+    [InlineData(TrayStartMode.Hidden, new[] { "settings" }, 0, false)]
+    [InlineData(TrayStartMode.Window, null, 1, true)]
+    [InlineData(TrayStartMode.Hidden, null, 2, true)]
+    [InlineData(TrayStartMode.Open, null, 0, true)]
+    [InlineData(TrayStartMode.Hidden, new[] { "explore" }, 0, true)]
+    [InlineData(TrayStartMode.Hidden, new[] { "explore", "vault-1" }, 0, true)]
+    [InlineData(TrayStartMode.Hidden, new[] { "add-vault" }, 0, true)]
+    public void Startup_waits_for_initial_online_license_only_for_existing_vaults_or_explicit_intents(
+        TrayStartMode mode, string[]? request, int vaultCount, bool expected) =>
+        Assert.Equal(expected, TrayApplication.ShouldWaitForInitialOnlineLicense(mode, request, vaultCount));
+
+    [Theory]
+    [InlineData(new string[0], true, false, TrayStartMode.Window)]
+    [InlineData(new string[0], true, true, TrayStartMode.Hidden)]
+    [InlineData(new string[0], false, false, TrayStartMode.Open)]
+    [InlineData(new string[0], false, true, TrayStartMode.Open)]
+    [InlineData(new[] { "gui" }, true, false, TrayStartMode.Window)]
+    [InlineData(new[] { "gui" }, false, false, TrayStartMode.Window)]
+    [InlineData(new[] { "tray" }, true, false, TrayStartMode.Hidden)]
+    [InlineData(new[] { "tray" }, false, false, TrayStartMode.Hidden)]
+    public void ResolveStartMode_routes_store_primary_launch_to_settings_window_and_preserves_standalone_open(
+        string[] args, bool isStorePackage, bool launchedAtSignIn, TrayStartMode expected)
+    {
+        var checkedSignIn = false;
+        var mode = Program.ResolveStartMode(args, isStorePackage, () =>
+        {
+            checkedSignIn = true;
+            return launchedAtSignIn;
+        });
+        Assert.Equal(expected, mode);
+        Assert.Equal(args.Length == 0 && isStorePackage, checkedSignIn);
+    }
+
+    [Fact]
+    public void Start_menu_and_taskbar_launch_requests_route_settings_and_explorer_cleanly()
+    {
+        var root = Path.Combine(TestIsolation.Root, "launch-routing", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var prevDemoUrl = Environment.GetEnvironmentVariable(DemoVault.DemoUrlVariable);
+        VaultProfile? lockedVault = null;
+        VaultProfile? unlockedVault = null;
+        try
+        {
+            Environment.SetEnvironmentVariable(DemoVault.DemoUrlVariable, "http://127.0.0.1:1/");
+            var lockedFolder = CryptomatorVaultCreator.Create(Path.Combine(root, "locked"), "password").Folder;
+            var unlockedFolder = CryptomatorVaultCreator.Create(Path.Combine(root, "unlocked"), "password").Folder;
+            var lockedLoc = VaultStorage.GoogleDrivePrefix + "route-locked-" + Guid.NewGuid().ToString("N");
+            var unlockedLoc = VaultStorage.GoogleDrivePrefix + "route-unlocked-" + Guid.NewGuid().ToString("N");
+            VaultStorage.Register(new WindowPagesTests.DriveFolder(lockedLoc, lockedFolder));
+            VaultStorage.Register(new WindowPagesTests.DriveFolder(unlockedLoc, unlockedFolder));
+            lockedVault = new VaultProfile
+            {
+                Name = "LockedVault",
+                EncryptedFolder = lockedLoc,
+                DrivePath = "/My Drive/CryptDrive/LockedVault",
+                ExplorerSync = true,
+                SyncFolder = Path.Combine(root, "explorer", "LockedVault")
+            };
+            unlockedVault = new VaultProfile
+            {
+                Name = "UnlockedVault",
+                EncryptedFolder = unlockedLoc,
+                DrivePath = "/My Drive/CryptDrive/UnlockedVault",
+                ExplorerSync = true,
+                SyncFolder = Path.Combine(root, "explorer", "UnlockedVault")
+            };
+            var key = VaultKeys.UnlockWithPassword(unlockedFolder, "password");
+            using (var open = new NativeVault(unlockedLoc, key)) open.CreateDirectory("写真");
+
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    Loc.SetForTesting(Loc.Source);
+                    AppSettings.PathForTesting.Value = Path.Combine(root, "settings.json");
+                    new AppSettings { Vaults = [lockedVault, unlockedVault] }.Save();
+                    GoogleAccount.SignedInForTesting.Value = "owner@example.com";
+                    GoogleAuth.ClientFileForTesting.Value = Path.Combine(root, "no-google-client.json");
+                    DriveSpace.SetForTesting((2L << 40, 100L << 30));
+                    NativeUnlock.Unlock(unlockedVault, key, remember: false);
+                    CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = true;
+                    Dialogs.ShowForTesting = _ => { };
+
+                    var window = new CryptDriveWindow(_ => null, () => []) { ShowActivated = false, ShowInTaskbar = false };
+                    var shownExplorers = new List<VaultExplorerWindow>();
+                    window.ShowExplorerForTesting = explorer =>
+                    {
+                        shownExplorers.Add(explorer);
+                        explorer.ShowActivated = false;
+                        explorer.ShowInTaskbar = false;
+                        explorer.Show();
+                    };
+                    var showWindowCalls = 0;
+                    Action showWindow = () => showWindowCalls++;
+
+                    static void PumpUntil(Func<bool> done)
+                    {
+                        var deadline = DateTime.UtcNow.AddSeconds(15);
+                        while (!done() && DateTime.UtcNow < deadline)
+                            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                        Assert.True(done(), "condition did not settle in time");
+                    }
+
+                    try
+                    {
+                        // 1. "settings" routes to ShowWindow (main/settings window), never Explorer.
+                        StoreLicense.LicensedForTesting.Value = false;
+                        TrayApplication.HandleRequest(["settings"], window, showWindow);
+                        Assert.Equal(1, showWindowCalls);
+                        Assert.Empty(window.ExplorerWindows);
+
+                        // 2. Unlicensed plain "explore" opens VaultExplorerWindow on DemoVault.VaultId.
+                        TrayApplication.HandleRequest(["explore"], window, showWindow);
+                        var demoExplorer = Assert.Single(window.ExplorerWindows);
+                        Assert.Single(shownExplorers);
+                        Assert.Equal(DemoVault.VaultId, demoExplorer.LocationForTesting.FsId);
+                        Assert.Equal(1, demoExplorer.TabCountForTesting);
+                        Assert.False(window.IsVisible);
+
+                        // Re-clicking plain "explore" while minimized restores and activates without opening a duplicate tab.
+                        demoExplorer.WindowState = WindowState.Minimized;
+                        TrayApplication.HandleRequest(["explore"], window, showWindow);
+                        Assert.Same(demoExplorer, Assert.Single(window.ExplorerWindows));
+                        Assert.Single(shownExplorers);
+                        Assert.Equal(WindowState.Normal, demoExplorer.WindowState);
+                        Assert.Equal(1, demoExplorer.TabCountForTesting);
+
+                        // 3. Unlicensed explicit "explore <VaultName>" still redirects to Page.Vaults.
+                        TrayApplication.HandleRequest(["explore", "UnlockedVault"], window, showWindow);
+                        Assert.True(window.IsVisible);
+                        Assert.Equal(CryptDriveWindow.Page.Vaults, window.CurrentPageForTesting);
+                        Assert.Same(demoExplorer, Assert.Single(window.ExplorerWindows));
+                        Assert.Equal(DemoVault.VaultId, demoExplorer.LocationForTesting.FsId);
+
+                        demoExplorer.Close();
+                        Assert.Empty(window.ExplorerWindows);
+
+                        // 4. Licensed plain "explore" opens VaultToOpen (the unlocked vault) when no Explorer is open.
+                        StoreLicense.LicensedForTesting.Value = true;
+                        TrayApplication.HandleRequest(["explore"], window, showWindow);
+                        var licensedExplorer = Assert.Single(window.ExplorerWindows);
+                        Assert.Equal(2, shownExplorers.Count);
+                        Assert.Equal(unlockedVault.Id, licensedExplorer.LocationForTesting.FsId);
+                        PumpUntil(() => licensedExplorer.RowsForTesting.Count > 0);
+
+                        // Navigate into a subfolder, minimize, then re-invoke plain "explore":
+                        // restores & activates WITHOUT clobbering the subfolder or spawning an extra root tab.
+                        var nav = licensedExplorer.NavigateForTesting(new ExplorerLocation(unlockedVault.Id, "写真"));
+                        PumpUntil(() => nav.IsCompleted);
+                        nav.GetAwaiter().GetResult();
+                        Assert.Equal(new ExplorerLocation(unlockedVault.Id, "写真"), licensedExplorer.LocationForTesting);
+                        licensedExplorer.WindowState = WindowState.Minimized;
+
+                        TrayApplication.HandleRequest(["explore"], window, showWindow);
+                        Assert.Same(licensedExplorer, Assert.Single(window.ExplorerWindows));
+                        Assert.Equal(2, shownExplorers.Count);
+                        Assert.Equal(WindowState.Normal, licensedExplorer.WindowState);
+                        Assert.Equal(1, licensedExplorer.TabCountForTesting);
+                        Assert.Equal(new ExplorerLocation(unlockedVault.Id, "写真"), licensedExplorer.LocationForTesting);
+
+                        // "settings" while licensed also routes to ShowWindow, never opening another Explorer window or tab.
+                        TrayApplication.HandleRequest(["settings"], window, showWindow);
+                        Assert.Equal(2, showWindowCalls);
+                        Assert.Equal(1, licensedExplorer.TabCountForTesting);
+                    }
+                    finally
+                    {
+                        foreach (var explorer in window.ExplorerWindows.ToList()) explorer.Close();
+                        window.AllowClose = true;
+                        window.Close();
+                        Dispatcher.CurrentDispatcher.InvokeShutdown();
+                        StoreLicense.LicensedForTesting.Value = null;
+                        AppSettings.PathForTesting.Value = null;
+                        GoogleAccount.SignedInForTesting.Value = null;
+                        GoogleAuth.ClientFileForTesting.Value = null;
+                        DriveSpace.SetForTesting(null);
+                        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
+                        Dialogs.ShowForTesting = null;
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            if (unlockedVault is not null) NativeUnlock.Forget(unlockedVault);
+            if (lockedVault is not null) NativeUnlock.Forget(lockedVault);
+            DemoVault.LockAndCleanUpOnLicense();
+            Environment.SetEnvironmentVariable(DemoVault.DemoUrlVariable, prevDemoUrl);
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void ShouldWaitForInitialOnlineLicense_returns_true_when_queued_ipc_requests_depend_on_license()
+    {
+        Assert.False(TrayApplication.ShouldWaitForInitialOnlineLicense(TrayStartMode.Hidden, null, 0, [["settings"]]));
+        Assert.False(TrayApplication.ShouldWaitForInitialOnlineLicense(TrayStartMode.Hidden, null, 0, [["reload"]]));
+        Assert.True(TrayApplication.ShouldWaitForInitialOnlineLicense(TrayStartMode.Hidden, null, 0, [["settings"], ["explore"]]));
+        Assert.True(TrayApplication.ShouldWaitForInitialOnlineLicense(TrayStartMode.Hidden, null, 0, [["explore", "vault-1"]]));
+        Assert.True(TrayApplication.ShouldWaitForInitialOnlineLicense(TrayStartMode.Hidden, null, 0, [["add-vault"]]));
+    }
+
+    [Fact]
+    public async Task StartAsync_pre_reset_local_continuation_does_not_schedule_stale_online_check()
+    {
+        using var localStarted = new ManualResetEventSlim();
+        using var releaseLocal = new ManualResetEventSlim();
+        var onlineCalls = 0;
+        try
+        {
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            var startTask = StoreLicense.StartAsync(
+                ownedInLocalCache: () =>
+                {
+                    localStarted.Set();
+                    releaseLocal.Wait();
+                    return false;
+                },
+                ownedInStore: () =>
+                {
+                    Interlocked.Increment(ref onlineCalls);
+                    return true;
+                });
+
+            Assert.True(localStarted.Wait(TimeSpan.FromSeconds(10)));
+            StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+            releaseLocal.Set();
+            await startTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal(0, onlineCalls);
+            Assert.True(StoreLicense.InitialOnlineCheck.IsCompleted);
+            Assert.Equal(LicenseState.Unlicensed, StoreLicense.Current);
+        }
+        finally
+        {
+            releaseLocal.Set();
+            StoreLicense.ResetForTesting();
+        }
+    }
+
+    [Fact]
+    public void Late_online_license_replaces_startup_demo_explorer_with_licensed_explorer_unless_closed_by_user()
+    {
+        var root = Path.Combine(TestIsolation.Root, "late-license-demo-upgrade", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var prevDemoUrl = Environment.GetEnvironmentVariable(DemoVault.DemoUrlVariable);
+        VaultProfile? unlockedVault = null;
+        try
+        {
+            Environment.SetEnvironmentVariable(DemoVault.DemoUrlVariable, "http://127.0.0.1:1/");
+
+            var unlockedFolder = CryptomatorVaultCreator.Create(Path.Combine(root, "unlocked"), "password").Folder;
+            var unlockedLoc = VaultStorage.GoogleDrivePrefix + "late-upgrade-" + Guid.NewGuid().ToString("N");
+            VaultStorage.Register(new WindowPagesTests.DriveFolder(unlockedLoc, unlockedFolder));
+            unlockedVault = new VaultProfile
+            {
+                Name = "UnlockedVault",
+                EncryptedFolder = unlockedLoc,
+                DrivePath = "/My Drive/CryptDrive/UnlockedVault",
+                ExplorerSync = true,
+                SyncFolder = Path.Combine(root, "explorer", "UnlockedVault")
+            };
+            var key = VaultKeys.UnlockWithPassword(unlockedFolder, "password");
+
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    Loc.SetForTesting(Loc.Source);
+                    AppSettings.PathForTesting.Value = Path.Combine(root, "settings.json");
+                    new AppSettings { Vaults = [unlockedVault] }.Save();
+                    GoogleAccount.SignedInForTesting.Value = "owner@example.com";
+                    GoogleAuth.ClientFileForTesting.Value = Path.Combine(root, "no-google-client.json");
+                    DriveSpace.SetForTesting((2L << 40, 100L << 30));
+                    NativeUnlock.Unlock(unlockedVault, key, remember: false);
+                    CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = true;
+                    Dialogs.ShowForTesting = _ => { };
+                    StoreLicense.LicensedForTesting.Value = null;
+                    StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+
+                    var window = new CryptDriveWindow(_ => null, () => []) { ShowActivated = false, ShowInTaskbar = false };
+                    window.ShowExplorerForTesting = explorer =>
+                    {
+                        explorer.ShowActivated = false;
+                        explorer.ShowInTaskbar = false;
+                        explorer.Show();
+                    };
+
+                    static void Pump(Dispatcher dispatcher)
+                    {
+                        var frame = new DispatcherFrame();
+                        dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                        Dispatcher.PushFrame(frame);
+                    }
+
+                    try
+                    {
+                        // 1. Startup plain "explore" while initial online check is pending opens Demo Explorer and flags upgrade.
+                        TrayApplication.HandleRequest(["explore"], window, () => { }, initialOnlinePending: true);
+                        var demoExplorer = Assert.Single(window.ExplorerWindows);
+                        Assert.Equal(DemoVault.VaultId, demoExplorer.LocationForTesting.FsId);
+                        Assert.True(window.UpgradeDemoExplorerOnInitialLicense);
+
+                        // Late online license succeeds -> Demo Explorer closes and licensed Explorer opens on UnlockedVault.
+                        StoreLicense.ApplyPurchase(PurchaseOutcome.Purchased, 0);
+                        Pump(window.Dispatcher);
+
+                        var licensedExplorer = Assert.Single(window.ExplorerWindows);
+                        Assert.NotSame(demoExplorer, licensedExplorer);
+                        Assert.Equal(unlockedVault.Id, licensedExplorer.LocationForTesting.FsId);
+                        Assert.False(window.UpgradeDemoExplorerOnInitialLicense);
+
+                        licensedExplorer.Close();
+                        Assert.Empty(window.ExplorerWindows);
+
+                        // 2. If user manually closes Demo Explorer while still unlicensed, late online license must NOT reopen Explorer.
+                        StoreLicense.ResetForTesting(LicenseState.Unlicensed);
+                        TrayApplication.HandleRequest(["explore"], window, () => { }, initialOnlinePending: true);
+                        var closedByUserDemo = Assert.Single(window.ExplorerWindows);
+                        Assert.Equal(DemoVault.VaultId, closedByUserDemo.LocationForTesting.FsId);
+                        Assert.True(window.UpgradeDemoExplorerOnInitialLicense);
+
+                        closedByUserDemo.Close();
+                        Assert.Empty(window.ExplorerWindows);
+                        Assert.False(window.UpgradeDemoExplorerOnInitialLicense);
+
+                        StoreLicense.ApplyPurchase(PurchaseOutcome.Purchased, 0);
+                        Pump(window.Dispatcher);
+                        Assert.Empty(window.ExplorerWindows);
+                    }
+                    finally
+                    {
+                        foreach (var explorer in window.ExplorerWindows.ToList()) explorer.Close();
+                        window.AllowClose = true;
+                        window.Close();
+                        Dispatcher.CurrentDispatcher.InvokeShutdown();
+                        StoreLicense.LicensedForTesting.Value = null;
+                        StoreLicense.ResetForTesting();
+                        AppSettings.PathForTesting.Value = null;
+                        GoogleAccount.SignedInForTesting.Value = null;
+                        GoogleAuth.ClientFileForTesting.Value = null;
+                        DriveSpace.SetForTesting(null);
+                        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
+                        Dialogs.ShowForTesting = null;
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            if (unlockedVault is not null) NativeUnlock.Forget(unlockedVault);
+            DemoVault.LockAndCleanUpOnLicense();
+            Environment.SetEnvironmentVariable(DemoVault.DemoUrlVariable, prevDemoUrl);
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void WinRt_null_com_pointers_throw_COMException_instead_of_crashing()
+    {
+        Assert.Throws<COMException>(() => WinRt.CallForPointer(0, WinRt.FirstMethod, "NullCall"));
+        Assert.Throws<COMException>(() => WinRt.CallForInt32(0, WinRt.FirstMethod, "NullInt32"));
+        Assert.Throws<COMException>(() => WinRt.WaitForPointer(0, TimeSpan.FromSeconds(1), CancellationToken.None, "NullOp"));
+        Assert.Throws<COMException>(() => WinRt.WaitForInt32(0, TimeSpan.FromSeconds(1), CancellationToken.None, "NullOp"));
     }
 }

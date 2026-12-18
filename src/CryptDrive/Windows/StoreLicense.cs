@@ -60,16 +60,25 @@ public static class StoreLicense
     /// <summary>
     /// Monotonic ticket counters so an older, slower Store read never overwrites a newer read's answer.
     /// </summary>
-    private static long _readsStarted, _readApplied;
+    private static long _readsStarted, _readApplied, _generation;
     /// <summary>
     /// The Store confirmed a purchase in this process and no read has seen it yet: until one does, "not owned" is only the
     /// license cache or the collection lagging, and does not take the license away.
     /// </summary>
     private static bool _purchaseConfirmedPendingSync;
+    private static Task _initialOnlineCheck = Task.CompletedTask;
+    private static TaskCompletionSource? _initialOnlineCheckSource;
     private static SynchronizationContext? _context;
     private static nint _storeContext;
     private static nint _licensesChanged;
     private static bool _initialized;
+
+    /// <summary>
+    /// Tracks the startup license check launched by <see cref="InitializeAsync"/> / <see cref="StartAsync"/> across both
+    /// the local ClipSVC cache read and any follow-up background online check (already completed outside the Store package
+    /// or once startup entitlement resolution finishes).
+    /// </summary>
+    internal static Task InitialOnlineCheck { get { lock (Gate) return _initialOnlineCheck; } }
 
     /// <summary>For unit tests: forces licensed (true) or unlicensed (false) in this async flow; null uses the process state.</summary>
     internal static readonly AsyncLocal<bool?> LicensedForTesting = new();
@@ -141,34 +150,87 @@ public static class StoreLicense
     /// </summary>
     public static async Task InitializeAsync()
     {
+        TaskCompletionSource? startupCheck = null;
         lock (Gate)
         {
             if (_initialized) return;
             _initialized = true;
             _context = SynchronizationContext.Current;
+            if (FromStore)
+            {
+                startupCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _initialOnlineCheckSource = startupCheck;
+                _initialOnlineCheck = startupCheck.Task;
+            }
         }
         if (!FromStore) return;
-        await Task.Run(() =>
+        try
         {
-            try
+            await Task.Run(() =>
             {
-                var context = StoreContextInstance();
-                _licensesChanged = WinRtEventHandler.Create(Store.LicensesChangedHandler, () => _ = RefreshAsync());
-                WinRt.AddHandler(context, Store.ContextOfflineLicensesChangedAdd, _licensesChanged, "StoreContext.OfflineLicensesChanged");
-            }
-            catch (Exception error) when (error is COMException or InvalidCastException or TimeoutException)
-            {
-                Console.Error.WriteLine($"Could not follow the Store's license: {error.Message}");
-            }
-        });
-        await StartAsync(OwnedInLocalCache, OwnedInStore);
+                try
+                {
+                    var context = StoreContextInstance();
+                    _licensesChanged = WinRtEventHandler.Create(Store.LicensesChangedHandler, () => _ = RefreshAsync());
+                    WinRt.AddHandler(context, Store.ContextOfflineLicensesChangedAdd, _licensesChanged, "StoreContext.OfflineLicensesChanged");
+                }
+                catch (Exception error) when (error is COMException or InvalidCastException or TimeoutException)
+                {
+                    Console.Error.WriteLine($"Could not follow the Store's license: {error.Message}");
+                }
+            });
+            await StartAsync(OwnedInLocalCache, OwnedInStore);
+        }
+        catch
+        {
+            startupCheck?.TrySetResult();
+            throw;
+        }
     }
 
     /// <summary>The startup check: waits for the local cache alone, then leaves the online check running when that has no license.</summary>
     internal static async Task StartAsync(Func<bool> ownedInLocalCache, Func<bool> ownedInStore)
     {
-        await RefreshCoreAsync(ownedInLocalCache, ownedInStore, checkOnline: false);
-        if (!IsLicensed) _ = RefreshCoreAsync(ownedInLocalCache, ownedInStore, checkOnline: true);
+        long generation;
+        TaskCompletionSource tcs;
+        lock (Gate)
+        {
+            generation = _generation;
+            if (_initialOnlineCheckSource is { Task.IsCompleted: false } existing)
+            {
+                tcs = existing;
+            }
+            else
+            {
+                tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _initialOnlineCheckSource = tcs;
+                _initialOnlineCheck = tcs.Task;
+            }
+        }
+        var handedOffOnline = false;
+        try
+        {
+            await RefreshCoreAsync(ownedInLocalCache, ownedInStore, checkOnline: false);
+            Task? onlineTask;
+            lock (Gate)
+            {
+                if (generation != _generation || _state.IsLicensed) return;
+                onlineTask = RefreshCoreAsync(ownedInLocalCache, ownedInStore, checkOnline: true);
+                handedOffOnline = true;
+            }
+            _ = CompleteInitialCheckAsync(onlineTask, tcs);
+        }
+        finally
+        {
+            if (!handedOffOnline) tcs.TrySetResult();
+        }
+    }
+
+    private static async Task CompleteInitialCheckAsync(Task onlineTask, TaskCompletionSource tcs)
+    {
+        try { await onlineTask; }
+        catch (Exception error) { Console.Error.WriteLine($"Initial online Store license check failed: {error.Message}"); }
+        finally { tcs.TrySetResult(); }
     }
 
     /// <summary>Re-reads the durable add-on license, from Windows' cache and then the Microsoft Store (Store package only).</summary>
@@ -252,14 +314,15 @@ public static class StoreLicense
 
     /// <summary>
     /// Whether the full-license add-on is owned: first Windows' own license cache (<c>GetAppLicenseAsync</c>, works offline),
-    /// then, only when that has no add-on, the Store itself. The cache of a PC the add-on was not bought on stays empty until
-    /// Windows syncs it, so its "no" alone is not an answer (null without <paramref name="checkOnline"/>). A failed online
-    /// question throws: undetermined, and <see cref="RefreshCoreAsync"/> keeps the state there was.
+    /// then, when that has no add-on or fails with a Store error while <paramref name="checkOnline"/> is true, the Store itself.
+    /// The cache of a PC the add-on was not bought on stays empty until Windows syncs it, so its "no" alone is not an answer
+    /// (null without <paramref name="checkOnline"/>). Any failure without a confirmed "owned" throws: undetermined, and
+    /// <see cref="RefreshCoreAsync"/> keeps the state there was.
     /// </summary>
     internal static LicenseState? Read(Func<bool> ownedInLocalCache, Func<bool> ownedInStore, bool checkOnline = true)
     {
-        if (ownedInLocalCache()) return new LicenseState(true, LicenseSource.Store);
-        return checkOnline ? new LicenseState(ownedInStore(), LicenseSource.Store) : null;
+        if (checkOnline) return new LicenseState(OwnedInEither(ownedInLocalCache, ownedInStore), LicenseSource.Store);
+        return ownedInLocalCache() ? new LicenseState(true, LicenseSource.Store) : null;
     }
 
     private static bool OwnedInLocalCache()
@@ -438,9 +501,21 @@ public static class StoreLicense
             outcome = PurchaseOutcome.NotPurchased;
         }
         // The purchase first, so the read after it either confirms it or, still lagging, leaves it.
-        ApplyPurchase(outcome, extendedError);
-        await RefreshAsync();
+        await CompletePurchaseAsync(outcome, extendedError, RefreshAsync);
         return outcome;
+    }
+
+    /// <summary>
+    /// Applies a completed Store purchase outcome and runs the follow-up refresh policy:
+    /// cancel/error outcomes skip refresh; confirmed purchases (<paramref name="extendedError"/> &gt;= 0) refresh in the
+    /// background without blocking the UI; owned outcomes with an error await refresh synchronously to recover.
+    /// </summary>
+    internal static async Task CompletePurchaseAsync(PurchaseOutcome outcome, int extendedError, Func<Task> refresh)
+    {
+        ApplyPurchase(outcome, extendedError);
+        if (outcome is not (PurchaseOutcome.Purchased or PurchaseOutcome.AlreadyPurchased)) return;
+        if (extendedError >= 0) _ = refresh();
+        else await refresh();
     }
 
     /// <summary>
@@ -470,9 +545,11 @@ public static class StoreLicense
     {
         lock (Gate)
         {
+            _generation++;
             _state = state ?? Initial();
-            _readsStarted = 0;
-            _readApplied = 0;
+            _readApplied = Interlocked.Increment(ref _readsStarted);
+            _initialOnlineCheck = Task.CompletedTask;
+            _initialOnlineCheckSource = null;
             _purchaseConfirmedPendingSync = false;
             _initialized = false;
             _context = null;

@@ -356,6 +356,8 @@ public sealed class TrayApplication : IDisposable
     /// <summary>
     /// Initializes the Store durable add-on license check (bounded to 5 seconds so startup never stalls; a late completion
     /// still triggers <see cref="StoreLicense.Changed"/>) before auto-unlocking/mounting vaults or acting on startup open/CLI requests.
+    /// When the local ClipSVC cache had no license yet, waits up to 3 seconds for the background online check only if the
+    /// user already has vaults or launched with an explicit license-dependent intent.
     /// </summary>
     private async Task StartAfterLicenseAsync(TrayStartMode mode, string[]? request)
     {
@@ -364,6 +366,12 @@ public sealed class TrayApplication : IDisposable
             try { await StoreLicense.InitializeAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
             catch (TimeoutException) { Console.Error.WriteLine("Initial Store license read did not finish within 5 seconds; continuing in background."); }
             if (_exiting) return;
+            if (!StoreLicense.IsLicensed && ShouldWaitForInitialOnlineLicense(mode, request, AppSettings.Load().Vaults.Count, PeekRequests()))
+            {
+                try { await StoreLicense.InitialOnlineCheck.WaitAsync(TimeSpan.FromSeconds(3)); }
+                catch (TimeoutException) { Console.Error.WriteLine("Initial online Store license check did not finish within 3 seconds; continuing in background."); }
+                if (_exiting) return;
+            }
             if (StoreLicense.IsLicensed) _ = Task.Run(DemoVault.LockAndCleanUpOnLicense);
             await ApplyVaultsAsync();
             if (_exiting) return;
@@ -382,6 +390,19 @@ public sealed class TrayApplication : IDisposable
             if (!_exiting) RegisterSignalWaits();
         }
     }
+
+    internal static bool ShouldWaitForInitialOnlineLicense(
+        TrayStartMode mode,
+        string[]? request,
+        int vaultCount,
+        IReadOnlyList<string[]>? queuedRequests = null) =>
+        vaultCount > 0
+        || mode == TrayStartMode.Open
+        || IsLicenseDependentRequest(request)
+        || (queuedRequests is not null && queuedRequests.Any(IsLicenseDependentRequest));
+
+    private static bool IsLicenseDependentRequest(string[]? request) =>
+        request is ["explore" or "add-vault", ..];
 
     /// <summary>
     /// Registers kernel signal waits BEFORE opening any initial window/wizard (which may enter a modal ShowDialog()
@@ -624,6 +645,18 @@ public sealed class TrayApplication : IDisposable
         File.WriteAllLines(Path.Combine(RequestFolder, Guid.NewGuid().ToString("N") + ".txt"), request);
     }
 
+    private static List<string[]> PeekRequests()
+    {
+        var requests = new List<string[]>();
+        if (!Directory.Exists(RequestFolder)) return requests;
+        foreach (var file in Directory.EnumerateFiles(RequestFolder, "*.txt").OrderBy(File.GetCreationTimeUtc).ToArray())
+        {
+            try { requests.Add(File.ReadAllLines(file)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not read the request {AppLog.Redacted(file)}: {AppLog.Describe(error)}"); }
+        }
+        return requests;
+    }
+
     private static List<string[]> TakeRequests()
     {
         var requests = new List<string[]>();
@@ -641,10 +674,19 @@ public sealed class TrayApplication : IDisposable
     }
 
     /// <summary>
-    /// "add-vault" opens the page for adding a vault; "settings [vault folder]" opens the window on the vaults (on that vault's page);
-    /// "explore [vault name]" opens CryptDrive's explorer (on that vault).
+    /// "add-vault" opens the page for adding a vault; "settings" opens the main/settings window (or a vault's settings when a
+    /// vault folder is given); "explore" opens or activates CryptDrive's explorer ("explore &lt;vault name&gt;" opens that vault).
     /// </summary>
-    private void Handle(string[] request)
+    private void Handle(string[] request) =>
+        HandleRequest(request, _window, ShowWindow, () =>
+        {
+            // (signed in or out, or as another account: the space and the Drive's vaults remembered of the old sign-in go,
+            // as after a sign-in in the window; post-fix S-3)
+            if (ReloadGoogleSignIn()) _window.GoogleSignInReloaded();
+            _window.ApplySettings();
+        });
+
+    internal static void HandleRequest(string[] request, CryptDriveWindow window, Action showWindow, Action? reload = null, bool? initialOnlinePending = null)
     {
         if (request.Length == 0) return;
         // A "cryptdrive:" link (the Google sign-in's page: "CryptDrive を開く"): the window to the front, as it is.
@@ -652,25 +694,39 @@ public sealed class TrayApplication : IDisposable
         {
             if (!StoreLicense.IsLicensed && (request.Length < 2 || request[1] != "auth-complete"))
             {
-                _window.Show(CryptDriveWindow.Page.Vaults);
-                var front = _window.TopmostBrowserReturnTarget();
+                window.Show(CryptDriveWindow.Page.Vaults);
+                var front = window.TopmostBrowserReturnTarget();
                 CryptDriveWindow.ComeToFront(front);
                 return;
             }
-            _window.BringForwardFromBrowser();
+            window.BringForwardFromBrowser();
             return;
         }
         // (with no vault yet, or while unlicensed, "保管庫" shows the onboarding card)
         if (request[0] == "add-vault")
         {
-            _window.Show(!StoreLicense.IsLicensed || AppSettings.Load().Vaults.Count == 0 ? CryptDriveWindow.Page.Vaults : CryptDriveWindow.Page.AddVault);
+            window.Show(!StoreLicense.IsLicensed || AppSettings.Load().Vaults.Count == 0 ? CryptDriveWindow.Page.Vaults : CryptDriveWindow.Page.AddVault);
             return;
         }
         if (request[0] == "explore")
         {
-            if (!StoreLicense.IsLicensed) { _window.Show(CryptDriveWindow.Page.Vaults); return; }
-            var named = request.Length > 1 ? AppSettings.Load().Vaults.FirstOrDefault(vault => vault.Name.Equals(request[1], StringComparison.CurrentCultureIgnoreCase)) : null;
-            _window.OpenExplorer(named?.Id);
+            if (request.Length > 1 && !string.IsNullOrWhiteSpace(request[1]))
+            {
+                if (!StoreLicense.IsLicensed) { window.Show(CryptDriveWindow.Page.Vaults); return; }
+                var named = AppSettings.Load().Vaults.FirstOrDefault(vault => vault.Name.Equals(request[1], StringComparison.CurrentCultureIgnoreCase));
+                window.OpenExplorer(named?.Id);
+                return;
+            }
+            if (StoreLicense.IsLicensed)
+            {
+                window.OpenOrActivateExplorer(VaultToOpen(AppSettings.Load().Vaults)?.Id);
+            }
+            else
+            {
+                var onlinePending = initialOnlinePending ?? !StoreLicense.InitialOnlineCheck.IsCompleted;
+                window.OpenOrActivateExplorer(DemoVault.VaultId);
+                if (onlinePending) window.UpgradeDemoExplorerOnInitialLicense = true;
+            }
             return;
         }
         // The settings were changed by a command (such as add-drive-vault): read them again. And the sign-in: a command may
@@ -678,10 +734,12 @@ public sealed class TrayApplication : IDisposable
         // started again (final audit T1-14).
         if (request[0] == "reload")
         {
-            // (signed in or out, or as another account: the space and the Drive's vaults remembered of the old sign-in go,
-            // as after a sign-in in the window; post-fix S-3)
-            if (ReloadGoogleSignIn()) _window.GoogleSignInReloaded();
-            _window.ApplySettings();
+            reload?.Invoke();
+            return;
+        }
+        if (request[0] == "settings" && (request.Length == 1 || string.IsNullOrWhiteSpace(request[1])))
+        {
+            showWindow();
             return;
         }
         string? folder = null;
@@ -695,7 +753,7 @@ public sealed class TrayApplication : IDisposable
         }
         var vault = folder is null ? null : AppSettings.Load().Vaults.FirstOrDefault(vault =>
             vault.SyncFolder.Length > 0 && Path.GetFullPath(vault.SyncFolder).TrimEnd('\\').Equals(folder, StringComparison.OrdinalIgnoreCase));
-        _window.Show(CryptDriveWindow.Page.Vaults, vault?.Id);
+        window.Show(CryptDriveWindow.Page.Vaults, vault?.Id);
     }
 
     /// <summary>
@@ -1822,7 +1880,8 @@ public sealed class TrayApplication : IDisposable
                 }
                 else if (mode == TrayStartMode.Window)
                 {
-                    SignalRunningAndWaitAck(ShowEventName);
+                    WriteRequest(["settings"]);
+                    SignalRunningAndWaitAck(RequestEventName);
                 }
                 return;
             }
