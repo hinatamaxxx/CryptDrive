@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
 namespace CryptDrive.Windows;
@@ -9,7 +10,7 @@ public enum LicenseSource
     NotStore,
     /// <summary><c>CRYPTDRIVE_LICENSE_MODE</c> set (unlicensed/free or licensed/full) on a non-Store build.</summary>
     Override,
-    /// <summary>Verified from the Microsoft Store durable add-on license (<c>StoreContext.GetAppLicenseAsync</c>).</summary>
+    /// <summary>Verified by the Microsoft Store (Windows' license cache, the user's collection, or a purchase just confirmed).</summary>
     Store,
     /// <summary>Store license not yet read or unavailable in a Store package: fail-closed (unlicensed until verified).</summary>
     StoreUnavailable,
@@ -35,7 +36,7 @@ public enum PurchaseOutcome { Purchased, AlreadyPurchased, NotPurchased, Network
 /// failures without a prior verified Store answer stay <c>IsLicensed == false</c> (Windows itself supplies the signed
 /// offline Store license cache to <c>GetAppLicenseAsync</c> for genuine buyers). Ownership is verified by inspecting
 /// <c>IStoreAppLicense.AddOnLicenses</c> for an active add-on matching <see cref="MsixPackage.FullLicenseAddOnProductId"/>
-/// or <see cref="EffectiveAddOnStoreId"/>.
+/// or <see cref="EffectiveAddOnStoreId"/>, and when that cache has none, by asking the Store for the user's collection.
 /// </para>
 /// <para>
 /// Outside the Store package (local source builds and tests), CryptDrive defaults to licensed (<see cref="LicenseSource.NotStore"/>)
@@ -60,6 +61,11 @@ public static class StoreLicense
     /// Monotonic ticket counters so an older, slower Store read never overwrites a newer read's answer.
     /// </summary>
     private static long _readsStarted, _readApplied;
+    /// <summary>
+    /// The Store confirmed a purchase in this process and no read has seen it yet: until one does, "not owned" is only the
+    /// license cache or the collection lagging, and does not take the license away.
+    /// </summary>
+    private static bool _purchaseConfirmedPendingSync;
     private static SynchronizationContext? _context;
     private static nint _storeContext;
     private static nint _licensesChanged;
@@ -130,7 +136,8 @@ public static class StoreLicense
 
     /// <summary>
     /// Initializes Store license tracking (Store package only; no-op on local builds): subscribes to
-    /// <c>OfflineLicensesChanged</c> and performs the initial <c>GetAppLicenseAsync</c> check. Called once on the UI thread.
+    /// <c>OfflineLicensesChanged</c> and performs the initial <c>GetAppLicenseAsync</c> check (Windows' own cache, no network).
+    /// Without a license there, the Store is asked in the background (<see cref="Changed"/> tells). Called once on the UI thread.
     /// </summary>
     public static async Task InitializeAsync()
     {
@@ -154,25 +161,37 @@ public static class StoreLicense
                 Console.Error.WriteLine($"Could not follow the Store's license: {error.Message}");
             }
         });
-        await RefreshAsync();
+        await StartAsync(OwnedInLocalCache, OwnedInStore);
     }
 
-    /// <summary>Re-reads the durable add-on license from the Microsoft Store (Store package only).</summary>
-    public static async Task RefreshAsync()
+    /// <summary>The startup check: waits for the local cache alone, then leaves the online check running when that has no license.</summary>
+    internal static async Task StartAsync(Func<bool> ownedInLocalCache, Func<bool> ownedInStore)
     {
-        if (!FromStore) return;
+        await RefreshCoreAsync(ownedInLocalCache, ownedInStore, checkOnline: false);
+        if (!IsLicensed) _ = RefreshCoreAsync(ownedInLocalCache, ownedInStore, checkOnline: true);
+    }
+
+    /// <summary>Re-reads the durable add-on license, from Windows' cache and then the Microsoft Store (Store package only).</summary>
+    public static Task RefreshAsync() =>
+        FromStore ? RefreshCoreAsync(OwnedInLocalCache, OwnedInStore, checkOnline: true) : Task.CompletedTask;
+
+    internal static async Task RefreshCoreAsync(Func<bool> ownedInLocalCache, Func<bool> ownedInStore, bool checkOnline)
+    {
         var ticket = Interlocked.Increment(ref _readsStarted);
-        LicenseState read;
-        try { read = await Task.Run(ReadStoreLicense); }
-        catch (Exception error) when (error is COMException or TimeoutException or InvalidCastException or OperationCanceledException)
+        LicenseState? read;
+        try { read = await Task.Run(() => Read(ownedInLocalCache, ownedInStore, checkOnline)); }
+        catch (Exception error) when (IsStoreFailure(error))
         {
             // Keep existing state untouched on transient read failure (initial state is already Unlicensed,
             // and a previously verified Store answer is preserved without a race overwriting newer tickets).
             Console.Error.WriteLine($"Could not read the Store's license: {error.Message}");
             return;
         }
-        Set(read, ticket, answered: true);
+        if (read is not null) Set(read, ticket);
     }
+
+    private static bool IsStoreFailure(Exception error) =>
+        error is COMException or TimeoutException or InvalidCastException or OperationCanceledException;
 
     internal static bool IsNewer(long ticket, long applied) => ticket > applied;
 
@@ -204,15 +223,18 @@ public static class StoreLicense
         return false;
     }
 
-    private static void Set(LicenseState state, long ticket, bool answered = true)
+    /// <summary>Applies a read's answer, or (<paramref name="ticket"/> null) a purchase the Store just confirmed, newer than every read so far.</summary>
+    private static void Set(LicenseState state, long? ticket)
     {
         bool changed;
         SynchronizationContext? context;
         lock (Gate)
         {
             if (_state.Source == LicenseSource.Simulated) return;
-            if (!Accepts(ticket, _readApplied, answered, out var applied)) return;
+            if (!Accepts(ticket ?? Interlocked.Increment(ref _readsStarted), _readApplied, answered: true, out var applied)) return;
             _readApplied = applied;
+            if (_purchaseConfirmedPendingSync && state is { IsLicensed: false, Source: LicenseSource.Store }) return;
+            _purchaseConfirmedPendingSync = ticket is null;
             changed = _state != state;
             _state = state;
             context = _context;
@@ -229,69 +251,128 @@ public static class StoreLicense
     }
 
     /// <summary>
-    /// Reads <c>StoreContext.GetDefault().GetAppLicenseAsync()</c> and inspects <c>IStoreAppLicense.AddOnLicenses</c>
-    /// for an active durable add-on matching <see cref="MsixPackage.FullLicenseAddOnProductId"/> or <see cref="EffectiveAddOnStoreId"/>.
+    /// Whether the full-license add-on is owned: first Windows' own license cache (<c>GetAppLicenseAsync</c>, works offline),
+    /// then, only when that has no add-on, the Store itself. The cache of a PC the add-on was not bought on stays empty until
+    /// Windows syncs it, so its "no" alone is not an answer (null without <paramref name="checkOnline"/>). A failed online
+    /// question throws: undetermined, and <see cref="RefreshCoreAsync"/> keeps the state there was.
     /// </summary>
-    private static LicenseState ReadStoreLicense()
+    internal static LicenseState? Read(Func<bool> ownedInLocalCache, Func<bool> ownedInStore, bool checkOnline = true)
+    {
+        if (ownedInLocalCache()) return new LicenseState(true, LicenseSource.Store);
+        return checkOnline ? new LicenseState(ownedInStore(), LicenseSource.Store) : null;
+    }
+
+    private static bool OwnedInLocalCache()
     {
         var context = StoreContextInstance();
+        var expectedStoreId = EffectiveAddOnStoreId;
         var operation = WinRt.CallForPointer(context, Store.ContextGetAppLicenseAsync, "StoreContext.GetAppLicenseAsync");
         var license = WinRt.WaitForPointer(operation, TimeSpan.FromSeconds(30), CancellationToken.None, "StoreContext.GetAppLicenseAsync");
         try
         {
-            var expectedStoreId = EffectiveAddOnStoreId;
-            var owned = HasActiveFullAddOn(license, MsixPackage.FullLicenseAddOnProductId, expectedStoreId);
-            return new LicenseState(owned, LicenseSource.Store);
+            var addOns = WinRt.CallForPointer(license, Store.AppLicenseAddOnLicenses, "StoreAppLicense.AddOnLicenses");
+            return AnyValue(addOns, Store.AddOnLicensesIterable, addOn => MatchesAddOn(
+                WinRt.CallForBoolean(addOn, Store.StoreLicenseIsActive, "StoreLicense.IsActive"),
+                WinRt.CallForString(addOn, Store.StoreLicenseInAppOfferToken, "StoreLicense.InAppOfferToken"),
+                WinRt.CallForString(addOn, Store.StoreLicenseSkuStoreId, "StoreLicense.SkuStoreId"),
+                MsixPackage.FullLicenseAddOnProductId, expectedStoreId));
         }
         finally { WinRt.Release(license); }
     }
 
-    private static bool HasActiveFullAddOn(nint appLicense, string expectedProductId, string expectedStoreId)
+    /// <summary>
+    /// Asks the Store for the full-license add-on itself and its <c>IsInUserCollection</c> (the default SKU's), then for the
+    /// add-ons the signed-in user has bought (being in that list is ownership).
+    /// </summary>
+    private static bool OwnedInStore()
     {
-        var addOnMap = WinRt.CallForPointer(appLicense, Store.AppLicenseAddOnLicenses, "StoreAppLicense.AddOnLicenses");
-        if (addOnMap == 0) return false;
+        var context = StoreContextInstance();
+        var expectedStoreId = EffectiveAddOnStoreId;
+        nint kinds = 0, ids = 0;
         try
         {
-            var iterableIid = Store.AddOnLicensesIterable;
-            WinRt.Check(Marshal.QueryInterface(addOnMap, in iterableIid, out var iterable), "StoreAppLicense.AddOnLicenses (IIterable)");
-            try
+            kinds = WinRtStringIterable.Create("Durable");
+            if (expectedStoreId.Length > 0) ids = WinRtStringIterable.Create(expectedStoreId);
+            return OwnedInEither(
+                () => expectedStoreId.Length > 0 && HasFullAddOn(
+                    WinRt.CallForPointer(context, Store.ContextGetStoreProductsAsync, kinds, ids, "StoreContext.GetStoreProductsAsync"),
+                    expectedStoreId, inUserCollection: false, "StoreContext.GetStoreProductsAsync"),
+                () => HasFullAddOn(
+                    WinRt.CallForPointer(context, Store.ContextGetUserCollectionAsync, kinds, "StoreContext.GetUserCollectionAsync"),
+                    expectedStoreId, inUserCollection: true, "StoreContext.GetUserCollectionAsync"));
+        }
+        finally
+        {
+            WinRt.Release(ids);
+            WinRt.Release(kinds);
+        }
+    }
+
+    /// <summary>
+    /// Owned when either question says so, the second being asked even when the first fails. "Not owned" needs both to have
+    /// answered: otherwise the failure is thrown (undetermined).
+    /// </summary>
+    internal static bool OwnedInEither(Func<bool> listedAsOwned, Func<bool> inUserCollection)
+    {
+        Exception? failure = null;
+        try { if (listedAsOwned()) return true; }
+        catch (Exception error) when (IsStoreFailure(error)) { failure = error; }
+        if (inUserCollection()) return true;
+        if (failure is not null) ExceptionDispatchInfo.Throw(failure);
+        return false;
+    }
+
+    /// <summary>Waits for a StoreProductQueryResult (an ExtendedError is thrown) and looks for the owned full-license add-on in it.</summary>
+    private static bool HasFullAddOn(nint operation, string expectedStoreId, bool inUserCollection, string what)
+    {
+        var result = WinRt.WaitForPointer(operation, TimeSpan.FromSeconds(10), CancellationToken.None, what);
+        try
+        {
+            WinRt.Check(WinRt.CallForInt32(result, Store.ProductQueryResultExtendedError, "StoreProductQueryResult.ExtendedError"), what);
+            var products = WinRt.CallForPointer(result, Store.ProductQueryResultProducts, "StoreProductQueryResult.Products");
+            return AnyValue(products, Store.ProductsIterable, product => MatchesAddOn(
+                inUserCollection || WinRt.CallForBoolean(product, Store.ProductIsInUserCollection, "StoreProduct.IsInUserCollection"),
+                WinRt.CallForString(product, Store.ProductInAppOfferToken, "StoreProduct.InAppOfferToken"),
+                WinRt.CallForString(product, Store.ProductStoreId, "StoreProduct.StoreId"),
+                MsixPackage.FullLicenseAddOnProductId, expectedStoreId));
+        }
+        finally { WinRt.Release(result); }
+    }
+
+    /// <summary>Whether any value of an IMapView&lt;HSTRING, T&gt; (which is released) matches, walked as its IIterable of pairs.</summary>
+    private static bool AnyValue(nint map, Guid iterableIid, Func<nint, bool> matches)
+    {
+        if (map == 0) return false;
+        nint iterable = 0, iterator = 0;
+        try
+        {
+            WinRt.Check(Marshal.QueryInterface(map, in iterableIid, out iterable), "IMapView (IIterable)");
+            iterator = WinRt.CallForPointer(iterable, Store.IterableFirst, "IIterable.First");
+            if (iterator == 0) return false;
+            while (WinRt.CallForBoolean(iterator, Store.IteratorHasCurrent, "IIterator.HasCurrent"))
             {
-                var iterator = WinRt.CallForPointer(iterable, Store.IterableFirst, "IIterable.First");
-                if (iterator == 0) return false;
+                nint pair = 0, value = 0;
                 try
                 {
-                    while (WinRt.CallForBoolean(iterator, Store.IteratorHasCurrent, "IIterator.HasCurrent"))
-                    {
-                        var pair = WinRt.CallForPointer(iterator, Store.IteratorCurrent, "IIterator.Current");
-                        try
-                        {
-                            var addOn = WinRt.CallForPointer(pair, Store.KeyValuePairValue, "IKeyValuePair.Value");
-                            if (addOn != 0)
-                            {
-                                try
-                                {
-                                    var active = WinRt.CallForBoolean(addOn, Store.StoreLicenseIsActive, "StoreLicense.IsActive");
-                                    if (active)
-                                    {
-                                        var token = WinRt.CallForString(addOn, Store.StoreLicenseInAppOfferToken, "StoreLicense.InAppOfferToken");
-                                        var sku = WinRt.CallForString(addOn, Store.StoreLicenseSkuStoreId, "StoreLicense.SkuStoreId");
-                                        if (MatchesAddOn(active, token, sku, expectedProductId, expectedStoreId))
-                                            return true;
-                                    }
-                                }
-                                finally { WinRt.Release(addOn); }
-                            }
-                        }
-                        finally { WinRt.Release(pair); }
-                        if (!WinRt.CallForBoolean(iterator, Store.IteratorMoveNext, "IIterator.MoveNext")) break;
-                    }
-                    return false;
+                    pair = WinRt.CallForPointer(iterator, Store.IteratorCurrent, "IIterator.Current");
+                    value = WinRt.CallForPointer(pair, Store.KeyValuePairValue, "IKeyValuePair.Value");
+                    if (value != 0 && matches(value)) return true;
                 }
-                finally { WinRt.Release(iterator); }
+                finally
+                {
+                    WinRt.Release(value);
+                    WinRt.Release(pair);
+                }
+                if (!WinRt.CallForBoolean(iterator, Store.IteratorMoveNext, "IIterator.MoveNext")) break;
             }
-            finally { WinRt.Release(iterable); }
+            return false;
         }
-        finally { WinRt.Release(addOnMap); }
+        finally
+        {
+            WinRt.Release(iterator);
+            WinRt.Release(iterable);
+            WinRt.Release(map);
+        }
     }
 
     /// <summary>StoreContext.GetDefault(), created once under <see cref="ContextGate"/> and kept.</summary>
@@ -329,6 +410,7 @@ public static class StoreLicense
         if (!InitializeWithWindow(context, owner)) return PurchaseOutcome.NotAvailable;
         var operation = WinRt.CallForPointer(context, Store.ContextRequestPurchaseAsync, storeId, "StoreContext.RequestPurchaseAsync");
         PurchaseOutcome outcome;
+        var extendedError = 0;
         try
         {
             outcome = await Task.Run(() =>
@@ -337,8 +419,8 @@ public static class StoreLicense
                 try
                 {
                     var status = WinRt.CallForInt32(result, Store.PurchaseResultStatus, "StorePurchaseResult.Status");
-                    var error = WinRt.CallForInt32(result, Store.PurchaseResultExtendedError, "StorePurchaseResult.ExtendedError");
-                    if (error < 0) Console.Error.WriteLine($"The Store's purchase said 0x{error:X8}.");
+                    extendedError = WinRt.CallForInt32(result, Store.PurchaseResultExtendedError, "StorePurchaseResult.ExtendedError");
+                    if (extendedError < 0) Console.Error.WriteLine($"The Store's purchase said 0x{extendedError:X8}.");
                     return status switch
                     {
                         0 => PurchaseOutcome.Purchased,
@@ -355,8 +437,20 @@ public static class StoreLicense
         {
             outcome = PurchaseOutcome.NotPurchased;
         }
+        // The purchase first, so the read after it either confirms it or, still lagging, leaves it.
+        ApplyPurchase(outcome, extendedError);
         await RefreshAsync();
         return outcome;
+    }
+
+    /// <summary>
+    /// The Store just said the add-on is owned (bought now or before): licensed, even while Windows' license cache and the
+    /// user's collection do not have it yet (<see cref="_purchaseConfirmedPendingSync"/>). Reads already running are outdated.
+    /// </summary>
+    internal static void ApplyPurchase(PurchaseOutcome outcome, int extendedError)
+    {
+        if (outcome is not (PurchaseOutcome.Purchased or PurchaseOutcome.AlreadyPurchased) || extendedError < 0) return;
+        Set(new LicenseState(true, LicenseSource.Store), ticket: null);
     }
 
     /// <summary>Switches a simulated unlicensed non-Store run to licensed, as a completed purchase would.</summary>
@@ -379,6 +473,7 @@ public static class StoreLicense
             _state = state ?? Initial();
             _readsStarted = 0;
             _readApplied = 0;
+            _purchaseConfirmedPendingSync = false;
             _initialized = false;
             _context = null;
         }
@@ -417,9 +512,13 @@ public static class StoreLicense
         // IStoreContext {ac98b6be-f4fd-4912-babd-5035e5e8bcab}:
         // +0 get_User, +1 add_OfflineLicensesChanged, +2 remove_OfflineLicensesChanged,
         // +3 GetCustomerPurchaseIdAsync, +4 GetCustomerCollectionsIdAsync, +5 GetAppLicenseAsync,
-        // +6..+14 product/collection/consumable/optional-package methods, +15 RequestPurchaseAsync.
+        // +6 GetStoreProductForCurrentAppAsync, +7 GetStoreProductsAsync(kinds, storeIds), +8 GetAssociatedStoreProductsAsync,
+        // +9 GetAssociatedStoreProductsWithPagingAsync, +10 GetUserCollectionAsync(kinds),
+        // +11..+14 paging/consumable/optional-package methods, +15 RequestPurchaseAsync.
         public const int ContextOfflineLicensesChangedAdd = WinRt.FirstMethod + 1;
         public const int ContextGetAppLicenseAsync = WinRt.FirstMethod + 5;
+        public const int ContextGetStoreProductsAsync = WinRt.FirstMethod + 7;
+        public const int ContextGetUserCollectionAsync = WinRt.FirstMethod + 10;
         public const int ContextRequestPurchaseAsync = WinRt.FirstMethod + 15;
 
         // IStoreAppLicense {f389f9de-73c0-45ce-9bab-b2fe3e5eafd3}:
@@ -446,6 +545,20 @@ public static class StoreLicense
         public const int StoreLicenseSkuStoreId = WinRt.FirstMethod;
         public const int StoreLicenseIsActive = WinRt.FirstMethod + 1;
         public const int StoreLicenseInAppOfferToken = WinRt.FirstMethod + 4;
+
+        // IStoreProductQueryResult {d805e6c5-d456-4ff6-8049-9076d5165f73}: +0 get_Products, +1 get_ExtendedError.
+        public const int ProductQueryResultProducts = WinRt.FirstMethod;
+        public const int ProductQueryResultExtendedError = WinRt.FirstMethod + 1;
+
+        // IIterable<IKeyValuePair<HSTRING, StoreProduct>>; its IIterator {0edb142c-9d04-532b-81e9-4c84ab09b34b} and
+        // IKeyValuePair {0e89a311-437a-5957-9593-8ed64511545b} have the slots of StoreLicense's above.
+        public static readonly Guid ProductsIterable = new("78a33722-abfb-57c0-853f-5616a3ab8d57");
+
+        // IStoreProduct {320e2c52-d760-450a-a42b-67d1e901ac90}:
+        // +0 get_StoreId, +1..+9 (language, title, ..., get_Skus), +10 get_IsInUserCollection, +11..+16, +17 get_InAppOfferToken.
+        public const int ProductStoreId = WinRt.FirstMethod;
+        public const int ProductIsInUserCollection = WinRt.FirstMethod + 10;
+        public const int ProductInAppOfferToken = WinRt.FirstMethod + 17;
 
         // IStorePurchaseResult {add28552-f96a-463d-a7bb-c20b4fca6952}: +0 get_Status, +1 get_ExtendedError.
         public const int PurchaseResultStatus = WinRt.FirstMethod;

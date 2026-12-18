@@ -15,6 +15,7 @@ namespace CryptDrive.Windows;
 internal static unsafe class WinRt
 {
     public static readonly Guid IUnknown = new("00000000-0000-0000-C000-000000000046");
+    public static readonly Guid IInspectable = new("af86e2e0-b12d-4c6a-9c5a-d7aa65101e90");
     public static readonly Guid IAgileObject = new("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90");
     public static readonly Guid IAsyncInfo = new("00000036-0000-0000-C000-000000000046");
 
@@ -103,13 +104,24 @@ internal static unsafe class WinRt
     public static nint CallForPointer(nint instance, int slot, string argument, string what)
     {
         var text = HString(argument);
-        try
-        {
-            nint result;
-            Check(((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Slot(instance, slot))(instance, text, &result), what);
-            return result;
-        }
+        try { return CallForPointer(instance, slot, text, what); }
         finally { WindowsDeleteString(text); }
+    }
+
+    /// <summary>A method that takes one interface pointer (or handle) and gives one interface pointer.</summary>
+    public static nint CallForPointer(nint instance, int slot, nint argument, string what)
+    {
+        nint result;
+        Check(((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Slot(instance, slot))(instance, argument, &result), what);
+        return result;
+    }
+
+    /// <summary>A method that takes two interface pointers (or handles) and gives one interface pointer.</summary>
+    public static nint CallForPointer(nint instance, int slot, nint first, nint second, string what)
+    {
+        nint result;
+        Check(((delegate* unmanaged[Stdcall]<nint, nint, nint, nint*, int>)Slot(instance, slot))(instance, first, second, &result), what);
+        return result;
     }
 
     /// <summary>A getter of a 32-bit value (an enum, an HRESULT).</summary>
@@ -215,8 +227,8 @@ internal static unsafe class WinRt
         if (result < 0) throw new COMException($"{what} failed (0x{result:X8}).", result);
     }
 
-    [DllImport("combase.dll")] private static extern int WindowsCreateString(char* text, int length, nint* hstring);
-    [DllImport("combase.dll")] private static extern int WindowsDeleteString(nint hstring);
+    [DllImport("combase.dll")] internal static extern int WindowsCreateString(char* text, int length, nint* hstring);
+    [DllImport("combase.dll")] internal static extern int WindowsDeleteString(nint hstring);
     [DllImport("combase.dll")] private static extern char* WindowsGetStringRawBuffer(nint hstring, uint* length);
     [DllImport("combase.dll")] private static extern int RoGetActivationFactory(nint className, Guid* interfaceId, out nint factory);
     [DllImport("ole32.dll")] private static extern void CoUninitialize();
@@ -297,4 +309,179 @@ internal static unsafe class WinRtEventHandler
         catch (Exception error) { Console.Error.WriteLine($"A Windows event handler failed: {error.Message}"); }
         return 0;
     }
+}
+
+/// <summary>
+/// A list of strings handed to the Windows Runtime as IIterable&lt;HSTRING&gt; (the Store's product kinds and Store IDs), made
+/// by hand as <see cref="WinRtEventHandler"/>. The iterable and the iterators it gives are the same kind of object (the
+/// strings, a count of references, the interface ID it answers to) with a table each; every HSTRING given out is a new one
+/// that the caller deletes. Interface IDs and slots: windows.services.store.h (__FIIterable_1_HSTRING, __FIIterator_1_HSTRING).
+/// </summary>
+internal static unsafe class WinRtStringIterable
+{
+    public static readonly Guid Iterable = new("e2fcc7c1-3bfc-5a0b-b2b0-72e769d1cb7e");
+    public static readonly Guid Iterator = new("8c304ebb-6615-50a4-8829-879ecd443236");
+
+    private struct Instance
+    {
+        public void** Table;
+        public int References;
+        public nint Items;
+        public int Position;
+        public Guid InterfaceId;
+    }
+
+    // IIterable<HSTRING>: +0 First. IIterator<HSTRING>: +0 get_Current, +1 get_HasCurrent, +2 MoveNext, +3 GetMany.
+    private static readonly void** IterableTable = CreateTable((delegate* unmanaged[Stdcall]<Instance*, nint*, int>)&First);
+    private static readonly void** IteratorTable = CreateTable(
+        (delegate* unmanaged[Stdcall]<Instance*, nint*, int>)&GetCurrent,
+        (delegate* unmanaged[Stdcall]<Instance*, byte*, int>)&GetHasCurrent,
+        (delegate* unmanaged[Stdcall]<Instance*, byte*, int>)&MoveNext,
+        (delegate* unmanaged[Stdcall]<Instance*, uint, nint*, uint*, int>)&GetMany);
+
+    private static void** CreateTable(void* first, void* second = null, void* third = null, void* fourth = null)
+    {
+        var table = (void**)NativeMemory.Alloc(WinRt.FirstMethod + 4, (nuint)sizeof(void*));
+        table[0] = (delegate* unmanaged[Stdcall]<Instance*, Guid*, nint*, int>)&QueryInterface;
+        table[1] = (delegate* unmanaged[Stdcall]<Instance*, uint>)&AddRef;
+        table[2] = (delegate* unmanaged[Stdcall]<Instance*, uint>)&Release;
+        table[3] = (delegate* unmanaged[Stdcall]<Instance*, uint*, Guid**, int>)&GetIids;
+        table[4] = (delegate* unmanaged[Stdcall]<Instance*, nint*, int>)&GetRuntimeClassName;
+        table[5] = (delegate* unmanaged[Stdcall]<Instance*, int*, int>)&GetTrustLevel;
+        table[6] = first;
+        table[7] = second;
+        table[8] = third;
+        table[9] = fourth;
+        return table;
+    }
+
+    /// <summary>The strings as an IIterable&lt;HSTRING&gt;; the caller holds its one reference (released with <see cref="WinRt.Release"/>).</summary>
+    public static nint Create(params string[] items) => Create(IterableTable, Iterable, items);
+
+    private static nint Create(void** table, Guid interfaceId, string[] items)
+    {
+        var instance = (Instance*)NativeMemory.Alloc((nuint)sizeof(Instance));
+        instance->Table = table;
+        instance->References = 1;
+        instance->Items = GCHandle.ToIntPtr(GCHandle.Alloc(items));
+        instance->Position = 0;
+        instance->InterfaceId = interfaceId;
+        return (nint)instance;
+    }
+
+    private static string[] Items(Instance* self) => (string[])GCHandle.FromIntPtr(self->Items).Target!;
+
+    private static int NewString(string value, nint* result)
+    {
+        *result = 0;
+        fixed (char* chars = value) return WinRt.WindowsCreateString(chars, value.Length, result);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int QueryInterface(Instance* self, Guid* iid, nint* result)
+    {
+        if (*iid == WinRt.IUnknown || *iid == WinRt.IInspectable || *iid == WinRt.IAgileObject || *iid == self->InterfaceId)
+        {
+            Interlocked.Increment(ref self->References);
+            *result = (nint)self;
+            return 0;
+        }
+        *result = 0;
+        return unchecked((int)0x80004002); // E_NOINTERFACE
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static uint AddRef(Instance* self) => (uint)Interlocked.Increment(ref self->References);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static uint Release(Instance* self)
+    {
+        var left = Interlocked.Decrement(ref self->References);
+        if (left == 0)
+        {
+            GCHandle.FromIntPtr(self->Items).Free();
+            NativeMemory.Free(self);
+        }
+        return (uint)left;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int GetIids(Instance* self, uint* count, Guid** iids)
+    {
+        *count = 0;
+        *iids = (Guid*)CoTaskMemAlloc((nuint)sizeof(Guid)); // freed by the caller
+        if (*iids is null) return unchecked((int)0x8007000E); // E_OUTOFMEMORY
+        **iids = self->InterfaceId;
+        *count = 1;
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int GetRuntimeClassName(Instance* self, nint* name) =>
+        NewString($"Windows.Foundation.Collections.{(self->InterfaceId == Iterable ? "IIterable" : "IIterator")}`1<String>", name);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int GetTrustLevel(Instance* self, int* level)
+    {
+        *level = 0; // BaseTrust
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int First(Instance* self, nint* iterator)
+    {
+        *iterator = Create(IteratorTable, Iterator, Items(self));
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int GetCurrent(Instance* self, nint* result)
+    {
+        *result = 0;
+        var items = Items(self);
+        return self->Position < items.Length ? NewString(items[self->Position], result) : unchecked((int)0x8000000B); // E_BOUNDS
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int GetHasCurrent(Instance* self, byte* result)
+    {
+        *result = (byte)(self->Position < Items(self).Length ? 1 : 0);
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int MoveNext(Instance* self, byte* result)
+    {
+        var length = Items(self).Length;
+        if (self->Position < length) self->Position++;
+        *result = (byte)(self->Position < length ? 1 : 0);
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static int GetMany(Instance* self, uint capacity, nint* results, uint* count)
+    {
+        if (count is null) return unchecked((int)0x80004003); // E_POINTER
+        *count = 0;
+        if (capacity > 0 && results is null) return unchecked((int)0x80004003); // E_POINTER
+        NativeMemory.Clear(results, (nuint)capacity * (nuint)sizeof(nint));
+        var items = Items(self);
+        var copied = 0;
+        for (; copied < capacity && self->Position + copied < items.Length; copied++)
+        {
+            var result = NewString(items[self->Position + copied], &results[copied]);
+            if (result >= 0) continue;
+            while (copied > 0)
+            {
+                _ = WinRt.WindowsDeleteString(results[--copied]);
+                results[copied] = 0;
+            }
+            return result;
+        }
+        self->Position += copied;
+        *count = (uint)copied;
+        return 0;
+    }
+
+    [DllImport("ole32.dll")] private static extern void* CoTaskMemAlloc(nuint size);
 }
