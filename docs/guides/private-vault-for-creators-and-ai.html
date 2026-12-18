@@ -6,15 +6,33 @@
 <title>生成 AI 画像や動画でいっぱいの SSD の空き容量を増やす方法</title>
 <meta name="description" content="ComfyUI の出力画像やゲーム録画を Google ドライブに暗号化して退避。作業中のデータを SSD に残し、転送後の確認と「空き領域を増やす」の使い方を解説します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/CryptDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
-<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="生成 AI 画像や動画でいっぱいの SSD の空き容量を増やす方法">
 <meta property="og:description" content="ComfyUI の出力画像やゲーム録画を Google ドライブに暗号化して退避。作業中のデータを SSD に残し、転送後の確認と「空き領域を増やす」の使い方を解説します。">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html">
 <meta property="og:site_name" content="CryptDrive">
+<meta property="og:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
 <script>
 (function () {
   var root = document.documentElement;
@@ -28,7 +46,7 @@
   var mc = document.getElementById('meta-color-scheme');
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
-  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
 
   function normLang(raw) {
     if (!raw) { return null; }
@@ -76,19 +94,60 @@
       "headline": "生成 AI 画像や動画でいっぱいの SSD の空き容量を増やす方法",
       "description": "ComfyUI の出力画像やゲーム録画を Google ドライブに暗号化して退避。作業中のデータを SSD に残し、転送後の確認と「空き領域を増やす」の使い方を解説します。",
       "datePublished": "2026-12-07",
-      "dateModified": "2026-12-12",
-      "inLanguage": ["ja","en","zh-Hans","zh-Hant","ko","es","pt-BR","fr","de","id","th","vi"],
-      "about": {"@type":"SoftwareApplication","@id":"https://hinatamaxxx.github.io/CryptDrive/#app","name":"CryptDrive","sameAs":"https://apps.microsoft.com/detail/9PDQ866BBNL0"},
-      "author": { "@type": "Person", "name": "hinatamaxxx", "url": "https://github.com/hinatamaxxx" },
-      "publisher": { "@type": "Organization", "name": "CryptDrive", "url": "https://hinatamaxxx.github.io/CryptDrive/" },
+      "dateModified": "2026-12-17",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
+      "about": {
+        "@type": "SoftwareApplication",
+        "@id": "https://hinatamaxxx.github.io/CryptDrive/#app",
+        "name": "CryptDrive",
+        "sameAs": "https://apps.microsoft.com/detail/9PDQ866BBNL0"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "hinatamaxxx",
+        "url": "https://github.com/hinatamaxxx"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "CryptDrive",
+        "url": "https://hinatamaxxx.github.io/CryptDrive/"
+      },
       "mainEntityOfPage": "https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html"
     },
     {
       "@type": "BreadcrumbList",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "CryptDrive ホーム", "item": "https://hinatamaxxx.github.io/CryptDrive/" },
-        { "@type": "ListItem", "position": 2, "name": "活用ガイド一覧", "item": "https://hinatamaxxx.github.io/CryptDrive/guides/" },
-        { "@type": "ListItem", "position": 3, "name": "生成 AI の出力画像や大量の動画・画像ファイルで埋まる SSD を解放する暗号化保管庫ワークフロー", "item": "https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html" }
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "CryptDrive ホーム",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "活用ガイド一覧",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "生成 AI の出力画像や大量の動画・画像ファイルで埋まる SSD を解放する暗号化保管庫ワークフロー",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html"
+        }
       ]
     },
     {
@@ -99,7 +158,7 @@
           "name": "ComfyUI や Stable Diffusion のモデル（Checkpoint / LoRA）自体も暗号化保管庫に入れるべきですか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "毎日読み込むアクティブなモデルやチェックポイント、編集・録画進行中のプロジェクトは、速度のために内蔵 NVMe SSD に残すのが最適です。生成が終わった output バッチ、大量の動画・画像コレクション、ゲーム録画やスクリーンショットの過去ログなど「読み書き頻度が下がった大容量データ」を暗号化保管庫へ移すと、快適さと空き容量を両立できます。"
+            "text": "毎日読み込むアクティブなモデルや作業中ファイルは、速度のために内蔵 NVMe SSD に残すのが最適です。生成が終わった output バッチや大量の動画・画像ファイルなど「読み書き頻度が下がった大容量データ」を暗号化保管庫へ移すと、快適さと空き容量を両立できます。"
           }
         },
         {
@@ -107,23 +166,15 @@
           "name": "大容量の output フォルダーや動画フォルダーをアップロードするとき、内蔵 SSD（C ドライブ）の空き容量は消費されますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "内蔵の CryptDrive 専用エクスプローラーへドラッグ＆ドロップまたはコピペ（Ctrl+V）で送信すると、ファイルをメモリ上で暗号化しながら Google Drive API v3 へ直接ストリーム送信するため、アップロード用の一時コピーを内蔵 SSD に作りません（0 バイト）。ただし、ログやローカル暗号化検索索引などの管理データは少量のローカル容量を使用し、Windows エクスプローラーで開いたファイルや「このデバイス上に常に保持する」にしたファイルは復号状態で %USERPROFILE%\\CryptDrive に保存されます。"
+            "text": "内蔵の CryptDrive エクスプローラーへドラッグ＆ドロップやコピペ（Ctrl+V）で送信すると、メモリ上で暗号化しながら直接ストリーム送信するためアップロード用の一時コピーを内蔵 SSD に作りません（0 バイト）。ただし、ログ・検索索引などの管理データや、エクスプローラーで開いた／「常に保持」にしたファイルはローカル容量を使用します。"
           }
         },
         {
           "@type": "Question",
-          "name": "数百 GB の画像や動画をまとめて移行するときの制限はありますか？",
+          "name": "暗号化した保管庫のファイルは、iPad やスマートフォンからも確認できますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Google Drive API の仕様により、1 Google アカウントあたり 1 日約 750 GB のアップロード上限があり、約 24 時間で枠が回復します。750 GB を超える移行は複数日に分けて送信してください（CryptDrive は複数 Google アカウントの同時接続にも対応しています）。また、元ファイルを削除する前に、CryptDrive 側で転送完了とクラウド上の一覧表示を必ず確認し、失いたくない大切なデータは外付け SSD など別媒体にもバックアップを残してください。"
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "暗号化した保管庫のファイルは、パスワードさえあれば iPad やスマートフォンからも確認できますか？",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "はい。CryptDrive は公開仕様の Cryptomator Vault Format 8（AES-SIV / AES-256-GCM）と互換性があるため、外出先の iPhone・iPad・Android では Cryptomator アプリから同じ Google ドライブ上の保管庫を同じパスワードで閲覧できます。"
+            "text": "はい。公開仕様の Cryptomator Vault Format 8（AES-SIV / AES-256-GCM）と互換性があるため、外出先の iPhone・iPad・Android では Cryptomator アプリから同じ Google ドライブ上の保管庫を同じパスワードで閲覧できます。"
           }
         }
       ]
@@ -134,28 +185,35 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #faf9f5;
-    --bg-subtle: #efefe9;
+    --bg: #f8fafc;
+    --bg-subtle: #f1f5f9;
     --bg-elevated: #ffffff;
-    --bg-inset: #e6e7e4;
+    --bg-inset: #e2e8f0;
     --seg-selected: #ffffff;
-    --pill-edge: #0000001f;
+    --pill-edge: rgba(15, 23, 42, 0.12);
     --surface: var(--bg-elevated);
     --subtle: var(--bg-subtle);
-    --border: #cdd0d2;
-    --border-subtle: #dfe1df;
-    --border-strong: #969eaa;
-    --text: #142038;
-    --text-muted: #404d62;
+    --border: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #334155;
     --muted: var(--text-muted);
-    --accent: #214fd6;
-    --accent-hover: #143baf;
-    --accent-soft: rgba(33, 79, 214, 0.07);
-    --accent-border: rgba(33, 79, 214, 0.24);
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-soft: rgba(29, 78, 216, 0.065);
+    --accent-border: rgba(29, 78, 216, 0.22);
     --warn-bg: #fffbeb;
-    --warn-border: #b45309;
-    --warn-text: #78350f;
-    --shadow-sm: 0 1px 2px rgba(27, 27, 25, 0.05);
+    --warn-border: #d97706;
+    --warn-text: #92400e;
+    --text-subtle: #475569;
+    --btn-primary-bg: #1d4ed8;
+    --btn-primary-bg-hover: #1e40af;
+    --btn-primary-fg: #ffffff;
+    --shield: #047857;
+    --danger: #b91c1c;
+    --danger-bg: #fef2f2;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --radius-sm: 6px;
     --radius-md: 8px;
     --text-heading: clamp(1.3rem, 2.3vw, 1.65rem);
@@ -168,55 +226,69 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #101727;
-      --bg-subtle: #172136;
-      --bg-elevated: #1b263c;
-      --bg-inset: #253148;
-      --seg-selected: #334361;
-      --pill-edge: #ffffff29;
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --bg-elevated: #151e31;
+      --bg-inset: #1e293b;
+      --seg-selected: #283650;
+      --pill-edge: rgba(255, 255, 255, 0.14);
       --surface: var(--bg-elevated);
       --subtle: var(--bg-subtle);
-      --border: #394760;
-      --border-subtle: rgba(255, 255, 255, 0.075);
-      --border-strong: rgba(255, 255, 255, 0.20);
-      --text: #f5f6fa;
-      --text-muted: #c7d1e3;
+      --border: #27354d;
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
       --muted: var(--text-muted);
-      --accent: #98bbff;
-      --accent-hover: #c3d8ff;
-      --accent-soft: rgba(152, 187, 255, 0.10);
-      --accent-border: rgba(152, 187, 255, 0.28);
-      --warn-bg: #221b0e;
+      --accent: #7cb3ff;
+      --accent-hover: #a8ceff;
+      --accent-soft: rgba(124, 179, 255, 0.09);
+      --accent-border: rgba(124, 179, 255, 0.25);
+      --warn-bg: #1c1710;
       --warn-border: #f59e0b;
       --warn-text: #fde68a;
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+      --text-subtle: #94a3b8;
+      --btn-primary-bg: #2563eb;
+      --btn-primary-bg-hover: #1d4ed8;
+      --btn-primary-fg: #ffffff;
+      --shield: #34d399;
+      --danger: #f87171;
+      --danger-bg: #2a1416;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
     }
   }
   :root:has(> head > meta[name="color-scheme"][content="dark"]),
   html[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #101727;
-    --bg-subtle: #172136;
-    --bg-elevated: #1b263c;
-    --bg-inset: #253148;
-    --seg-selected: #334361;
-    --pill-edge: #ffffff29;
+    --bg: #0b0f19;
+    --bg-subtle: #111827;
+    --bg-elevated: #151e31;
+    --bg-inset: #1e293b;
+    --seg-selected: #283650;
+    --pill-edge: rgba(255, 255, 255, 0.14);
     --surface: var(--bg-elevated);
     --subtle: var(--bg-subtle);
-    --border: #394760;
-    --border-subtle: rgba(255, 255, 255, 0.075);
-    --border-strong: rgba(255, 255, 255, 0.20);
-    --text: #f5f6fa;
-    --text-muted: #c7d1e3;
+    --border: #27354d;
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
     --muted: var(--text-muted);
-    --accent: #98bbff;
-    --accent-hover: #c3d8ff;
-    --accent-soft: rgba(152, 187, 255, 0.10);
-    --accent-border: rgba(152, 187, 255, 0.28);
-    --warn-bg: #221b0e;
+    --accent: #7cb3ff;
+    --accent-hover: #a8ceff;
+    --accent-soft: rgba(124, 179, 255, 0.09);
+    --accent-border: rgba(124, 179, 255, 0.25);
+    --warn-bg: #1c1710;
     --warn-border: #f59e0b;
     --warn-text: #fde68a;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --text-subtle: #94a3b8;
+    --btn-primary-bg: #2563eb;
+    --btn-primary-bg-hover: #1d4ed8;
+    --btn-primary-fg: #ffffff;
+    --shield: #34d399;
+    --danger: #f87171;
+    --danger-bg: #2a1416;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
   [data-pane] { display: none !important; }
@@ -246,7 +318,7 @@
   .icon { display: inline-block; width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; vertical-align: middle; }
 
   html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
-  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
   .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
@@ -319,7 +391,7 @@
   h1::before { content: "CryptDrive  /  GUIDES"; display: block; margin-bottom: 16px; color: var(--accent); font: 700 13px/1.5 ui-monospace, Consolas, monospace; letter-spacing: .065em; }
   h1 { margin: 0 0 14px; font-size: clamp(1.65rem, 3.6vw, 2.8rem); line-height: 1.34; letter-spacing: -0.02em; color: var(--text); }
   .meta { font-size: var(--text-sm); color: var(--muted); margin-bottom: 24px; }
-  .tldr { background: var(--bg-elevated); border-left: 5px solid #ffbf40; padding: 22px; margin: 32px 0; }
+  .tldr { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 10px; padding: 22px; margin: 32px 0; }
   .tldr strong { display: block; margin-bottom: 8px; font-size: var(--text-body); color: var(--accent); }
   .tldr ul { margin: 0; padding-left: 20px; }
   .tldr li { margin-bottom: 6px; font-size: var(--text-body); }
@@ -329,7 +401,8 @@
   ul, ol { margin: 0 0 16px; padding-left: 22px; color: var(--muted); }
   li { margin-bottom: 8px; }
   li strong, p strong { color: var(--text); }
-  code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: var(--text-sm); background: var(--subtle); border: 1px solid var(--border); padding: 1px 6px; border-radius: 4px; color: var(--text); }
+  code { font-family: inherit; font-size: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: inherit; overflow-wrap: anywhere; }
+  pre code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-weight: 400; }
 
   .table-wrap { overflow-x: auto; margin: 16px 0 22px; border: 1px solid var(--border); border-radius: 10px; }
   table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); min-width: 580px; }
@@ -350,17 +423,70 @@
   .demo-figure figcaption { padding: 12px 18px; border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--muted); line-height: 1.65; background: var(--surface); }
   .demo-figure figcaption strong { color: var(--text); }
 
-  .warn { background: var(--warn-bg); border-left: 3px solid var(--warn-border); border-radius: 0 8px 8px 0; padding: 16px 20px; margin: 20px 0; color: var(--warn-text); font-size: var(--text-body); }
+  .warn { background: var(--warn-bg); border: 1px solid var(--border); border: 1px solid color-mix(in oklab, var(--warn-border) 38%, var(--border)); border-radius: 10px; padding: 16px 20px; margin: 20px 0; color: var(--warn-text); font-size: var(--text-body); }
   .warn strong { color: var(--warn-text); }
   .warn ul { color: var(--warn-text); margin-bottom: 0; }
 
-  .cta-box { margin-top: clamp(56px, 6.5vw, 88px); padding: clamp(22px, 4vw, 36px); background: var(--accent-soft); border-block: 2px solid var(--accent); }
+  .cta-box {
+    margin-top: clamp(56px, 6.5vw, 88px);
+    padding: clamp(22px, 4vw, 36px);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
   .cta-box h2 { margin: 0 0 10px; border: 0; padding: 0; font-size: var(--text-heading); line-height: 1.38; color: var(--text); }
   .cta-box p { margin: 0 0 16px; color: var(--text-muted); max-width: 64ch; }
   .cta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .store-badge-link { display: inline-flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; font-weight: 700; }
-  .store-badge-link:hover { opacity: 0.9; transform: translateY(-1px); text-decoration: none; }
-  .store-badge-link img { height: 46px; width: auto; }
+  .store-badge-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .store-badge-link > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 46px;
+    padding: 10px 20px;
+    border-radius: 10px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    font-weight: 700;
+    line-height: 1.25;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.22);
+    transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+  }
+  html[data-lang="ja"] .store-badge-link > span[data-pane="ja"],
+  html[data-lang="en"] .store-badge-link > span[data-pane="en"],
+  html[data-lang="zh-Hans"] .store-badge-link > span[data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] .store-badge-link > span[data-pane="zh-Hant"],
+  html[data-lang="ko"] .store-badge-link > span[data-pane="ko"],
+  html[data-lang="es"] .store-badge-link > span[data-pane="es"],
+  html[data-lang="pt-BR"] .store-badge-link > span[data-pane="pt-BR"],
+  html[data-lang="fr"] .store-badge-link > span[data-pane="fr"],
+  html[data-lang="de"] .store-badge-link > span[data-pane="de"],
+  html[data-lang="id"] .store-badge-link > span[data-pane="id"],
+  html[data-lang="th"] .store-badge-link > span[data-pane="th"],
+  html[data-lang="vi"] .store-badge-link > span[data-pane="vi"] { display: inline-flex !important; }
+  .store-badge-link:hover { text-decoration: none; }
+  .store-badge-link:hover > span {
+    background-color: var(--btn-primary-bg-hover);
+    transform: translateY(-1px);
+  }
+  .store-badge-link img {
+    height: 46px;
+    width: auto;
+    display: block;
+    transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .store-badge-link:hover img {
+    opacity: 0.92;
+    transform: translateY(-1px);
+  }
 
   .related { margin-top: 28px; }
   .related h2 { font-size: var(--text-heading); }
@@ -370,8 +496,16 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .store-badge-link,
+    .store-badge-link > span,
+    .store-badge-link img,
     .site-nav a { transition: none; }
-    .store-badge-link:hover { transform: none; }
+    .store-badge-link:hover,
+    .store-badge-link:hover > span,
+    .store-badge-link:hover img { transform: none; }
+  }
+  @media (forced-colors: active) {
+    .cta-box { border: 1px solid CanvasText; }
+    .store-badge-link > span { border: 2px solid ButtonText; }
   }
 </style>
 </head>
@@ -402,8 +536,8 @@
     </a>
     <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
       <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
-      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
       <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles" aria-current="page">活用ガイド</a>
       <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
       <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
@@ -553,11 +687,11 @@
               <td>無料（OSS）</td>
               <td>固定サイズコンテナがローカル SSD を専有</td>
               <td>利用者のみが鍵を管理</td>
-              <td>マウント解除で非表示（管理者権限・ドライバ要）</td>
+              <td>マウント解除で非表示（管理者権限・ドライバー要）</td>
             </tr>
             <tr>
               <th scope="row" class="col-hi">CryptDrive 暗号化保管庫</th>
-              <td class="col-hi">Microsoft Store 体験版（設定不要のネット経由デモ保管庫・購入前 OAuth キー簡易確認）＋ 買い切りライセンス（既存の Google AI Plus / Pro / Ultra 等の容量を活用）</td>
+              <td class="col-hi">Microsoft Store 体験版（設定不要のネット経由デモ保管庫・購入前 OAuth 接続キー（JSON）簡易確認）＋ 買い切りライセンス（既存の Google AI Plus / Pro / Ultra 等の容量を活用）</td>
               <td class="col-hi"><strong>アップロード用の一時コピーなし（0 バイト）</strong><br>※内蔵の CryptDrive エクスプローラー経由</td>
               <td class="col-hi"><strong>ファイル名（AES-SIV）と内容（AES-256-GCM）を PC 内で暗号化</strong></td>
               <td class="col-hi"><strong>保管庫ごとにエクスプローラーへ統合</strong>（自動解錠で外付け感覚・<strong>1 クリックロック</strong>でナビゲーション ウィンドウから非表示）</td>
@@ -569,7 +703,7 @@
       <h2>4. 内蔵 SSD を削らずにアーカイブする 4 ステップ</h2>
 
       <h3>ステップ 1：初回のみ Google ドライブ API を設定する</h3>
-      <p>初回のみ、ご自身の Google Cloud でデスクトップアプリ用の接続キー（JSON・無料・約 5〜10 分）を作成します。<a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google ドライブ API 設定ガイド</a> で手順を確認して進めるほか、Chrome 拡張機能の <a href="https://chromewebstore.google.com/detail/muse-from-meta/jnakhhjmpmoohbjgfccbccfoifnmbdjd" target="_blank" rel="noopener noreferrer">Muse</a> にプロンプトをコピペするだけで設定できます。</p>
+      <p>初回のみ、ご自身の Google Cloud でデスクトップアプリ用の OAuth 接続キー（JSON・無料：手動で約 5〜10 分、Chrome 拡張 Muse の自動操作で約 9〜10 分）を作成します。<a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google ドライブ API 設定ガイド</a> で手順を確認して進めるほか、Chrome 拡張機能の <a href="https://chromewebstore.google.com/detail/muse-from-meta/jnakhhjmpmoohbjgfccbccfoifnmbdjd" target="_blank" rel="noopener noreferrer">Muse</a> にプロンプトをコピペするだけで設定できます。</p>
 
       <h3>ステップ 2：保管庫を作り、強いパスフレーズと回復キーを保管する</h3>
       <p>たとえば <code>AI-Archive</code> や <code>Media-Vault</code> のように中立的な名前で保管庫を作成します。英単語を 4〜5 個以上つなげた長いパスフレーズを設定し、表示される回復キーは紙やパスワード管理アプリに必ず控えてください。</p>
@@ -2108,7 +2242,7 @@
         <span data-pane="vi">Dùng thử CryptDrive miễn phí</span>
       </h2>
       <p>
-        <span data-pane="ja">Microsoft Store から無料体験版をダウンロードし、初回ウィザードの「設定せずにデモ保管庫を試す」を押せば、キーも Google ログインもなしでパスワード <code>demo</code> の閲覧専用「デモ保管庫」を開けます。本物の <code>.c9r</code> ファイルを復号して『暗号化よもやま話』を読んでみてください。自分の保管庫を使うときは購入前に OAuth 接続キーを簡易確認し、アプリ内で買い切り製品版を購入後に Google ログインして利用します。</span>
+        <span data-pane="ja">Microsoft Store から無料体験版をダウンロードし、初回ウィザードの「設定せずにデモ保管庫を試す」を押せば、キーも Google ログインもなしでパスワード <code>demo</code> の閲覧専用「デモ保管庫」を開けます。本物の <code>.c9r</code> ファイルを復号して『暗号化よもやま話』を読んでみてください。自分の保管庫を使うときは購入前に OAuth 接続キー（JSON）を簡易確認し、アプリ内で買い切り製品版を購入後に Google ログインして利用します。</span>
         <span data-pane="en">Download CryptDrive for free from Microsoft Store. Click "Try Demo Vault without setup" in the first-launch wizard to explore the online-fetched read-only Demo Vault with real <code>.c9r</code> files and the developer’s notes on encryption—no API key and no Google login required. For your own vaults, run the pre-purchase OAuth key quick check, buy the full version once in the app (no subscription; purchase stays locked until the key check succeeds), and sign in with Google after purchase.</span>
         <span data-pane="zh-Hans">从 Microsoft Store 免费下载 CryptDrive，在首次设置向导中点击“免设置试用演示保险库”，无需密钥也无需登录 Google，即可直接体验在线只读演示保险库中的真实 <code>.c9r</code> 文件解密，还能阅读开发者的《加密漫谈》。若要使用自己的保险库，在购买前完成 OAuth 连接密钥快速检查，于应用内一次性买断正式版（无订阅，检查通过前无法购买以防误购），并在购买后登录 Google。</span>
         <span data-pane="zh-Hant">從 Microsoft Store 免費下載 CryptDrive，於首次設定精靈中點擊「免設定試用示範保管庫」，不需金鑰也不用登入 Google，就能直接體驗線上唯讀示範保管庫中的真實 <code>.c9r</code> 檔案解密，還能閱讀開發者的《加密漫談》。若要使用自己的保管庫，於購買前完成 OAuth 連線金鑰快速檢查，於應用程式內一次買斷正式版（無訂閱，檢查通過前無法購買以免誤購），並於購買後登入 Google。</span>
@@ -2145,6 +2279,7 @@
         <h2>あわせて読みたい実践ガイド</h2>
         <ul>
           <li><a href="./index.html" data-nav-page="./index.html">CryptDrive 活用ガイド・コラム一覧へ戻る</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11</a></li>
           <li><a href="./private-backup-for-sensitive-files.html" data-nav-page="./private-backup-for-sensitive-files.html">見られたくない個人データやプライベートな趣味ファイルを Google ドライブに暗号化保存する方法｜ローカルストレージを空けながらファイル名も秘匿</a></li>
           <li><a href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">画面共有や離席時にプライベートフォルダーを非表示にする方法｜ロック 1 回で隠せる保管庫運用</a></li>
           <li><a href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">Google ドライブを Windows 11 で暗号化する方法｜クライアント側暗号化の実践手順</a></li>
@@ -2267,7 +2402,7 @@
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; hinatamaxxx · CryptDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx · CryptDrive</span>
     <div class="footer-links">
       <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
       <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
@@ -2282,6 +2417,8 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'cryptdrive-theme-mode';
   var LANG_KEY = 'cryptdrive-lang';
   var TITLES = {
@@ -2447,7 +2584,7 @@
       btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
     });
     var mt = document.getElementById('meta-theme-color');
-    if (mt) { mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5'); }
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
     var mc = document.getElementById('meta-color-scheme');
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
@@ -2486,6 +2623,15 @@
         if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
         window.history.replaceState(null, '', u.pathname + u.search + u.hash);
       } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) { footerCopy.textContent = (code === 'ja') ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 CryptDrive' : '\u00A9 hinatamaxxx \u00B7 CryptDrive'; }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
     }
   }
   each('[data-set-theme]', function (btn) {

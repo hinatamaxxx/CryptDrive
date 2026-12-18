@@ -33,10 +33,11 @@ public static class VaultFilesInUse
     /// Retries up to 2 times (<see cref="TransientRetryDelayMs"/> ms apart) ONLY on sharing/lock violations so brief
     /// thumbnailer or antivirus scans settle without false-blocking (0 ms overhead when the file is not locked).
     /// </summary>
-    public static bool IsFileInUse(string fullPath)
+    public static bool IsFileInUse(string fullPath, CancellationToken stop = default)
     {
         for (var attempt = 0; ; attempt++)
         {
+            if (stop.IsCancellationRequested) return false;
             try
             {
                 using var handle = FileHandles.Open(fullPath, FileHandles.GenericRead, FileShare.None);
@@ -46,7 +47,17 @@ public static class VaultFilesInUse
             {
                 if (attempt >= TransientRetries) return true;
                 var delay = TransientRetryDelayMs;
-                if (delay > 0) Thread.Sleep(delay);
+                if (delay > 0)
+                {
+                    if (stop.CanBeCanceled)
+                    {
+                        if (stop.WaitHandle.WaitOne(delay)) return false;
+                    }
+                    else
+                    {
+                        Thread.Sleep(delay);
+                    }
+                }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
             {
@@ -82,19 +93,21 @@ public static class VaultFilesInUse
     /// Scans <paramref name="root"/> iteratively (without hydrating cloud folders/files or following links) and returns
     /// the first locally hydrated file currently open in another app, or null if none.
     /// </summary>
-    public static FileInUseInfo? FindInDirectory(string root, IReadOnlyCollection<string> localOnly)
+    public static FileInUseInfo? FindInDirectory(string root, IReadOnlyCollection<string> localOnly, CancellationToken stop = default)
     {
-        if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return null;
+        if (stop.IsCancellationRequested || string.IsNullOrEmpty(root) || !Directory.Exists(root)) return null;
         var pending = new Stack<DirectoryInfo>();
         pending.Push(new DirectoryInfo(root));
         while (pending.Count > 0)
         {
+            if (stop.IsCancellationRequested) return null;
             var folder = pending.Pop();
             FileSystemInfo[] entries;
             try { entries = PlaceholderCompatibility.ListHere(folder); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { continue; }
             foreach (var entry in entries)
             {
+                if (stop.IsCancellationRequested) return null;
                 FileAttributes attributes;
                 try { attributes = entry.Attributes; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { continue; }
@@ -109,8 +122,8 @@ public static class VaultFilesInUse
                 if (TransientSyncFiles.IsOsShellMetadata(file.Name)) continue;
                 if ((attributes & FileAttributes.ReparsePoint) != 0 && file.LinkTarget is not null) continue;
                 if ((attributes & (FileAttributes.Offline | FileHandles.RecallOnDataAccessAttribute)) != 0) continue;
-                if (IsFileInUse(file.FullName))
-                    return new FileInUseInfo(file.FullName, file.Name, FindLockingAppName(file.FullName));
+                if (IsFileInUse(file.FullName, stop))
+                    return stop.IsCancellationRequested ? null : new FileInUseInfo(file.FullName, file.Name, FindLockingAppName(file.FullName));
             }
         }
         return null;
@@ -133,17 +146,22 @@ public static class VaultFilesInUse
         : Directory.Exists(fullPath) ? FindInDirectory(fullPath, localOnly)
         : null;
 
-    /// <summary>Checks both a vault's <c>SyncFolder</c> and any temp <see cref="OpenedFiles"/> extracted for that vault.</summary>
+    /// <summary>Checks the vault's virtual USB drive, <c>SyncFolder</c>, and any temp <see cref="OpenedFiles"/> extracted for that vault.</summary>
     public static FileInUseInfo? FindInVault(VaultProfile vault)
     {
+        if (DokanUsbDriveProvider.FindFileInUse(vault.Id) is { } usbOpen)
+            return usbOpen;
         if (vault.SyncFolder.Length > 0 && FindInDirectory(vault.SyncFolder, VaultCatalog.LocalOnlyFolders(vault)) is { } synced)
             return synced;
         return OpenedFiles.FindInUseForVault(vault.Id);
     }
 
-    /// <summary>Checks a specific vault-relative file or folder path across the vault's local <c>SyncFolder</c> and <see cref="OpenedFiles"/>.</summary>
+    /// <summary>Checks a specific vault-relative file or folder path across the vault's virtual USB drive, local <c>SyncFolder</c>, and <see cref="OpenedFiles"/>.</summary>
     public static FileInUseInfo? FindInVaultTarget(VaultProfile vault, string vaultRelativePath)
     {
+        var normalized = vaultRelativePath.Replace('\\', '/').Trim('/');
+        if (DokanUsbDriveProvider.FindFileInUse(vault.Id, normalized.Length == 0 ? null : normalized) is { } usbOpen)
+            return usbOpen;
         if (vault.SyncFolder.Length > 0)
         {
             var local = vaultRelativePath.Length == 0
@@ -152,7 +170,6 @@ public static class VaultFilesInUse
             if (FindInPath(local, VaultCatalog.LocalOnlyFolders(vault)) is { } synced)
                 return synced;
         }
-        var normalized = vaultRelativePath.Replace('\\', '/').Trim('/');
         return OpenedFiles.FindInUseForVault(vault.Id, normalized.Length == 0 ? null : normalized);
     }
 

@@ -280,8 +280,8 @@ public sealed partial class ContractVerificationTests : IDisposable
     }
 
     /// <summary>
-    /// A (round 4): a folder is uploaded with everything in it. Once its first file is in, another window renames a
-    /// subfolder the upload made ("mid") away and makes another directory under its name. Every folder and file below is
+    /// A (round 4): a folder is uploaded with everything in it. Once a file is in a subfolder the upload made ("mid"),
+    /// another window renames "mid" away and makes another directory under its name. Every folder and file below is
     /// bound to the directory the upload made or found there (its key, level by level, up to the moment each is written):
     /// not one file or folder goes into the other directory, at any depth; the upload stops, and nothing cut is removed
     /// from this PC.
@@ -293,9 +293,9 @@ public sealed partial class ContractVerificationTests : IDisposable
         await using var fileSystem = new NativeVaultFileSystem("contracts-a5", "A", vault);
         var top = UploadTree("a5");
         var swapped = 0;
-        var meddling = new Meddling(fileSystem, afterWrite: async _ =>
+        var meddling = new Meddling(fileSystem, afterWrite: async path =>
         {
-            if (Interlocked.Exchange(ref swapped, 1) != 0) return;
+            if (path != "top/mid/2.txt" || Interlocked.Exchange(ref swapped, 1) != 0) return;
             await fileSystem.MoveAsync("top/mid", "top/mid-old");
             await fileSystem.CreateFolderAsync("top/mid");
         });
@@ -303,14 +303,14 @@ public sealed partial class ContractVerificationTests : IDisposable
         Assert.Equal(TransferState.Failed, job.State);
         Assert.Equal(1, swapped);
         Assert.Empty(await fileSystem.ListAsync("top/mid"));
-        Assert.Equal(["leaf"], (await fileSystem.ListAsync("top/mid-old")).Where(item => item.IsDirectory).Select(item => item.Name));
+        Assert.Equal(["2.txt"], (await fileSystem.ListAsync("top/mid-old")).Select(item => item.Name));
         Assert.Equal(["one", "two", "three"], new[] { "1.txt", Path.Combine("mid", "2.txt"), Path.Combine("mid", "leaf", "3.txt") }.Select(file => File.ReadAllText(Path.Combine(top, file))));
     }
 
     /// <summary>
-    /// A (round 4): the same, while the upload is still making its folders: once it made "mid", another window swaps it
-    /// for another directory of its name. The folder that was to go into "mid" is refused (the directory at the path is
-    /// not the one made), so nothing goes into the other directory, and no file of the upload is written at all.
+    /// A (round 4): the same, while the upload is making a subfolder: once it made "mid", another window swaps it
+    /// for another directory of its name. Neither a file nor a child folder under "mid" is written into the other
+    /// directory (bound to the key of the directory made), the upload stops, and nothing cut is removed from this PC.
     /// </summary>
     [Fact]
     public async Task A_a_recursive_upload_makes_nothing_in_a_subfolder_swapped_while_its_folders_are_made()
@@ -330,8 +330,29 @@ public sealed partial class ContractVerificationTests : IDisposable
         Assert.Equal(1, swapped);
         Assert.Empty(await fileSystem.ListAsync("top/mid"));
         Assert.Empty(await fileSystem.ListAsync("top/mid-old"));
-        Assert.Equal(["mid", "mid-old"], (await fileSystem.ListAsync("top")).Select(item => item.Name).Order());
+        Assert.Equal(["1.txt", "mid", "mid-old"], (await fileSystem.ListAsync("top")).Select(item => item.Name).Order());
         Assert.True(File.Exists(Path.Combine(top, "1.txt")));
+
+        // Also verify refusal when the very next operation inside the swapped "mid" is creating child folder "leaf".
+        var (vault2, _) = LocalVault();
+        await using var fileSystem2 = new NativeVaultFileSystem("contracts-a6b", "A", vault2);
+        var top2 = Directory.CreateDirectory(Path.Combine(_root, "a6b", "top")).FullName;
+        var leaf2 = Directory.CreateDirectory(Path.Combine(top2, "mid", "leaf")).FullName;
+        File.WriteAllText(Path.Combine(leaf2, "3.txt"), "three");
+        var swapped2 = 0;
+        var meddling2 = new Meddling(fileSystem2, afterFolder: async path =>
+        {
+            if (path != "top/mid" || Interlocked.Exchange(ref swapped2, 1) != 0) return;
+            await fileSystem2.MoveAsync("top/mid", "top/mid-old");
+            await fileSystem2.CreateFolderAsync("top/mid");
+        });
+        var job2 = await RunUploadAsync(meddling2, [new LocalTransferSource(top2)], "", deleteSources: true);
+        Assert.Equal(TransferState.Failed, job2.State);
+        Assert.Equal(1, swapped2);
+        Assert.Empty(await fileSystem2.ListAsync("top/mid"));
+        Assert.Empty(await fileSystem2.ListAsync("top/mid-old"));
+        Assert.Equal(["mid", "mid-old"], (await fileSystem2.ListAsync("top")).Select(item => item.Name).Order());
+        Assert.Equal("three", File.ReadAllText(Path.Combine(leaf2, "3.txt")));
     }
 
     // ================================================================= B: standard PATCH overwrites, trash-only deletes, version checks

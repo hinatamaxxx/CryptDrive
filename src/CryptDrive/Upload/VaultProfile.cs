@@ -33,6 +33,12 @@ public sealed record VaultProfile
     public string SyncFolder { get; init; } = "";
     /// <summary>Keep folders that can be made again (<see cref="VaultCatalog.RebuildableFolders"/>) on this PC only, out of the vault.</summary>
     public bool SkipRebuildableFolders { get; init; }
+    /// <summary>Mount this vault as a zero-local-disk virtual USB drive via Dokan Library v2.</summary>
+    public bool UsbDriveMount { get; init; }
+    /// <summary>Preferred drive letter ("D".."Z") for <see cref="UsbDriveMount"/>, or "" to auto-pick from Z down to D.</summary>
+    public string UsbDriveLetter { get; init; } = "";
+    /// <summary>Allow sandboxed tools and background Windows services on this PC to access the mounted virtual USB drive letter (omits Dokan CurrentSession isolation when true).</summary>
+    public bool UsbAllowOtherSessions { get; init; }
 
     /// <summary>
     /// What a later version wrote of this vault that this one does not know: kept as read and written back (final audit
@@ -47,9 +53,10 @@ public sealed record VaultProfile
     // filled in on a running vault without restarting its bridge.)
     public bool Equals(VaultProfile? other) =>
         other is not null && Id == other.Id && Name == other.Name && EncryptedFolder == other.EncryptedFolder && DrivePath == other.DrivePath &&
-        ExplorerSync == other.ExplorerSync && SyncFolder == other.SyncFolder && SkipRebuildableFolders == other.SkipRebuildableFolders;
+        ExplorerSync == other.ExplorerSync && SyncFolder == other.SyncFolder && SkipRebuildableFolders == other.SkipRebuildableFolders &&
+        UsbDriveMount == other.UsbDriveMount && UsbDriveLetter == other.UsbDriveLetter && UsbAllowOtherSessions == other.UsbAllowOtherSessions;
 
-    public override int GetHashCode() => HashCode.Combine(Id, Name, EncryptedFolder, SyncFolder, ExplorerSync);
+    public override int GetHashCode() => HashCode.Combine(Id, Name, EncryptedFolder, SyncFolder, ExplorerSync, UsbDriveMount, UsbDriveLetter, UsbAllowOtherSessions);
 }
 
 public static class VaultCatalog
@@ -72,6 +79,25 @@ public static class VaultCatalog
     /// <summary>For the tests: the window as a release shows it (false) or as a build of one's own does (true); null: this build's.</summary>
     internal static readonly AsyncLocal<bool?> ExperimentalFeaturesForTesting = new();
 
+    /// <summary>For the tests: override whether dev visual mode (yellow dev icons and isolated Dev taskbar AUMID) is active; null uses runtime flags.</summary>
+    internal static readonly AsyncLocal<bool?> IsDevModeForTesting = new();
+
+    /// <summary>
+    /// Whether this process is running in local developer/test mode (yellow dev icons and isolated Dev taskbar identity).
+    /// Always <see langword="false"/> in <c>STORE_BUILD</c> or packaged Microsoft Store runs.
+    /// </summary>
+    public static bool IsDevMode =>
+#if STORE_BUILD
+        false;
+#else
+        IsDevModeForTesting.Value ?? (
+            !Windows.MsixPackage.HasStoreIdentity
+            && !Windows.AppUpdater.IsStoreBuild
+            && (Environment.GetEnvironmentVariable("CRYPTDRIVE_DEV_MODE") == "1"
+                || ExperimentalFeatures
+                || !string.IsNullOrEmpty(AppSettings.SandboxFolder)));
+#endif
+
     /// <summary>The folders a vault keeps on this PC only (none in a release: everything is sent).</summary>
     public static IReadOnlyCollection<string> LocalOnlyFolders(VaultProfile vault) => ExperimentalFeatures && vault.SkipRebuildableFolders ? RebuildableFolders : [];
 
@@ -89,11 +115,20 @@ public static class VaultCatalog
         catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
     }
 
-    public static (VaultProfile Vault, string Destination)? ExplorerFolderOf(IEnumerable<VaultProfile> vaults, string folder)
+    public static (VaultProfile Vault, string Destination)? ExplorerFolderOf(IEnumerable<VaultProfile> vaults, string folder, Func<string, bool>? hasActiveExplorerProvider = null)
     {
         if (TryFullPath(folder) is not { } full) return null;
-        foreach (var vault in vaults.Where(vault => vault.ExplorerSync && vault.SyncFolder.Length > 0))
+        var list = vaults as IReadOnlyList<VaultProfile> ?? vaults.ToList();
+        foreach (var vault in list)
         {
+            if (Windows.DokanUsbDriveProvider.MountedLetterFor(vault.Id) is not { } usbLetter) continue;
+            var usbRoot = $"{char.ToUpperInvariant(usbLetter)}:";
+            if (full.Equals(usbRoot, StringComparison.OrdinalIgnoreCase)) return (vault, "");
+            if (full.StartsWith(usbRoot + "\\", StringComparison.OrdinalIgnoreCase)) return (vault, full[(usbRoot.Length + 1)..].Replace('\\', '/'));
+        }
+        foreach (var vault in list.Where(vault => vault.ExplorerSync && vault.SyncFolder.Length > 0))
+        {
+            if (Windows.TrayApplication.EffectivelyUsesVirtualUsb(vault, hasActiveExplorerProvider?.Invoke(vault.Id) == true)) continue;
             if (TryFullPath(vault.SyncFolder) is not { } root) continue;
             if (full.Equals(root, StringComparison.OrdinalIgnoreCase)) return (vault, "");
             if (full.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase)) return (vault, full[(root.Length + 1)..].Replace('\\', '/'));
@@ -265,9 +300,10 @@ public static class VaultCatalog
     /// The cloud-only placeholders under <paramref name="folder"/> (files whose data is not on this PC, not pinned), each as
     /// it is now, for <see cref="LocalCleanup.Remove"/>. Links and <paramref name="localOnly"/> folders are not looked into.
     /// </summary>
-    internal static IReadOnlyList<LocalCleanup.Verified> CloudOnlyFiles(string folder, IReadOnlyCollection<string> localOnly)
+    internal static IReadOnlyList<LocalCleanup.Verified> CloudOnlyFiles(string folder, IReadOnlyCollection<string> localOnly, CancellationToken stop = default)
     {
         var files = new List<LocalCleanup.Verified>();
+        if (stop.IsCancellationRequested) return files;
         var pending = new Stack<DirectoryInfo>();
         try
         {
@@ -278,6 +314,7 @@ public static class VaultCatalog
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return files; }
         while (pending.Count > 0)
         {
+            if (stop.IsCancellationRequested) break;
             var directory = pending.Pop();
             // (each folder on its own, Wave 3: one that cannot be listed now — a cloud folder whose provider is not running —
             // is passed over, and the others are still looked at; nothing of it is on the list, so nothing of it is removed)
@@ -285,6 +322,7 @@ public static class VaultCatalog
             {
                 foreach (var entry in PlaceholderCompatibility.ListHere(directory))
                 {
+                    if (stop.IsCancellationRequested) break;
                     if (entry.LinkTarget is not null) continue;
                     if (entry is DirectoryInfo inner)
                     {
@@ -292,7 +330,7 @@ public static class VaultCatalog
                         continue;
                     }
                     if ((entry.Attributes & (RecallOnDataAccess | FileAttributes.Offline)) == 0 || (entry.Attributes & Pinned) != 0) continue;
-                    if (LocalCleanup.Verified.InSync(entry.FullName) is { } verified) files.Add(verified);
+                    if (LocalCleanup.Verified.InSync(entry.FullName, stop: stop) is { } verified) files.Add(verified);
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
@@ -304,10 +342,11 @@ public static class VaultCatalog
     /// The folders of <paramref name="root"/> a removal may take away once they are empty (<see cref="LocalCleanup.FoldersOf"/>),
     /// without those kept on this PC only on purpose (<paramref name="localOnly"/>, such as ".venv") and what is in them.
     /// </summary>
-    internal static IReadOnlyList<string> FoldersToTidy(string root, IReadOnlyCollection<string> localOnly)
+    internal static IReadOnlyList<string> FoldersToTidy(string root, IReadOnlyCollection<string> localOnly, CancellationToken stop = default)
     {
-        var folders = LocalCleanup.FoldersOf(root);
-        if (localOnly.Count == 0 || folders.Count == 0) return folders;
+        if (stop.IsCancellationRequested) return [];
+        var folders = LocalCleanup.FoldersOf(root, stop);
+        if (stop.IsCancellationRequested || localOnly.Count == 0 || folders.Count == 0) return folders;
         var top = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
         return folders.Where(folder =>
         {
@@ -392,17 +431,20 @@ public static class VaultCatalog
     /// are not followed. <paramref name="isVaults"/> is for the tests (placeholders cannot be made without a registered
     /// sync root).
     /// </summary>
-    internal static RenamedFolderSnapshot SnapshotRenamedFolder(string folder, IReadOnlyCollection<string> localOnly, Func<FileInfo, bool>? isVaults = null, string vaultId = "")
+    internal static RenamedFolderSnapshot SnapshotRenamedFolder(string folder, IReadOnlyCollection<string> localOnly, Func<FileInfo, bool>? isVaults = null, string vaultId = "", CancellationToken stop = default)
     {
         var pinned = new List<string>();
+        if (stop.IsCancellationRequested) return new RenamedFolderSnapshot([], pinned, localOnly);
         void Walk(DirectoryInfo directory)
         {
+            if (stop.IsCancellationRequested) return;
             FileSystemInfo[] entries;
             // (each folder on its own, Wave 3: one that cannot be listed now is passed over, the others are still looked at)
             try { entries = PlaceholderCompatibility.ListHere(directory); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return; }
             foreach (var entry in entries)
             {
+                if (stop.IsCancellationRequested) return;
                 if (entry.LinkTarget is not null) continue;
                 var relative = Path.GetRelativePath(folder, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
                 if ((entry.Attributes & Pinned) != 0) pinned.Add(relative);
@@ -414,7 +456,8 @@ public static class VaultCatalog
         {
             Console.Error.WriteLine($"Could not look into a former Explorer folder: {AppLog.Describe(error)}");
         }
-        return new RenamedFolderSnapshot(CloudFilesProvider.InSyncFiles(folder, localOnly, isVaults, vaultId), pinned, localOnly);
+        if (stop.IsCancellationRequested) return new RenamedFolderSnapshot([], pinned, localOnly);
+        return new RenamedFolderSnapshot(CloudFilesProvider.InSyncFiles(folder, localOnly, isVaults, vaultId, stop), pinned, localOnly);
     }
 
     /// <summary>
@@ -426,11 +469,32 @@ public static class VaultCatalog
     /// yet, a link, a folder kept on this PC only on purpose) stays with its folders. Before, a folder with a single file
     /// kept on this PC stayed whole, its decrypted files no longer CryptDrive's. True when the folder is gone.
     /// </summary>
-    internal static bool RemoveRenamedLeftover(string folder, RenamedFolderSnapshot snapshot)
+    internal static bool RemoveRenamedLeftover(string folder, RenamedFolderSnapshot snapshot, CancellationToken stop = default) =>
+        RemoveRenamedLeftover(folder, snapshot, out _, stop);
+
+    internal static bool RemoveRenamedLeftover(string folder, RenamedFolderSnapshot snapshot, out bool retryableFailure, CancellationToken stop = default)
     {
+        retryableFailure = false;
         if (!Directory.Exists(folder)) return true;
-        var verified = snapshot.Files.Concat(CloudOnlyFiles(folder, snapshot.LocalOnly)).DistinctBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToList();
-        var outcome = LocalCleanup.Remove(verified, FoldersToTidy(folder, snapshot.LocalOnly));
+        if (stop.IsCancellationRequested)
+        {
+            retryableFailure = true;
+            return false;
+        }
+        var verified = snapshot.Files.Concat(CloudOnlyFiles(folder, snapshot.LocalOnly, stop)).DistinctBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        if (stop.IsCancellationRequested)
+        {
+            retryableFailure = true;
+            return false;
+        }
+        var folders = FoldersToTidy(folder, snapshot.LocalOnly, stop);
+        if (stop.IsCancellationRequested)
+        {
+            retryableFailure = true;
+            return false;
+        }
+        var outcome = LocalCleanup.Remove(verified, folders, stop);
+        retryableFailure = outcome.RetryableFailure || stop.IsCancellationRequested;
         if (Directory.Exists(folder))
             Console.WriteLine($"Kept a former Explorer folder: {outcome.Files} file(s) of the vault removed; {outcome.Kept.Count} changed since, and what was not the vault's at the rename, stay.");
         else

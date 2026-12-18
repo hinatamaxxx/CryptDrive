@@ -124,16 +124,40 @@ internal sealed class SyncState : IDisposable
     public static string FileFor(string root, string vaultId) => Path.Combine(Folder, KeyHash(root, vaultId) + ".sync");
 
     /// <summary>Removes a vault's sync state file (and any legacy .baseline / .copies files left on disk).</summary>
-    public static void ForgetRecordsOf(string root, string vaultId)
+    public static void ForgetRecordsOf(string root, string vaultId) => _ = TryForgetRecordsOf(root, vaultId);
+
+    /// <summary>
+    /// Removes a vault's sync state file (and any legacy .baseline / .copies files left on disk).
+    /// Returns true when every file is deleted or confirmed absent; false when an I/O or permission error left a file behind.
+    /// </summary>
+    internal static bool TryForgetRecordsOf(string root, string vaultId)
     {
+        var allCleared = true;
         var stem = Path.Combine(Folder, KeyHash(root, vaultId));
         foreach (var file in new[] { stem + ".sync", stem + ".baseline", stem + ".copies" })
         {
-            try { if (System.IO.File.Exists(file)) System.IO.File.Delete(file); }
+            try
+            {
+                _ = System.IO.File.GetAttributes(file);
+                System.IO.File.Delete(file);
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+            }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 Console.Error.WriteLine($"Could not remove a vault's sync record: {AppLog.Describe(error)}");
+                if (!IsConfirmedAbsent(file))
+                    allCleared = false;
             }
+        }
+        return allCleared;
+
+        static bool IsConfirmedAbsent(string path)
+        {
+            try { _ = System.IO.File.GetAttributes(path); return false; }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return true; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
         }
     }
 

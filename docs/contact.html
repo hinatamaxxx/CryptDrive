@@ -6,8 +6,21 @@
 <title>お問い合わせ・要望フォーム — CryptDrive</title>
 <meta name="description" content="CryptDrive お問い合わせ・要望フォーム。GitHub アカウント不要で機能要望・ご意見・不具合報告を送信できます。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/contact.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/CryptDrive/contact.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/CryptDrive/contact.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/CryptDrive/llms.txt">
-<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="Contact &amp; Feedback Form — CryptDrive">
@@ -15,6 +28,11 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/contact.html">
 <meta property="og:site_name" content="CryptDrive">
+<meta property="og:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
 <script>
 (function () {
   var root = document.documentElement;
@@ -29,7 +47,7 @@
   var mc = document.getElementById('meta-color-scheme');
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
-  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
 
   function normLang(raw) {
     if (!raw) { return null; }
@@ -71,29 +89,32 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #faf9f5;
-    --bg-subtle: #efefe9;
+    --bg: #f8fafc;
+    --bg-subtle: #f1f5f9;
     --bg-elevated: #ffffff;
-    --bg-inset: #e6e7e4;
+    --bg-inset: #e2e8f0;
     --seg-selected: #ffffff;
-    --pill-edge: #0000001f;
-    --border: #cdd0d2;
-    --border-subtle: #dfe1df;
-    --border-strong: #969eaa;
-    --text: #142038;
-    --text-muted: #404d62;
-    --text-subtle: #566176;
-    --btn-primary-bg: var(--accent);
-    --btn-primary-bg-hover: var(--accent-hover);
+    --pill-edge: rgba(15, 23, 42, 0.12);
+    --border: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #334155;
+    --text-subtle: #475569;
+    --btn-primary-bg: #1d4ed8;
+    --btn-primary-bg-hover: #1e40af;
     --btn-primary-fg: #ffffff;
-    --accent: #214fd6;
-    --accent-hover: #143baf;
-    --accent-soft: rgba(33, 79, 214, 0.07);
-    --accent-border: rgba(33, 79, 214, 0.24);
-    --warn-bg: #fdf8ee;
-    --warn-border: #b45309;
-    --warn-text: #78350f;
-    --shadow-sm: 0 1px 2px rgba(27, 27, 25, 0.05);
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-soft: rgba(29, 78, 216, 0.065);
+    --accent-border: rgba(29, 78, 216, 0.22);
+    --warn-bg: #fffbeb;
+    --warn-border: #d97706;
+    --warn-text: #92400e;
+    --shield: #047857;
+    --danger: #b91c1c;
+    --danger-bg: #fef2f2;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --radius-sm: 6px;
     --radius-md: 8px;
     --radius-lg: 12px;
@@ -113,58 +134,64 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #101727;
-      --bg-subtle: #172136;
-      --bg-elevated: #1b263c;
-      --bg-inset: #253148;
-      --seg-selected: #334361;
-      --pill-edge: #ffffff29;
-      --border: #394760;
-      --border-subtle: rgba(255, 255, 255, 0.075);
-      --border-strong: rgba(255, 255, 255, 0.20);
-      --text: #f5f6fa;
-      --text-muted: #c7d1e3;
-      --text-subtle: #aebad1;
-      --btn-primary-bg: var(--accent);
-      --btn-primary-bg-hover: var(--accent-hover);
-      --btn-primary-fg: #101727;
-      --accent: #98bbff;
-      --accent-hover: #c3d8ff;
-      --accent-soft: rgba(152, 187, 255, 0.10);
-      --accent-border: rgba(152, 187, 255, 0.28);
-      --warn-bg: #1a1610;
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --bg-elevated: #151e31;
+      --bg-inset: #1e293b;
+      --seg-selected: #283650;
+      --pill-edge: rgba(255, 255, 255, 0.14);
+      --border: #27354d;
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
+      --text-subtle: #94a3b8;
+      --btn-primary-bg: #2563eb;
+      --btn-primary-bg-hover: #1d4ed8;
+      --btn-primary-fg: #ffffff;
+      --accent: #7cb3ff;
+      --accent-hover: #a8ceff;
+      --accent-soft: rgba(124, 179, 255, 0.09);
+      --accent-border: rgba(124, 179, 255, 0.25);
+      --warn-bg: #1c1710;
       --warn-border: #f59e0b;
-      --warn-text: #f3d58d;
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+      --warn-text: #fde68a;
+      --shield: #34d399;
+      --danger: #f87171;
+      --danger-bg: #2a1416;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
     }
   }
 
   :root:has(> head > meta[name="color-scheme"][content="dark"]),
   html[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #101727;
-    --bg-subtle: #172136;
-    --bg-elevated: #1b263c;
-    --bg-inset: #253148;
-    --seg-selected: #334361;
-    --pill-edge: #ffffff29;
-    --border: #394760;
-    --border-subtle: rgba(255, 255, 255, 0.075);
-    --border-strong: rgba(255, 255, 255, 0.20);
-    --text: #f5f6fa;
-    --text-muted: #c7d1e3;
-    --text-subtle: #aebad1;
-    --btn-primary-bg: var(--accent);
-    --btn-primary-bg-hover: var(--accent-hover);
-    --btn-primary-fg: #101727;
-    --accent: #98bbff;
-    --accent-hover: #c3d8ff;
-    --accent-soft: rgba(152, 187, 255, 0.10);
-    --accent-border: rgba(152, 187, 255, 0.28);
-    --warn-bg: #1a1610;
+    --bg: #0b0f19;
+    --bg-subtle: #111827;
+    --bg-elevated: #151e31;
+    --bg-inset: #1e293b;
+    --seg-selected: #283650;
+    --pill-edge: rgba(255, 255, 255, 0.14);
+    --border: #27354d;
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
+    --text-subtle: #94a3b8;
+    --btn-primary-bg: #2563eb;
+    --btn-primary-bg-hover: #1d4ed8;
+    --btn-primary-fg: #ffffff;
+    --accent: #7cb3ff;
+    --accent-hover: #a8ceff;
+    --accent-soft: rgba(124, 179, 255, 0.09);
+    --accent-border: rgba(124, 179, 255, 0.25);
+    --warn-bg: #1c1710;
     --warn-border: #f59e0b;
-    --warn-text: #f3d58d;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --warn-text: #fde68a;
+    --shield: #34d399;
+    --danger: #f87171;
+    --danger-bg: #2a1416;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
   *, *::before, *::after { box-sizing: border-box; }
@@ -206,7 +233,21 @@
   strong { font-weight: 600; color: var(--text); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  code, kbd {
+  code {
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 600;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    overflow-wrap: anywhere;
+  }
+  pre code {
+    font-family: var(--font-mono);
+    font-weight: 400;
+  }
+  kbd {
     font-family: var(--font-mono);
     font-size: 0.86em;
     background-color: var(--bg-inset);
@@ -260,7 +301,7 @@
   }
 
   html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
-  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
   .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
@@ -397,8 +438,9 @@
     margin-top: 16px;
     padding: 14px 16px;
     background-color: var(--warn-bg);
-    border-left: 3px solid var(--warn-border);
-    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    border: 1px solid var(--border);
+    border: 1px solid color-mix(in oklab, var(--warn-border) 38%, var(--border));
+    border-radius: 10px;
     font-size: var(--text-sm);
     color: var(--warn-text);
   }
@@ -411,33 +453,16 @@
     font-size: var(--text-sm);
     color: var(--warn-text);
     background-color: var(--warn-bg);
-    border-left: 3px solid var(--warn-border);
+    border: 1px solid var(--border);
+    border: 1px solid color-mix(in oklab, var(--warn-border) 38%, var(--border));
     padding: 10px 14px;
-    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    border-radius: 10px;
   }
   .form-status[hidden] { display: none; }
-
-  .embed-section[hidden] { display: none; }
-  .embed-card {
-    background-color: var(--bg-subtle);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: 12px;
-    box-shadow: var(--shadow-sm);
-  }
-  #embedded-google-form {
-    display: block;
-    width: 100%;
-    min-height: 920px;
-    border: 0;
-    border-radius: 12px;
-    background: #ffffff;
-  }
 
   @media (max-width: 680px) {
     body { font-size: 0.9375rem; }
     main { padding: 24px 16px 52px; }
-    .embed-card { padding: 6px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -480,8 +505,8 @@
     </a>
     <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
       <a href="./index.html#how-it-works" data-nav-page="index.html" data-i18n="navHow">仕組み</a>
-      <a href="./index.html#faq" data-nav-page="index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./index.html#pricing" data-nav-page="index.html" data-i18n="navPricing">価格</a>
+      <a href="./index.html#faq" data-nav-page="index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="navArticles">活用ガイド</a>
       <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
       <a href="./support.html" data-nav-page="support.html" data-i18n="navSupport">サポート</a>
@@ -515,13 +540,13 @@
   <!-- ================= JAPANESE ================= -->
   <div data-pane="ja" lang="ja">
     <h1>お問い合わせ・要望フォーム</h1>
-    <div class="warn" data-diag hidden><p><strong>個人情報を除いた診断ログをクリップボードにコピーしました。下のフォームの質問 2 に Ctrl+V で貼り付けてください。</strong></p></div>
-    <p class="lead">「こんな機能がほしい！」「体験版のデモ保管庫で笑った」「ここがちょっと変かも？」といったご意見・ご要望や、GitHub アカウントをお持ちでない方の不具合報告を気軽に送れる 2 問だけの窓口です。個人開発者のひなたMAX@hinatamaxxx がすべて目を通し、不具合修正や今後のアップデートに活かします（個人開発のため個別のご返信はお約束できません）。</p>
+    <div class="warn" data-diag hidden><p><strong>個人情報を除いた診断ログをクリップボードにコピーしました。下のボタンから開く Google フォームの質問 2 に Ctrl+V で貼り付けてください。</strong></p></div>
+    <p class="lead">機能要望やご感想、GitHub アカウントなしでの不具合報告を送れる 2 問だけの窓口です。開発者のひなたMAX@hinatamaxxx がすべて確認し、修正やアップデートに活かします（個人開発のため個別返信はお約束できません）。</p>
     <p>購入・決済・領収書・返金に関するお問い合わせは、開発者ではなく Microsoft Store が窓口です。<a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft アカウントの注文履歴</a> から Microsoft Store サポートへお問い合わせください。</p>
 
     <div class="warn">
       <p><strong>送信前のセキュリティ注意：</strong>保管庫のパスワード、回復キー、Google API のクライアント シークレット、個人情報（氏名・住所・プライベートなファイル名等）は絶対に入力しないでください。</p>
-      <p data-copy-instructions>不具合報告の際は、CryptDrive の<strong>「このアプリについて」→「サポートとログ」</strong>（「トラブル解決・お問い合わせ」画面）にある<strong>「診断ログのみコピー」</strong>を 1 クリックでコピーして、下のフォームの<strong>質問 2</strong> にそのまま貼り付けていただくと原因調査がとてもスムーズになります。</p>
+      <p data-copy-instructions>不具合報告の際は、CryptDrive の<strong>「このアプリについて」→「サポートとログ」</strong>（「トラブル解決・お問い合わせ」画面）にある<strong>「診断ログのみコピー」</strong>を 1 クリックでコピーして、下のボタンから開く Google フォームの<strong>質問 2</strong> にそのまま貼り付けていただくと原因調査がとてもスムーズになります。</p>
     </div>
 
     <div class="actions">
@@ -535,13 +560,13 @@
   <!-- ================= ENGLISH ================= -->
   <div data-pane="en" lang="en">
     <h1>Contact &amp; Feedback Form</h1>
-    <div class="warn" data-diag hidden><p><strong>The sanitized diagnostic log is on your clipboard. Press Ctrl+V to paste it into Question 2 below.</strong></p></div>
+    <div class="warn" data-diag hidden><p><strong>The sanitized diagnostic log is on your clipboard. Open the Google Form using the button below and press Ctrl+V to paste it into Question 2.</strong></p></div>
     <p class="lead">Got a feature idea, feedback on the Demo Vault, or a bug report without wanting to make a GitHub account? Drop a quick note in this 2-question form! Solo developer hinatamaxxx reads every single submission and uses it to improve CryptDrive (individual replies cannot be guaranteed).</p>
     <p>Purchases, billing, receipts, and refunds are handled exclusively by Microsoft Store. Please contact Microsoft Store Support via <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft Account Order History</a>.</p>
 
     <div class="warn">
       <p><strong>Security reminder before submitting:</strong> Never enter vault passwords, recovery keys, Google API client secrets, or personal data.</p>
-      <p data-copy-instructions>For bug reports, click <strong>Copy diagnostic log only</strong> inside CryptDrive (<strong>About → Support &amp; logs</strong>) and paste the sanitized log straight into <strong>Question 2</strong> of the form below—it makes tracking down the cause way faster!</p>
+      <p data-copy-instructions>For bug reports, click <strong>Copy diagnostic log only</strong> inside CryptDrive (<strong>About → Support &amp; logs</strong>), open the Google Form from the button below, and paste the sanitized log straight into <strong>Question 2</strong>—it makes tracking down the cause way faster!</p>
     </div>
 
     <div class="actions">
@@ -555,13 +580,13 @@
   <!-- ================= SIMPLIFIED CHINESE ================= -->
   <div data-pane="zh-Hans" lang="zh-Hans">
     <h1>联系与反馈表单</h1>
-    <div class="warn" data-diag hidden><p><strong>已将脱敏后的诊断日志复制到剪贴板。请按 Ctrl+V 粘贴到下方表单的第 2 题。</strong></p></div>
-    <p class="lead">有功能建议、体验版演示保险库的感想，或没有 GitHub 账号但想反馈问题？欢迎直接填写下方仅 2 道题的简短表单！个人开发者 hinatamaxxx 会逐条阅读并用于缺陷修复与后续更新（个人维护无法保证逐一回复）。</p>
+    <div class="warn" data-diag hidden><p><strong>已将脱敏后的诊断日志复制到剪贴板。请点击下方按钮打开 Google 表单，然后按 Ctrl+V 粘贴到第 2 题。</strong></p></div>
+    <p class="lead">有功能建议、体验版演示保险库的感想，或没有 GitHub 账号但想反馈问题？欢迎点击下方按钮填写仅 2 道题的简短表单！个人开发者 hinatamaxxx 会逐条阅读并用于缺陷修复与后续更新（个人维护无法保证逐一回复）。</p>
     <p>购买、计费、发票与退款事宜均由 Microsoft Store 负责处理，请通过 <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 账户订单历史</a> 联系 Microsoft Store 支持。</p>
 
     <div class="warn">
       <p><strong>提交前安全提示：</strong>切勿输入保险库密码、恢复密钥、Google API 客户端密钥或个人隐私信息。</p>
-      <p data-copy-instructions>提交缺陷报告时，请在 CryptDrive 的<strong>“关于”→“支持与日志”</strong>中一键点击<strong>“仅复制诊断日志”</strong>，并将脱敏日志直接粘贴到下方表单的<strong>第 2 题</strong>中，以便更快定位问题。</p>
+      <p data-copy-instructions>提交缺陷报告时，请在 CryptDrive 的<strong>“关于”→“支持与日志”</strong>中一键点击<strong>“仅复制诊断日志”</strong>，点击下方按钮打开 Google 表单后，将脱敏日志直接粘贴到<strong>第 2 题</strong>中，以便更快定位问题。</p>
     </div>
 
     <div class="actions">
@@ -575,13 +600,13 @@
   <!-- ================= TRADITIONAL CHINESE ================= -->
   <div data-pane="zh-Hant" lang="zh-Hant">
     <h1>聯繫與意見回饋表單</h1>
-    <div class="warn" data-diag hidden><p><strong>已將去識別化的診斷記錄複製到剪貼簿。請按 Ctrl+V 貼到下方表單的第 2 題。</strong></p></div>
-    <p class="lead">有功能建議、體驗版示範保管庫的心得，或沒有 GitHub 帳戶但想回報問題嗎？歡迎直接填寫下方只有 2 題的簡短表單！個人開發者 hinatamaxxx 會逐則閱讀並用於錯誤修正與後續更新（恕無法保證逐一回覆）。</p>
+    <div class="warn" data-diag hidden><p><strong>已將去識別化的診斷記錄複製到剪貼簿。請點擊下方按鈕開啟 Google 表單，並按 Ctrl+V 貼到第 2 題。</strong></p></div>
+    <p class="lead">有功能建議、體驗版示範保管庫的心得，或沒有 GitHub 帳戶但想回報問題嗎？歡迎點擊下方按鈕填寫只有 2 題的簡短表單！個人開發者 hinatamaxxx 會逐則閱讀並用於錯誤修正與後續更新（恕無法保證逐一回覆）。</p>
     <p>購買、付款、收據與退款事宜均由 Microsoft Store 專責處理，請透過 <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 帳戶訂單記錄</a> 聯繫 Microsoft Store 支援。</p>
 
     <div class="warn">
       <p><strong>送出前安全提醒：</strong>切勿填寫保管庫密碼、復原金鑰、Google API 用戶端密碼或任何個人資料。</p>
-      <p data-copy-instructions>回報錯誤時，請在 CryptDrive 的<strong>「關於」→「支援與記錄」</strong>中一鍵點擊<strong>「僅複製診斷記錄」</strong>，將去識別化診斷記錄直接貼到下方表單的<strong>第 2 題</strong>，能大幅加快排查速度。</p>
+      <p data-copy-instructions>回報錯誤時，請在 CryptDrive 的<strong>「關於」→「支援與記錄」</strong>中一鍵點擊<strong>「僅複製診斷記錄」</strong>，點擊下方按鈕開啟 Google 表單後，將去識別化診斷記錄直接貼到<strong>第 2 題</strong>，能大幅加快排查速度。</p>
     </div>
 
     <div class="actions">
@@ -595,13 +620,13 @@
   <!-- ================= KOREAN ================= -->
   <div data-pane="ko" lang="ko">
     <h1>문의 및 의견 양식</h1>
-    <div class="warn" data-diag hidden><p><strong>개인 정보를 제거한 진단 로그가 클립보드에 복사되었습니다. 아래 양식의 질문 2에 Ctrl+V로 붙여넣으세요.</strong></p></div>
-    <p class="lead">원하는 기능 아이디어, 체험판 데모 보관함 소감, 또는 GitHub 계정 없이 남기고 싶은 버그 제보가 있다면 아래 2문항짜리 간단한 양식으로 편하게 보내 주세요! 1인 개발자 hinatamaxxx가 모든 내용을 꼼꼼히 읽고 버그 수정과 다음 업데이트에 반영합니다(개별 회신은 보장할 수 없습니다).</p>
+    <div class="warn" data-diag hidden><p><strong>개인 정보를 제거한 진단 로그가 클립보드에 복사되었습니다. 아래 버튼으로 Google 폼을 열고 질문 2에 Ctrl+V로 붙여넣으세요.</strong></p></div>
+    <p class="lead">원하는 기능 아이디어, 체험판 데모 보관함 소감, 또는 GitHub 계정 없이 남기고 싶은 버그 제보가 있다면 아래 버튼으로 열리는 2문항짜리 간단한 양식으로 편하게 보내 주세요! 1인 개발자 hinatamaxxx가 모든 내용을 꼼꼼히 읽고 버그 수정과 다음 업데이트에 반영합니다(개별 회신은 보장할 수 없습니다).</p>
     <p>구매, 결제, 영수증 및 환불 문의는 Microsoft Store가 전담합니다. <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 계정 주문 내역</a>에서 Microsoft Store 지원에 문의해 주세요.</p>
 
     <div class="warn">
       <p><strong>제출 전 보안 주의:</strong> 보관함 비밀번호, 복구 키, Google API 클라이언트 보안 비밀번호, 개인정보는 절대 입력하지 마세요.</p>
-      <p data-copy-instructions>버그를 제보할 때는 CryptDrive의 <strong>정보 → 지원 및 로그</strong>에서 <strong>진단 로그만 복사</strong>를 한 번 눌러 복사한 비식별 진단 로그를 아래 양식의 <strong>2번 문항</strong>에 그대로 붙여넣어 주시면 원인 파악에 큰 도움이 됩니다.</p>
+      <p data-copy-instructions>버그를 제보할 때는 CryptDrive의 <strong>정보 → 지원 및 로그</strong>에서 <strong>진단 로그만 복사</strong>를 한 번 눌러 복사한 비식별 진단 로그를, 아래 버튼으로 여는 Google 폼의 <strong>2번 문항</strong>에 그대로 붙여넣어 주시면 원인 파악에 큰 도움이 됩니다.</p>
     </div>
 
     <div class="actions">
@@ -615,13 +640,13 @@
   <!-- ================= SPANISH ================= -->
   <div data-pane="es" lang="es">
     <h1>Formulario de contacto y comentarios</h1>
-    <div class="warn" data-diag hidden><p><strong>El registro de diagnóstico anonimizado se copió al portapapeles. Pulsa Ctrl+V para pegarlo en la Pregunta 2 del formulario de abajo.</strong></p></div>
+    <div class="warn" data-diag hidden><p><strong>El registro de diagnóstico anonimizado se copió al portapapeles. Abre el formulario de Google con el botón de abajo y pulsa Ctrl+V para pegarlo en la Pregunta 2.</strong></p></div>
     <p class="lead">¿Tienes una idea de función, comentarios sobre la Bóveda de demostración o un reporte de error sin querer crear una cuenta de GitHub? Envía una nota rápida en este formulario de solo 2 preguntas. El desarrollador independiente hinatamaxxx lee cada envío y lo utiliza para corregir errores y mejorar CryptDrive (no se pueden garantizar respuestas individuales).</p>
     <p>Las compras, facturación, recibos y reembolsos son gestionados exclusivamente por Microsoft Store. Ponte en contacto con el soporte de Microsoft Store desde el <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Historial de pedidos de tu cuenta de Microsoft</a>.</p>
 
     <div class="warn">
       <p><strong>Aviso de seguridad antes de enviar:</strong> Nunca ingreses contraseñas de bóveda, claves de recuperación, secretos de cliente de Google API ni datos personales.</p>
-      <p data-copy-instructions>Para reportar errores, haz clic en <strong>Copiar solo registro de diagnóstico</strong> dentro de CryptDrive (<strong>Acerca de → Soporte y registros</strong>) y pega el registro anonimizado directamente en la <strong>Pregunta 2</strong> del formulario de abajo para acelerar la investigación.</p>
+      <p data-copy-instructions>Para reportar errores, haz clic en <strong>Copiar solo registro de diagnóstico</strong> dentro de CryptDrive (<strong>Acerca de → Soporte y registros</strong>), abre el formulario de Google con el botón de abajo y pega el registro anonimizado directamente en la <strong>Pregunta 2</strong> para acelerar la investigación.</p>
     </div>
 
     <div class="actions">
@@ -635,13 +660,13 @@
   <!-- ================= PORTUGUESE (BRAZIL) ================= -->
   <div data-pane="pt-BR" lang="pt-BR">
     <h1>Formulário de contato e feedback</h1>
-    <div class="warn" data-diag hidden><p><strong>O log de diagnóstico anonimizado foi copiado para a área de transferência. Pressione Ctrl+V para colá-lo na Pergunta 2 abaixo.</strong></p></div>
+    <div class="warn" data-diag hidden><p><strong>O log de diagnóstico anonimizado foi copiado para a área de transferência. Abra o Formulário Google pelo botão abaixo e pressione Ctrl+V para colá-lo na Pergunta 2.</strong></p></div>
     <p class="lead">Tem uma ideia de recurso, comentários sobre o Cofre de Demonstração ou um relato de erro sem querer criar uma conta no GitHub? Envie uma mensagem rápida neste formulário de apenas 2 perguntas! O desenvolvedor independente hinatamaxxx lê todos os envios e os utiliza para corrigir falhas e melhorar o CryptDrive (respostas individuais não podem ser garantidas).</p>
     <p>Compras, cobranças, recibos e reembolsos são tratados exclusivamente pela Microsoft Store. Entre em contato com o Suporte da Microsoft Store pelo <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Histórico de pedidos da conta Microsoft</a>.</p>
 
     <div class="warn">
       <p><strong>Aviso de segurança antes de enviar:</strong> Nunca insira senhas de cofre, chaves de recuperação, segredos de cliente da Google API ou dados pessoais.</p>
-      <p data-copy-instructions>Para relatar bugs, clique em <strong>Copiar apenas o log de diagnóstico</strong> no CryptDrive (<strong>Sobre → Suporte e logs</strong>) e cole o log anonimizado diretamente na <strong>Pergunta 2</strong> do formulário abaixo — isso acelera muito a investigação.</p>
+      <p data-copy-instructions>Para relatar bugs, clique em <strong>Copiar apenas o log de diagnóstico</strong> no CryptDrive (<strong>Sobre → Suporte e logs</strong>), abra o Formulário Google pelo botão abaixo e cole o log anonimizado diretamente na <strong>Pergunta 2</strong> — isso acelera muito a investigação.</p>
     </div>
 
     <div class="actions">
@@ -655,13 +680,13 @@
   <!-- ================= FRENCH ================= -->
   <div data-pane="fr" lang="fr">
     <h1>Formulaire de contact et commentaires</h1>
-    <div class="warn" data-diag hidden><p><strong>Le journal de diagnostic anonymisé est dans votre presse-papiers. Appuyez sur Ctrl+V pour le coller dans la Question 2 ci-dessous.</strong></p></div>
+    <div class="warn" data-diag hidden><p><strong>Le journal de diagnostic anonymisé est dans votre presse-papiers. Ouvrez le formulaire Google à l’aide du bouton ci-dessous et appuyez sur Ctrl+V pour le coller dans la Question 2.</strong></p></div>
     <p class="lead">Une idée de fonctionnalité, un retour sur le Coffre de démonstration ou un bug à signaler sans créer de compte GitHub ? Laissez un message rapide dans ce formulaire de 2 questions seulement ! Le développeur indépendant hinatamaxxx lit chaque envoi afin de corriger les bugs et d’améliorer CryptDrive (les réponses individuelles ne peuvent pas être garanties).</p>
     <p>Les achats, la facturation, les reçus et les remboursements sont gérés exclusivement par le Microsoft Store. Veuillez contacter l’assistance Microsoft Store via l’<a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Historique des commandes du compte Microsoft</a>.</p>
 
     <div class="warn">
       <p><strong>Rappel de sécurité avant l’envoi :</strong> N’indiquez jamais de mots de passe de coffre, clés de récupération, codes secrets client Google API ou données personnelles.</p>
-      <p data-copy-instructions>Pour signaler un bug, cliquez sur <strong>Copier le journal de diagnostic</strong> dans CryptDrive (<strong>À propos → Assistance et journaux</strong>) puis collez le journal anonymisé directement dans la <strong>Question 2</strong> du formulaire ci-dessous pour accélérer l’analyse.</p>
+      <p data-copy-instructions>Pour signaler un bug, cliquez sur <strong>Copier le journal de diagnostic</strong> dans CryptDrive (<strong>À propos → Assistance et journaux</strong>), ouvrez le formulaire Google avec le bouton ci-dessous, puis collez le journal anonymisé directement dans la <strong>Question 2</strong> pour accélérer l’analyse.</p>
     </div>
 
     <div class="actions">
@@ -675,13 +700,13 @@
   <!-- ================= GERMAN ================= -->
   <div data-pane="de" lang="de">
     <h1>Kontakt- &amp; Feedback-Formular</h1>
-    <div class="warn" data-diag hidden><p><strong>Das bereinigte Diagnoseprotokoll liegt in der Zwischenablage. Fügen Sie es mit Ctrl+V in Frage 2 des Formulars ein.</strong></p></div>
+    <div class="warn" data-diag hidden><p><strong>Das bereinigte Diagnoseprotokoll liegt in der Zwischenablage. Öffnen Sie das Google-Formular über die Schaltfläche unten und fügen Sie es mit Ctrl+V in Frage 2 ein.</strong></p></div>
     <p class="lead">Sie haben einen Funktionswunsch, Feedback zum Demo-Tresor oder möchten ohne GitHub-Konto einen Fehler melden? Schreiben Sie einfach kurz in dieses 2-Fragen-Formular! Einzelentwickler hinatamaxxx liest jede Nachricht persönlich und lässt sie in Fehlerbehebungen und Updates einfließen (individuelle Antworten können nicht garantiert werden).</p>
     <p>Kauf, Abrechnung, Belege und Erstattungen werden ausschließlich vom Microsoft Store abgewickelt. Wenden Sie sich dazu über den <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft-Bestellverlauf</a> an den Microsoft Store Support.</p>
 
     <div class="warn">
       <p><strong>Sicherheitshinweis vor dem Absenden:</strong> Geben Sie niemals Tresorpasswörter, Wiederherstellungsschlüssel, Google-API-Client-Secrets oder personenbezogene Daten ein.</p>
-      <p data-copy-instructions>Bei Fehlerberichten klicken Sie in CryptDrive unter <strong>Info → Support &amp; Protokolle</strong> auf <strong>Nur Diagnoseprotokoll kopieren</strong> und fügen das bereinigte Protokoll einfach in <strong>Frage 2</strong> unten ein — das beschleunigt die Ursachensuche enorm.</p>
+      <p data-copy-instructions>Bei Fehlerberichten klicken Sie in CryptDrive unter <strong>Info → Support &amp; Protokolle</strong> auf <strong>Nur Diagnoseprotokoll kopieren</strong>, öffnen das Google-Formular über die Schaltfläche unten und fügen das bereinigte Protokoll einfach in <strong>Frage 2</strong> ein — das beschleunigt die Ursachensuche enorm.</p>
     </div>
 
     <div class="actions">
@@ -695,13 +720,13 @@
   <!-- ================= INDONESIAN ================= -->
   <div data-pane="id" lang="id">
     <h1>Formulir Kontak &amp; Masukan</h1>
-    <div class="warn" data-diag hidden><p><strong>Log diagnostik yang telah dibersihkan dari data pribadi sudah disalin ke papan klip. Tekan Ctrl+V untuk menempelkannya di Pertanyaan 2 di bawah.</strong></p></div>
+    <div class="warn" data-diag hidden><p><strong>Log diagnostik yang telah dibersihkan dari data pribadi sudah disalin ke papan klip. Buka Google Formulir lewat tombol di bawah lalu tekan Ctrl+V untuk menempelkannya di Pertanyaan 2.</strong></p></div>
     <p class="lead">Punya ide fitur, kesan tentang Brankas Demo, atau laporan bug tanpa perlu membuat akun GitHub? Kirim pesan singkat lewat formulir 2 pertanyaan ini! Developer independen hinatamaxxx membaca setiap kiriman dan memanfaatkannya untuk perbaikan bug serta pembaruan mendatang (balasan individual tidak dapat dijamin).</p>
     <p>Pembelian, penagihan, tanda terima, dan pengembalian dana ditangani sepenuhnya oleh Microsoft Store. Silakan hubungi Dukungan Microsoft Store melalui <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Riwayat Pesanan Akun Microsoft</a>.</p>
 
     <div class="warn">
       <p><strong>Pengingat keamanan sebelum mengirim:</strong> Jangan pernah memasukkan kata sandi brankas, kunci pemulihan, rahasia klien Google API, atau data pribadi.</p>
-      <p data-copy-instructions>Untuk laporan bug, klik <strong>Salin log diagnostik saja</strong> di dalam CryptDrive (<strong>Tentang → Dukungan &amp; log</strong>) lalu tempelkan log yang telah disanitasi langsung ke <strong>Pertanyaan 2</strong> pada formulir di bawah agar penelusuran penyebabnya jauh lebih cepat.</p>
+      <p data-copy-instructions>Untuk laporan bug, klik <strong>Salin log diagnostik saja</strong> di dalam CryptDrive (<strong>Tentang → Dukungan &amp; log</strong>), buka Google Formulir lewat tombol di bawah, lalu tempelkan log yang telah disanitasi langsung ke <strong>Pertanyaan 2</strong> agar penelusuran penyebabnya jauh lebih cepat.</p>
     </div>
 
     <div class="actions">
@@ -715,13 +740,13 @@
   <!-- ================= THAI ================= -->
   <div data-pane="th" lang="th">
     <h1>แบบฟอร์มติดต่อและข้อเสนอแนะ</h1>
-    <div class="warn" data-diag hidden><p><strong>คัดลอกบันทึกการวินิจฉัยที่ลบข้อมูลส่วนบุคคลออกแล้วไปยังคลิปบอร์ดเรียบร้อยแล้ว กด Ctrl+V เพื่อวางลงในคำถามข้อ 2 ด้านล่าง</strong></p></div>
-    <p class="lead">มีไอเดียฟีเจอร์ใหม่ ความเห็นเกี่ยวกับตู้นิรภัยตัวอย่าง หรืออยากแจ้งปัญหาโดยไม่ต้องสมัครบัญชี GitHub ใช่ไหม ส่งข้อความสั้นๆ ผ่านแบบฟอร์ม 2 คำถามด้านล่างได้เลย! นักพัฒนาอิสระ hinatamaxxx อ่านทุกข้อความเพื่อนำไปแก้ไขข้อบกพร่องและพัฒนาอัปเดตต่อไป (เนื่องจากพัฒนาคนเดียว จึงไม่สามารถรับประกันการตอบกลับรายบุคคลได้)</p>
+    <div class="warn" data-diag hidden><p><strong>คัดลอกบันทึกการวินิจฉัยที่ลบข้อมูลส่วนบุคคลออกแล้วไปยังคลิปบอร์ดเรียบร้อยแล้ว เปิด Google ฟอร์มจากปุ่มด้านล่างแล้วกด Ctrl+V เพื่อวางลงในคำถามข้อ 2</strong></p></div>
+    <p class="lead">มีไอเดียฟีเจอร์ใหม่ ความเห็นเกี่ยวกับตู้นิรภัยตัวอย่าง หรืออยากแจ้งปัญหาโดยไม่ต้องสมัครบัญชี GitHub ใช่ไหม กดปุ่มด้านล่างเพื่อส่งข้อความสั้นๆ ผ่านแบบฟอร์ม 2 คำถามได้เลย! นักพัฒนาอิสระ hinatamaxxx อ่านทุกข้อความเพื่อนำไปแก้ไขข้อบกพร่องและพัฒนาอัปเดตต่อไป (เนื่องจากพัฒนาคนเดียว จึงไม่สามารถรับประกันการตอบกลับรายบุคคลได้)</p>
     <p>เรื่องการซื้อ การชำระเงิน ใบเสร็จ และการขอคืนเงินดำเนินการโดย Microsoft Store เท่านั้น โปรดติดต่อฝ่ายสนับสนุนของ Microsoft Store ผ่าน <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">ประวัติการสั่งซื้อบัญชี Microsoft</a></p>
 
     <div class="warn">
       <p><strong>คำเตือนด้านความปลอดภัยก่อนส่ง:</strong> ห้ามกรอกรหัสผ่านตู้นิรภัย คีย์กู้คืน ค่า Client Secret ของ Google API หรือข้อมูลส่วนบุคคลเด็ดขาด</p>
-      <p data-copy-instructions>หากต้องการแจ้งข้อบกพร่อง ให้เปิด CryptDrive ไปที่ <strong>เกี่ยวกับ → การสนับสนุนและบันทึก</strong> แล้วคลิก <strong>คัดลอกเฉพาะบันทึกการวินิจฉัย</strong> จากนั้นวางลงใน <strong>คำถามข้อ 2</strong> ด้านล่างโดยตรง จะช่วยให้หาสาเหตุได้รวดเร็วยิ่งขึ้น</p>
+      <p data-copy-instructions>หากต้องการแจ้งข้อบกพร่อง ให้เปิด CryptDrive ไปที่ <strong>เกี่ยวกับ → การสนับสนุนและบันทึก</strong> แล้วคลิก <strong>คัดลอกเฉพาะบันทึกการวินิจฉัย</strong> จากนั้นเปิด Google ฟอร์มจากปุ่มด้านล่างแล้ววางลงใน <strong>คำถามข้อ 2</strong> โดยตรง จะช่วยให้หาสาเหตุได้รวดเร็วยิ่งขึ้น</p>
     </div>
 
     <div class="actions">
@@ -735,13 +760,13 @@
   <!-- ================= VIETNAMESE ================= -->
   <div data-pane="vi" lang="vi">
     <h1>Biểu mẫu liên hệ &amp; góp ý</h1>
-    <div class="warn" data-diag hidden><p><strong>Nhật ký chẩn đoán đã loại bỏ thông tin cá nhân đã được sao chép vào bảng nhớ tạm. Nhấn Ctrl+V để dán vào Câu hỏi 2 bên dưới.</strong></p></div>
+    <div class="warn" data-diag hidden><p><strong>Nhật ký chẩn đoán đã loại bỏ thông tin cá nhân đã được sao chép vào bảng nhớ tạm. Hãy mở Google Biểu mẫu bằng nút bên dưới và nhấn Ctrl+V để dán vào Câu hỏi 2.</strong></p></div>
     <p class="lead">Bạn có ý tưởng tính năng, cảm nhận về Kho lưu trữ dùng thử hoặc muốn báo lỗi mà không cần tạo tài khoản GitHub? Hãy gửi nhanh qua biểu mẫu chỉ gồm 2 câu hỏi này! Nhà phát triển độc lập hinatamaxxx đọc mọi phản hồi để sửa lỗi và cải tiến CryptDrive (không thể cam kết trả lời riêng từng tin nhắn).</p>
     <p>Việc mua hàng, thanh toán, hóa đơn và hoàn tiền hoàn toàn do Microsoft Store xử lý. Vui lòng liên hệ Hỗ trợ Microsoft Store qua <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Lịch sử đơn hàng Tài khoản Microsoft</a>.</p>
 
     <div class="warn">
       <p><strong>Lưu ý bảo mật trước khi gửi:</strong> Tuyệt đối không nhập mật khẩu kho lưu trữ, khóa khôi phục, Google API Client Secret hoặc thông tin cá nhân.</p>
-      <p data-copy-instructions>Khi báo lỗi, hãy bấm <strong>Chỉ sao chép nhật ký chẩn đoán</strong> trong CryptDrive (<strong>Giới thiệu → Hỗ trợ và nhật ký</strong>) và dán thẳng vào <strong>Câu hỏi 2</strong> của biểu mẫu bên dưới để giúp tìm nguyên nhân nhanh hơn rất nhiều.</p>
+      <p data-copy-instructions>Khi báo lỗi, hãy bấm <strong>Chỉ sao chép nhật ký chẩn đoán</strong> trong CryptDrive (<strong>Giới thiệu → Hỗ trợ và nhật ký</strong>), mở Google Biểu mẫu từ nút bên dưới và dán thẳng vào <strong>Câu hỏi 2</strong> để giúp tìm nguyên nhân nhanh hơn rất nhiều.</p>
     </div>
 
     <div class="actions">
@@ -751,18 +776,6 @@
     </div>
     <p class="form-status" data-contact-form-pending hidden>Google Biểu mẫu hiện đang được chuẩn bị phát hành. Trong thời gian chờ, vui lòng dùng <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> cho các báo lỗi khẩn cấp.</p>
   </div>
-
-  <!-- ================= EMBEDDED GOOGLE FORM ================= -->
-  <section id="embedded-form-section" class="doc-section embed-section">
-    <div class="embed-card">
-      <iframe
-        id="embedded-google-form"
-        src="https://docs.google.com/forms/d/e/1FAIpQLSeTT4BV_3bkES-IW4QnDNuAr5V3JV8HmN9d4H6sA5xlv9XE7w/viewform?embedded=true"
-        title="CryptDrive お問い合わせ・要望フォーム"
-        data-i18n-title="embedTitle"
-        loading="lazy"></iframe>
-    </div>
-  </section>
 </main>
 
 <footer class="site-footer">
@@ -779,12 +792,13 @@
 
 <script>
 var SUPPORT_FORM_URL = 'https://forms.gle/TPs9FR4PQVHrJYfE9';
-var SUPPORT_FORM_EMBED_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSeTT4BV_3bkES-IW4QnDNuAr5V3JV8HmN9d4H6sA5xlv9XE7w/viewform?embedded=true';
 var REDIRECT_DIRECTLY = false;
 
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'cryptdrive-theme-mode';
   var LANG_KEY = 'cryptdrive-lang';
   var TITLES = {
@@ -853,7 +867,7 @@ var REDIRECT_DIRECTLY = false;
       btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
     });
     var mt = document.getElementById('meta-theme-color');
-    if (mt) { mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5'); }
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
     var mc = document.getElementById('meta-color-scheme');
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
   }
@@ -889,6 +903,13 @@ var REDIRECT_DIRECTLY = false;
         window.history.replaceState(null, '', u.pathname + u.search + u.hash);
       } catch (e) {}
     }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
   }
 
   if (new URLSearchParams(location.search).get('diag') === '1') {
@@ -897,36 +918,11 @@ var REDIRECT_DIRECTLY = false;
   }
 
   var formUrl = typeof SUPPORT_FORM_URL === 'string' ? SUPPORT_FORM_URL.trim() : '';
-  var explicitEmbedUrl = typeof SUPPORT_FORM_EMBED_URL === 'string' ? SUPPORT_FORM_EMBED_URL.trim() : '';
   var isGoogleFormUrl = /^https:\/\/(docs\.google\.com\/forms\/|forms\.gle\/)/i.test(formUrl);
 
   if (REDIRECT_DIRECTLY === true && isGoogleFormUrl) {
     window.location.replace(formUrl);
     return;
-  }
-
-  function resolveEmbedUrl() {
-    if (/^https:\/\/docs\.google\.com\/forms\//i.test(explicitEmbedUrl)) {
-      return explicitEmbedUrl;
-    }
-    if (/^https:\/\/docs\.google\.com\/forms\//i.test(formUrl)) {
-      try {
-        var u = new URL(formUrl);
-        u.searchParams.set('embedded', 'true');
-        return u.toString();
-      } catch (e) {
-        return formUrl + (formUrl.indexOf('?') === -1 ? '?embedded=true' : '&embedded=true');
-      }
-    }
-    return '';
-  }
-
-  var embedUrl = resolveEmbedUrl();
-  var embedSection = document.getElementById('embedded-form-section');
-  var embedFrame = document.getElementById('embedded-google-form');
-  if (embedUrl && embedSection && embedFrame) {
-    embedFrame.src = embedUrl;
-    embedSection.hidden = false;
   }
 
   each('[data-open-form-direct]', function (btn) {

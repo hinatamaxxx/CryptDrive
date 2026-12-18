@@ -218,6 +218,411 @@ public sealed class TransferQueueTests : IDisposable
         finally { dispatcher!.InvokeShutdown(); }
     }
 
+    [Fact]
+    public async Task Upload_reports_immediate_local_progress_and_starts_first_file_without_precreating_sibling_folders()
+    {
+        var sourceRoot = Path.Combine(_root, "nested-tree");
+        for (var i = 1; i <= 6; i++)
+        {
+            var sub = Path.Combine(sourceRoot, $"dir{i}", "leaf");
+            Directory.CreateDirectory(sub);
+            await File.WriteAllBytesAsync(Path.Combine(sub, $"file{i}.bin"), new byte[1024]);
+        }
+        Directory.CreateDirectory(Path.Combine(sourceRoot, "empty-sib", "deep-empty"));
+
+        System.Windows.Threading.Dispatcher? dispatcher = null;
+        var ready = new ManualResetEventSlim();
+        var thread = new Thread(() => { dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher; ready.Set(); System.Windows.Threading.Dispatcher.Run(); }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        ready.Wait();
+        try
+        {
+            var listGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var listStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var fs = new TrackingNestedFolderFs(listStarted: listStarted, listGate: listGate.Task);
+            var queue = new TransferQueue(dispatcher!);
+            var job = dispatcher!.Invoke(() => queue.Upload(
+                fs,
+                [new CryptDrive.Explorer.LocalTransferSource(sourceRoot, requireReceipt: false)],
+                "",
+                ExistingFilePolicy.Overwrite,
+                conflictingNames: null,
+                deleteSources: false));
+
+            // Initial progress must already be reported from local pre-count even while the very first remote ListAsync is blocked.
+            await listStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            for (var wait = 0; job.Progress is null && wait < 100; wait++) await Task.Delay(10);
+            Assert.NotNull(job.Progress);
+            var figures = CryptDrive.Windows.TransferProgressFigures.Of(job);
+            Assert.False(figures.Counting);
+            Assert.Equal(6UL, figures.ItemsTotal);
+            Assert.Equal(6UL * 1024UL, figures.SizeTotal);
+            Assert.Equal("nested-tree", job.Progress!.CurrentFile);
+            Assert.Equal(0, fs.FilesWritten);
+
+            listGate.SetResult();
+            await job.Finished.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(TransferState.Completed, job.State);
+            Assert.Equal(6, fs.FilesWritten);
+            // File #1 must begin uploading after creating ONLY its 3 ancestor folders (not sibling folders dir2..dir6 or empty-sib).
+            Assert.NotNull(fs.FoldersCreatedBeforeFirstFile);
+            Assert.Equal(3, fs.FoldersCreatedBeforeFirstFile!.Count);
+            Assert.Equal("nested-tree", fs.FoldersCreatedBeforeFirstFile[0]);
+            Assert.DoesNotContain(fs.FoldersCreatedBeforeFirstFile, f => f.Contains("empty-sib", StringComparison.Ordinal));
+            // Empty subfolders are still created with valid parent DirectoryKeys before completion.
+            Assert.Contains("nested-tree/empty-sib", fs.CreatedFolders);
+            Assert.Contains("nested-tree/empty-sib/deep-empty", fs.CreatedFolders);
+            Assert.Equal(0, fs.WarmTreeCalls);
+            Assert.Empty(fs.ParentKeyMismatches);
+        }
+        finally { dispatcher!.InvokeShutdown(); }
+    }
+
+    [Fact]
+    public async Task Upload_merging_into_existing_folder_calls_WarmTreeAsync_once_while_showing_live_progress()
+    {
+        var sourceRoot = Path.Combine(_root, "ExistingTree");
+        Directory.CreateDirectory(Path.Combine(sourceRoot, "Sub1"));
+        Directory.CreateDirectory(Path.Combine(sourceRoot, "Sub2"));
+        await File.WriteAllBytesAsync(Path.Combine(sourceRoot, "Sub1", "a.bin"), new byte[2048]);
+        await File.WriteAllBytesAsync(Path.Combine(sourceRoot, "Sub2", "b.bin"), new byte[3072]);
+
+        System.Windows.Threading.Dispatcher? dispatcher = null;
+        var ready = new ManualResetEventSlim();
+        var thread = new Thread(() => { dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher; ready.Set(); System.Windows.Threading.Dispatcher.Run(); }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        ready.Wait();
+        try
+        {
+            var warmStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var warmGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var existingListings = new Dictionary<string, IReadOnlyList<CryptDrive.Explorer.VaultFsItem>>(StringComparer.Ordinal)
+            {
+                [""] = [new CryptDrive.Explorer.VaultFsItem("ExistingTree", "ExistingTree", true, 0, DateTime.UtcNow)],
+                ["ExistingTree"] =
+                [
+                    new CryptDrive.Explorer.VaultFsItem("ExistingTree/Sub1", "Sub1", true, 0, DateTime.UtcNow),
+                    new CryptDrive.Explorer.VaultFsItem("ExistingTree/Sub2", "Sub2", true, 0, DateTime.UtcNow),
+                ],
+                ["ExistingTree/Sub1"] = [],
+                ["ExistingTree/Sub2"] = [],
+            };
+            var fs = new TrackingNestedFolderFs(warmStarted: warmStarted, warmGate: warmGate.Task, existingListings: existingListings);
+            var queue = new TransferQueue(dispatcher!);
+            var job = dispatcher!.Invoke(() => queue.Upload(
+                fs,
+                [new CryptDrive.Explorer.LocalTransferSource(sourceRoot, requireReceipt: false)],
+                "",
+                ExistingFilePolicy.Overwrite,
+                conflictingNames: null,
+                deleteSources: false));
+
+            // While WarmTreeAsync is running (before conflict scan or any file write), job.Progress is already live.
+            await warmStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            for (var wait = 0; job.Progress is null && wait < 100; wait++) await Task.Delay(10);
+            Assert.NotNull(job.Progress);
+            var figures = CryptDrive.Windows.TransferProgressFigures.Of(job);
+            Assert.False(figures.Counting);
+            Assert.Equal(2UL, figures.ItemsTotal);
+            Assert.Equal(5120UL, figures.SizeTotal);
+            Assert.Equal(0, fs.FilesWritten);
+
+            warmGate.SetResult();
+            await job.Finished.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(TransferState.Completed, job.State);
+            Assert.Equal(1, fs.WarmTreeCalls);
+            Assert.Equal(2, fs.FilesWritten);
+            Assert.Empty(fs.ParentKeyMismatches);
+        }
+        finally { dispatcher!.InvokeShutdown(); }
+    }
+
+    [Fact]
+    public async Task ScanUploadConflictsAsync_in_nested_destination_stops_at_MaxDepth()
+    {
+        const string destination = "A/B";
+        const int baseDepth = 2; // "A/B" -> top-level item has 2 slashes ("A/B/d0")
+        var maxLocalLevels = NativeVault.MaxDepth - baseDepth; // d0..d{maxLocalLevels-1} are < MaxDepth; d{maxLocalLevels} is == MaxDepth
+
+        // Build remote listings and matching local fake sources down to depth MaxDepth + 1.
+        var listings = new Dictionary<string, IReadOnlyList<CryptDrive.Explorer.VaultFsItem>>(StringComparer.Ordinal);
+        var listedPaths = new List<string>();
+        string PathAt(int level) => destination + "/" + string.Join('/', Enumerable.Range(0, level + 1).Select(i => $"d{i}"));
+
+        listings[destination] = [new CryptDrive.Explorer.VaultFsItem(PathAt(0), "d0", true, 0, DateTime.UtcNow)];
+        for (var level = 0; level <= maxLocalLevels; level++)
+        {
+            var cur = PathAt(level);
+            var items = new List<CryptDrive.Explorer.VaultFsItem>
+            {
+                new(PathAt(level + 1), $"d{level + 1}", true, 0, DateTime.UtcNow)
+            };
+            if (level == maxLocalLevels - 1)
+                items.Add(new(cur + "/ok.txt", "ok.txt", false, 1, DateTime.UtcNow));
+            if (level == maxLocalLevels)
+                items.Add(new(cur + "/too-deep.txt", "too-deep.txt", false, 1, DateTime.UtcNow));
+            listings[cur] = items;
+        }
+
+        FakeTransferSource BuildSource(int level)
+        {
+            if (level > maxLocalLevels) return new FakeTransferSource($"d{level}", true, []);
+            var children = new List<CryptDrive.Explorer.ITransferSource> { BuildSource(level + 1) };
+            if (level == maxLocalLevels - 1) children.Add(new FakeTransferSource("ok.txt", false, []));
+            if (level == maxLocalLevels) children.Add(new FakeTransferSource("too-deep.txt", false, []));
+            return new FakeTransferSource($"d{level}", true, children);
+        }
+
+        var fs = new TrackingNestedFolderFs(existingListings: listings);
+        var conflicts = await TransferQueue.ScanUploadConflictsAsync(
+            fs,
+            [BuildSource(0)],
+            destination,
+            localOnly: [],
+            entriesAsync: async (folder, ct) =>
+            {
+                lock (listedPaths) listedPaths.Add(folder);
+                var items = await fs.ListAsync(folder, ct);
+                return items.ToDictionary(i => i.Name, StringComparer.OrdinalIgnoreCase);
+            });
+
+        Assert.Single(conflicts);
+        Assert.EndsWith("/ok.txt", conflicts[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(conflicts, c => c.EndsWith("/too-deep.txt", StringComparison.Ordinal));
+        Assert.DoesNotContain(listedPaths, p => p.Count(c => c == '/') >= NativeVault.MaxDepth);
+    }
+
+    private sealed class FakeTransferSource(string name, bool isDirectory, IReadOnlyList<CryptDrive.Explorer.ITransferSource> children) : CryptDrive.Explorer.ITransferSource
+    {
+        public string Name => name;
+        public bool IsDirectory => isDirectory;
+        public long Length => 0;
+        public DateTime? ModifiedUtc => null;
+        public string? LocalPath => null;
+        public CryptDrive.Explorer.OpenedSource? Opened => null;
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken) => Task.FromResult<Stream>(Stream.Null);
+        public Task<IReadOnlyList<CryptDrive.Explorer.ITransferSource>> ChildrenAsync(CancellationToken cancellationToken) => Task.FromResult(children);
+    }
+
+    [Fact]
+    public async Task Cut_upload_creates_empty_subfolders_before_local_cleanup_removes_source()
+    {
+        var vaultFolder = Path.Combine(_root, "cut-empty-vault");
+        var created = CryptomatorVaultCreator.Create(vaultFolder, "password");
+        var key = VaultKeys.UnlockWithPassword(created.Folder, "password");
+        await using var fs = new CryptDrive.Explorer.NativeVaultFileSystem("cut-empty", "Vault", new NativeVault(created.Folder, key));
+
+        var sourceRoot = Path.Combine(_root, "cut-tree");
+        Directory.CreateDirectory(Path.Combine(sourceRoot, "sub-with-file"));
+        Directory.CreateDirectory(Path.Combine(sourceRoot, "empty-a", "empty-b"));
+        await File.WriteAllTextAsync(Path.Combine(sourceRoot, "sub-with-file", "hello.txt"), "hello");
+
+        System.Windows.Threading.Dispatcher? dispatcher = null;
+        var ready = new ManualResetEventSlim();
+        var thread = new Thread(() => { dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher; ready.Set(); System.Windows.Threading.Dispatcher.Run(); }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        ready.Wait();
+        try
+        {
+            var queue = new TransferQueue(dispatcher!);
+            var job = dispatcher!.Invoke(() => queue.Upload(
+                fs,
+                [new CryptDrive.Explorer.LocalTransferSource(sourceRoot, requireReceipt: true)],
+                "",
+                ExistingFilePolicy.Overwrite,
+                conflictingNames: null,
+                deleteSources: true,
+                provenOutside: true));
+
+            await job.Finished.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(TransferState.Completed, job.State);
+            Assert.Equal(0, job.KeptSources);
+            Assert.NotNull(await fs.FindAsync("cut-tree/sub-with-file/hello.txt"));
+            Assert.NotNull(await fs.FindAsync("cut-tree/empty-a"));
+            Assert.NotNull(await fs.FindAsync("cut-tree/empty-a/empty-b"));
+            Assert.False(Directory.Exists(sourceRoot));
+        }
+        finally { dispatcher!.InvokeShutdown(); }
+    }
+
+    [Fact]
+    public async Task Empty_folder_only_upload_advances_item_progress_to_completion()
+    {
+        var sourceRoot = Path.Combine(_root, "empty-tree");
+        Directory.CreateDirectory(Path.Combine(sourceRoot, "a"));
+        Directory.CreateDirectory(Path.Combine(sourceRoot, "b", "c"));
+        Directory.CreateDirectory(Path.Combine(sourceRoot, "d"));
+
+        System.Windows.Threading.Dispatcher? dispatcher = null;
+        var ready = new ManualResetEventSlim();
+        var thread = new Thread(() => { dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher; ready.Set(); System.Windows.Threading.Dispatcher.Run(); }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        ready.Wait();
+        try
+        {
+            var fs = new TrackingNestedFolderFs();
+            var queue = new TransferQueue(dispatcher!);
+            var job = dispatcher!.Invoke(() => queue.Upload(
+                fs,
+                [new CryptDrive.Explorer.LocalTransferSource(sourceRoot, requireReceipt: false)],
+                "",
+                ExistingFilePolicy.Overwrite,
+                conflictingNames: null,
+                deleteSources: false));
+
+            await job.Finished.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(TransferState.Completed, job.State);
+            Assert.NotNull(job.Progress);
+            Assert.Equal(0L, job.Progress!.BytesTotal);
+            Assert.Equal(5, job.Progress.ItemsTotal);
+            Assert.Equal(5, job.Progress.ItemsDone);
+            Assert.Equal(100.0, CryptDrive.Windows.TransferProgressFigures.Of(job).Percent);
+            Assert.True(fs.MaxConcurrentFolderCreates >= 2, $"expected depth-level concurrency >= 2 for empty folders, observed {fs.MaxConcurrentFolderCreates}");
+            Assert.Empty(fs.ParentKeyMismatches);
+        }
+        finally { dispatcher!.InvokeShutdown(); }
+    }
+
+    [Fact]
+    public async Task EnsureDirectoryInAsync_checks_new_folder_node_once_without_duplicate_find()
+    {
+        var vaultFolder = Path.Combine(_root, "vault-single-find");
+        var created = CryptomatorVaultCreator.Create(vaultFolder, "password");
+        var key = VaultKeys.UnlockWithPassword(created.Folder, "password");
+        var counting = new CountingStorage(new LocalVaultStorage(created.Folder));
+        using var vault = new NativeVault(counting, key);
+
+        var parentId = await vault.EnsureDirectoryInAsync("parent", new ChangeBinding(ParentId: ""));
+        counting.FindCounts.Clear();
+
+        var childId = await vault.EnsureDirectoryInAsync("parent/child", new ChangeBinding(ParentId: parentId));
+        Assert.False(string.IsNullOrEmpty(childId));
+        Assert.Equal(childId, await vault.DirectoryIdAsync("parent/child"));
+        // The child's .c9r node path must be queried via FindAsync at most once (no duplicate FindAsync in CreateDirectoryCoreAsync).
+        var nodeFinds = counting.FindCounts.Where(pair => pair.Key.EndsWith(".c9r", StringComparison.Ordinal) && !pair.Key.EndsWith("/dir.c9r", StringComparison.Ordinal) && !pair.Key.EndsWith("/dirid.c9r", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(nodeFinds);
+        Assert.All(nodeFinds, pair => Assert.Equal(1, pair.Value));
+    }
+
+    private sealed class TrackingNestedFolderFs(
+        TaskCompletionSource? folderStarted = null,
+        Task? folderGate = null,
+        TaskCompletionSource? listStarted = null,
+        Task? listGate = null,
+        TaskCompletionSource? warmStarted = null,
+        Task? warmGate = null,
+        IReadOnlyDictionary<string, IReadOnlyList<CryptDrive.Explorer.VaultFsItem>>? existingListings = null) : CryptDrive.Explorer.IVaultFileSystem
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CryptDrive.Explorer.DirectoryKey> _keys =
+            new(StringComparer.Ordinal) { [""] = new("fs", CryptDrive.Explorer.DirectoryKey.Top) };
+        private readonly object _logLock = new();
+        public readonly System.Collections.Concurrent.ConcurrentBag<string> ParentKeyMismatches = [];
+        public List<string> CreatedFolders { get; } = [];
+        public List<string>? FoldersCreatedBeforeFirstFile { get; private set; }
+        private int _active;
+        public int MaxConcurrentFolderCreates;
+        public int FilesWritten;
+        public int WarmTreeCalls;
+
+        public string FsId => "fs";
+        public string DisplayName => "Vault";
+        public event Action<string>? Changed { add { } remove { } }
+
+        public async Task WarmTreeAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref WarmTreeCalls);
+            warmStarted?.TrySetResult();
+            if (warmGate is not null) await warmGate.WaitAsync(cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<CryptDrive.Explorer.VaultFsItem>> ListAsync(string folder, CancellationToken cancellationToken = default)
+        {
+            listStarted?.TrySetResult();
+            if (listGate is not null) await listGate.WaitAsync(cancellationToken);
+            if (existingListings is not null && existingListings.TryGetValue(folder, out var items)) return items;
+            return [];
+        }
+
+        public Task<CryptDrive.Explorer.VaultFsItem?> FindAsync(string path, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CryptDrive.Explorer.VaultFsItem?>(null);
+        public Task CreateFolderAsync(string path, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<CryptDrive.Explorer.DirectoryKey?> DirectoryKeyAsync(string folder, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CryptDrive.Explorer.DirectoryKey?>(_keys.TryGetValue(folder, out var key) ? key : null);
+
+        public async Task<CryptDrive.Explorer.DirectoryKey?> CreateFolderInAsync(string path, CryptDrive.Explorer.DirectoryKey? parent, CancellationToken cancellationToken)
+        {
+            folderStarted?.TrySetResult();
+            if (folderGate is not null) await folderGate.WaitAsync(cancellationToken);
+            var parentPath = VaultStorage.Parent(path);
+            if (!_keys.TryGetValue(parentPath, out var expected) || parent != expected)
+                ParentKeyMismatches.Add($"{path}: expected parent {expected}, got {parent}");
+            var current = Interlocked.Increment(ref _active);
+            int max;
+            while (current > (max = Volatile.Read(ref MaxConcurrentFolderCreates)))
+                Interlocked.CompareExchange(ref MaxConcurrentFolderCreates, current, max);
+            try
+            {
+                await Task.Delay(30, cancellationToken);
+                var created = new CryptDrive.Explorer.DirectoryKey(FsId, "id:" + path);
+                _keys[path] = created;
+                lock (_logLock) CreatedFolders.Add(path);
+                return created;
+            }
+            finally { Interlocked.Decrement(ref _active); }
+        }
+
+        public async Task<CryptDrive.Explorer.VaultFsItem?> WriteConfirmedAsync(string path, CryptDrive.Explorer.ITransferSource source, CryptDrive.Explorer.DirectoryKey? into, CancellationToken cancellationToken = default, Action<long>? progress = null)
+        {
+            lock (_logLock) FoldersCreatedBeforeFirstFile ??= [.. CreatedFolders];
+            var parentPath = VaultStorage.Parent(path);
+            if (!_keys.TryGetValue(parentPath, out var expected) || into != expected)
+                ParentKeyMismatches.Add($"file {path}: expected parent {expected}, got {into}");
+            await using var stream = await source.OpenReadAsync(cancellationToken);
+            await stream.CopyToAsync(Stream.Null, cancellationToken);
+            Interlocked.Increment(ref FilesWritten);
+            return new CryptDrive.Explorer.VaultFsItem(path, VaultStorage.Name(path), false, source.Length, DateTime.UtcNow, "v1", "o1");
+        }
+
+        public Task DeleteAsync(string path, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task MoveAsync(string from, string to, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task CopyAsync(string from, string to, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<Stream> OpenReadAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult<Stream>(Stream.Null);
+        public Task WriteAsync(string path, CryptDrive.Explorer.ITransferSource source, CancellationToken cancellationToken = default, Action<long>? progress = null) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class CountingStorage(IVaultStorage inner) : IVaultStorage
+    {
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> FindCounts = new(StringComparer.Ordinal);
+        public string Location => inner.Location;
+        public bool IsRemote => inner.IsRemote;
+        public StorageEntry? Find(string path) { FindCounts.AddOrUpdate(path, 1, (_, n) => n + 1); return inner.Find(path); }
+        public Task<StorageEntry?> FindAsync(string path, CancellationToken cancellationToken = default) { FindCounts.AddOrUpdate(path, 1, (_, n) => n + 1); return inner.FindAsync(path, cancellationToken); }
+        public IReadOnlyList<StorageEntry> List(string directory) => inner.List(directory);
+        public Task<IReadOnlyList<StorageEntry>> ListAsync(string directory, CancellationToken cancellationToken = default) => inner.ListAsync(directory, cancellationToken);
+        public byte[] ReadAllBytes(string path) => inner.ReadAllBytes(path);
+        public Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken = default) => inner.ReadAllBytesAsync(path, cancellationToken);
+        public Task<byte[]> ReadSmallAsync(string path, CancellationToken cancellationToken = default) => inner.ReadSmallAsync(path, cancellationToken);
+        public Task<IStorageReadSession> OpenReadSessionAsync(string path, string? expectedVersion, CancellationToken cancellationToken) => inner.OpenReadSessionAsync(path, expectedVersion, cancellationToken);
+        public void WriteAllBytes(string path, byte[] content) => inner.WriteAllBytes(path, content);
+        public Task WriteAllBytesAsync(string path, byte[] content, CancellationToken cancellationToken = default) => inner.WriteAllBytesAsync(path, content, cancellationToken);
+        public Task WriteAsync(string path, long length, DateTime? modifiedUtc, Func<Stream, Task> write, CancellationToken cancellationToken) => inner.WriteAsync(path, length, modifiedUtc, write, cancellationToken);
+        public Task<MutationResult> MutateAsync(StorageTarget expected, StorageMutation change, CancellationToken cancellationToken) => inner.MutateAsync(expected, change, cancellationToken);
+        public void CreateDirectory(string path) => inner.CreateDirectory(path);
+        public Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default) => inner.CreateDirectoryAsync(path, cancellationToken);
+        public void Forget(string path) => inner.Forget(path);
+        public void Delete(string path) => inner.Delete(path);
+        public Task DeleteAsync(string path, CancellationToken cancellationToken = default) => inner.DeleteAsync(path, cancellationToken);
+        public Task<bool> DeleteEmptyDirectoryAsync(string path, string? allowedFile = null, CancellationToken cancellationToken = default) => inner.DeleteEmptyDirectoryAsync(path, allowedFile, cancellationToken);
+        public void Move(string oldPath, string newPath) => inner.Move(oldPath, newPath);
+        public Task MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default) => inner.MoveAsync(oldPath, newPath, cancellationToken);
+        public void Dispose() => inner.Dispose();
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); }

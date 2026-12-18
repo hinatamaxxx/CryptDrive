@@ -18,20 +18,54 @@ internal static partial class Dialogs
     /// <summary>The button that leaves a dialog whose main button is no verb of its own ("次へ", "続ける").</summary>
     public static string Stop => Loc.T("やめる");
 
+    /// <summary>For the tests: candidate top-level windows checked by <see cref="ResolveOwner"/> when <see cref="Application.Current"/> is null.</summary>
+    [ThreadStatic] internal static IReadOnlyList<Window>? CandidateOwnersForTesting;
+
+    private static bool IsUsableOwner(Window? candidate) =>
+        candidate is { IsVisible: true } && new System.Windows.Interop.WindowInteropHelper(candidate).Handle != IntPtr.Zero;
+
+    /// <summary>
+    /// Picks a usable visible owner so a modal dialog is never stranded behind a visible app window in Z-order:
+    /// uses <paramref name="requested"/> when visible with a valid handle; otherwise falls back to an active/visible
+    /// window on the current thread (preferring unminimized active → <see cref="Windows.TransferStatusWindow"/> →
+    /// <see cref="CryptDriveWindow"/> → any visible window). Returns null only when no visible window exists.
+    /// </summary>
+    internal static Window? ResolveOwner(Window? requested, IEnumerable<Window>? candidates = null)
+    {
+        if (IsUsableOwner(requested)) return requested;
+        var windows = candidates ?? CandidateOwnersForTesting ?? Application.Current?.Windows.OfType<Window>();
+        if (windows is null) return null;
+        Window? active = null, transfer = null, main = null, unminimized = null, anyVisible = null;
+        foreach (var candidate in windows)
+        {
+            if (candidate is null || !candidate.CheckAccess() || !IsUsableOwner(candidate)) continue;
+            anyVisible ??= candidate;
+            if (candidate.WindowState == WindowState.Minimized) continue;
+            unminimized ??= candidate;
+            if (candidate.IsActive) active ??= candidate;
+            if (candidate is Windows.TransferStatusWindow) transfer ??= candidate;
+            else if (candidate is CryptDriveWindow) main ??= candidate;
+        }
+        return active ?? transfer ?? main ?? unminimized ?? anyVisible;
+    }
+
     internal static Window Create(Window? owner, string title, double width)
     {
         var explorer = IsExplorerWindow(owner);
         var ownerTheme = owner?.ThemeMode ?? ThemeMode.None;
-        // (a window not shown yet, hidden, or closed meanwhile, owns no dialog: WPF refuses it or anchors it off-screen, so the dialog is centred instead)
-        if (owner is not { IsVisible: true } || new System.Windows.Interop.WindowInteropHelper(owner).Handle == IntPtr.Zero) owner = null;
+        // (a window not shown yet, hidden, or closed meanwhile cannot own a modal dialog: fall back to a visible app
+        // window so the dialog never opens behind CryptDriveWindow in Z-order; if all windows are hidden, show a taskbar
+        // button so an ownerless modal dialog is always reachable)
+        owner = ResolveOwner(owner);
+        var centerOnOwner = owner is not null && owner.WindowState != WindowState.Minimized;
         var window = new Window
         {
             Title = title,
             Width = width,
             SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
-            ShowInTaskbar = false,
-            WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = !centerOnOwner,
+            WindowStartupLocation = centerOnOwner ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
             Owner = owner,
             // (asked from CryptDrive's explorer: the explorer's icon, as its window has; otherwise CryptDrive's settings'.
             // Only these two icons are ever shown)
@@ -42,7 +76,7 @@ internal static partial class Dialogs
             window.ShowActivated = false;
         if (Application.Current is null && ownerTheme != ThemeMode.None) window.ThemeMode = ownerTheme;
         if (explorer) WindowIdentity.Use(window, WindowIdentity.Explorer);
-        if (owner is not null)
+        if (centerOnOwner)
         {
             var centering = false;
             var userMoved = false;
@@ -388,8 +422,9 @@ internal static partial class Dialogs
     }
 
     /// <summary>Explorer-like "Replace or skip files" choice; null when canceled. <paramref name="copy"/>: items copied inside a vault.</summary>
-    public static ExistingFilePolicy? AskConflict(Window? owner, IReadOnlyList<string> names, string destinationName, bool upload, bool copy = false)
+    public static ExistingFilePolicy? AskConflict(Window? owner, IReadOnlyList<string> names, string destinationName, bool upload, bool copy = false, CancellationToken cancellationToken = default)
     {
+        if (cancellationToken.IsCancellationRequested) return null;
         var window = Create(owner, upload ? Loc.T("ファイルのアップロード") : copy ? Loc.T("ファイルのコピー") : Loc.T("ファイルの移動"), 520);
         var cancel = Action(Stop, resourceHost: window);
         cancel.Margin = new Thickness(0);
@@ -416,8 +451,20 @@ internal static partial class Dialogs
         Choice("", Loc.T("ファイルをスキップする"), Loc.F("同じ名前のファイルはそのままにします。{0}", (upload ? Loc.T("切り取った元ファイルは削除しません。") : "")), ExistingFilePolicy.Skip);
         Choice("", Loc.T("両方のファイルを残す"), upload ? Loc.T("新しいファイル名に番号を付けて保存します。") : copy ? Loc.T("コピーするファイル名に番号を付けます。") : Loc.T("移動するファイル名に番号を付けます。"), ExistingFilePolicy.KeepBoth);
         cancel.Click += (_, _) => window.Close();
+        using var cancelReg = cancellationToken.CanBeCanceled
+            ? cancellationToken.Register(() =>
+            {
+                if (window.Dispatcher.HasShutdownStarted) return;
+                window.Dispatcher.BeginInvoke(() =>
+                {
+                    try { window.Close(); }
+                    catch (InvalidOperationException) { }
+                });
+            })
+            : default;
+        if (cancellationToken.IsCancellationRequested) return null;
         Show(window);
-        return result;
+        return cancellationToken.IsCancellationRequested ? null : result;
     }
 
     /// <param name="action">What the main button does, as a verb ("ロックする").</param>
@@ -700,20 +747,81 @@ internal static partial class Dialogs
 
     /// <summary>
     /// A small window of settings (a vault's): its heading and <paramref name="body"/> to fill (again whenever what it
-    /// shows changes), "閉じる" at the bottom right. Not shown yet: the caller shows it (ShowDialog).
+    /// shows changes), and a confirm/close button at the bottom right. Not shown yet: the caller shows it (ShowDialog).
     /// </summary>
-    internal static Window Panel(Window? owner, string title, double width, out StackPanel body, out TextBlock heading)
+    internal static Window Panel(Window? owner, string title, double width, out Grid body, out TextBlock heading,
+        string? buttonText = null, Func<Task<bool>>? onConfirmAsync = null, string? buttonAutomationId = null)
     {
         var window = Create(owner, title, width);
-        var close = Action(Loc.T("閉じる"), accent: true);
+        var close = Action(buttonText ?? Loc.T("閉じる"), accent: true);
+        if (buttonAutomationId is not null)
+            System.Windows.Automation.AutomationProperties.SetAutomationId(close, buttonAutomationId);
         close.IsDefault = true;
-        close.Click += (_, _) => window.Close();
-        var content = Content(window, Footer(close));
+        Button? cancelClose = null;
+        if (onConfirmAsync is null)
+        {
+            close.Click += (_, _) => window.Close();
+        }
+        else
+        {
+            var confirming = false;
+            cancelClose = Action(Loc.T("閉じる"), accent: false);
+            cancelClose.Margin = new Thickness(0);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(cancelClose, "PanelCloseButton");
+            cancelClose.Click += (_, _) => { if (!confirming) window.Close(); };
+            window.Closing += (_, e) => { if (confirming) e.Cancel = true; };
+            close.Click += async (_, _) =>
+            {
+                if (confirming) return;
+                confirming = true;
+                close.IsEnabled = false;
+                cancelClose.IsEnabled = false;
+                var shouldClose = false;
+                try
+                {
+                    shouldClose = await onConfirmAsync();
+                }
+                catch (Exception error)
+                {
+                    Message(window, Loc.T("設定できませんでした"), error.Message);
+                }
+                finally
+                {
+                    if (window.Dispatcher.CheckAccess())
+                    {
+                        confirming = false;
+                        close.IsEnabled = true;
+                        cancelClose.IsEnabled = true;
+                        if (shouldClose) window.Close();
+                    }
+                    else
+                    {
+                        await window.Dispatcher.InvokeAsync(() =>
+                        {
+                            confirming = false;
+                            close.IsEnabled = true;
+                            cancelClose.IsEnabled = true;
+                            if (shouldClose) window.Close();
+                        });
+                    }
+                }
+            };
+        }
+        var footer = cancelClose is not null ? Footer((UIElement)cancelClose, close) : Footer(close);
+        footer.Padding = new Thickness(24, 10, 24, 12);
+        var root = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
+        var content = new Grid { Margin = new Thickness(24, 0, 24, 10) };
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         heading = Heading(title);
         content.Children.Add(heading);
-        body = new StackPanel();
+        body = new Grid();
+        Grid.SetRow(body, 1);
         content.Children.Add(body);
-        content.Margin = new Thickness(24, 4, 24, 16);
+        root.Children.Add(content);
+        window.Content = Frame(window, root);
         return window;
     }
 

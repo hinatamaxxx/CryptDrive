@@ -73,7 +73,7 @@ public sealed class DriveApiTests
         }
     }
 
-    private static DriveApi Api(FakeDrive fake) => new(_ => Task.FromResult("token"), fake) { RetryDelay = TimeSpan.FromMilliseconds(1) };
+    private static DriveApi Api(FakeDrive fake) => new(_ => Task.FromResult("token"), fake) { RetryDelay = TimeSpan.FromMilliseconds(1), ChunkSize = 8 * 1024 * 1024 };
 
     private static async Task<byte[]> Upload(FakeDrive fake, int size)
     {
@@ -230,5 +230,36 @@ public sealed class DriveApiTests
         Assert.NotEqual(originalHead, done.HeadRevisionId);
         Assert.Equal(2, original.Revisions.Count);
         Assert.Equal(before, original.Revisions[originalHead!]);
+    }
+
+    [Fact]
+    public async Task DriveApi_sets_HTTP2_on_explicit_requests_uses_16MiB_chunks_and_updates_modifiedTime()
+    {
+        Assert.Equal(16 * 1024 * 1024, DriveApi.UploadChunk);
+
+        var drive = new MemoryDrive();
+        var item = drive.Add(MemoryDrive.RootId, "meta.c9r", false, "hello"u8.ToArray());
+        var seenVersions = new List<(HttpMethod Method, Version Version, HttpVersionPolicy Policy)>();
+        drive.Intercept = (request, _, _) =>
+        {
+            seenVersions.Add((request.Method, request.Version, request.VersionPolicy));
+            return null;
+        };
+
+        var api = drive.Api();
+        var fetched = await api.GetAsync(item.Id, CancellationToken.None);
+        Assert.NotNull(fetched);
+
+        var targetUtc = new DateTime(2024, 5, 15, 12, 34, 56, 789, DateTimeKind.Utc);
+        var updated = await api.SetModifiedTimeAsync(item.Id, targetUtc, CancellationToken.None);
+        Assert.Equal(targetUtc, updated.ModifiedUtc);
+        Assert.Equal(targetUtc, item.Modified);
+
+        Assert.True(seenVersions.Count >= 2);
+        Assert.All(seenVersions, v =>
+        {
+            Assert.Equal(HttpVersion.Version20, v.Version);
+            Assert.Equal(HttpVersionPolicy.RequestVersionOrLower, v.Policy);
+        });
     }
 }

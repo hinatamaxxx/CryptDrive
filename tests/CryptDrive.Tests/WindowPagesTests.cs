@@ -701,12 +701,13 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     Assert.Single(sheetButtons.Select(button => button.MinWidth).Distinct());
                     Assert.True(sheetButtons[0].MinWidth >= sheetButtons.Max(button => CryptDriveWindow.NaturalWidth(button)) - 0.5);
                     Assert.All(sheetButtons, button => Assert.Equal(HorizontalAlignment.Center, button.HorizontalContentAlignment));
-                    // (no line about transfers while none runs: the buttons say it themselves when they are greyed out)
-                    Assert.DoesNotContain(All<TextBlock>(sheet), block => System.Windows.Automation.AutomationProperties.GetAutomationId(block) == "DangerTransferNote");
-                    // Lower than CryptDrive's window (the strip at the top and the footer included).
+                    // (one line is always reserved for DangerTransferNote as Visibility.Hidden when idle so SizeToContent.Height never jumps)
+                    var idleNote = All<TextBlock>(sheet).Single(block => System.Windows.Automation.AutomationProperties.GetAutomationId(block) == "DangerTransferNote");
+                    Assert.Equal(Visibility.Hidden, idleNote.Visibility);
+                    // Fits within a 16:9 1920x1080 @ 150% work area (672 - 32 = 640 DIP) without clipping.
                     var content = (FrameworkElement)dialog.Content;
                     content.Measure(new Size(dialog.Width, double.PositiveInfinity));
-                    Assert.True(content.DesiredSize.Height < 560, $"the vault's settings are {content.DesiredSize.Height:0} px high");
+                    Assert.True(content.DesiredSize.Height <= 640, $"the vault's settings are {content.DesiredSize.Height:0} px high");
                     // (and in one line: "名前を変更する…" at the top ends where the cards' buttons below it end)
                     content.Arrange(new Rect(content.DesiredSize));
                     var edges = sheetButtons.Select(button => button.TranslatePoint(new Point(button.ActualWidth, 0), sheet).X).ToList();
@@ -762,7 +763,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     Assert.NotNull(System.Windows.Shell.WindowChrome.GetWindowChrome(dialog));
                     var captions = All<StackPanel>(dialog).Single(panel => System.Windows.Automation.AutomationProperties.GetAutomationId(panel) == "DialogCaptionButtons");
                     Assert.Equal(["閉じる"], All<Button>(captions).Select(button => System.Windows.Automation.AutomationProperties.GetName(button)));
-                    var settingsButtons = All<Button>(dialog).Where(button => !System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(button) && Words(button) != "閉じる").ToList();
+                    var settingsButtons = All<Button>(dialog).Where(button => !System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(button) && Words(button) != "OK（設定を適用）" && System.Windows.Automation.AutomationProperties.GetAutomationId(button) != "PanelCloseButton").ToList();
                     var words = settingsButtons.Select(Words).ToList();
                     Assert.Equal(["名前を変更する…", "パスワードを変更する…", "回復キーを表示する…", "一覧から削除する…", "保管庫を削除する…"], words);
                     // (buttons of a normal, easy-to-press size; deleting in the danger colour)
@@ -779,7 +780,10 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     Assert.InRange(((SolidColorBrush)delete.Resources["ButtonBackgroundPressed"]).Color.A, hover.Color.A, 0x50);
                     Assert.Equal(System.Windows.Media.Color.FromRgb(0xF8, 0x71, 0x71), CryptDriveWindow.DangerTextColor(dark: true));
                     Assert.Equal(CryptDriveWindow.DangerColor, CryptDriveWindow.DangerTextColor(dark: false));
-                    Assert.Contains(All<Button>(dialog), button => button.Content as string == "閉じる");
+                    Assert.Contains(All<Button>(dialog), button => button.Content as string == "OK（設定を適用）");
+                    var panelCloseButton = All<Button>(dialog).Single(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) == "PanelCloseButton");
+                    Assert.Equal("閉じる", panelCloseButton.Content as string);
+                    Assert.Equal(Dock.Left, DockPanel.GetDock(panelCloseButton));
 
                     // A new name shows at once at the top of the sheet and in the window's title; unlocked, the state says so.
                     (AppSettings.Load() with { Vaults = [vault with { Name = "仕事" }] }).Save();
@@ -789,6 +793,14 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     Assert.Contains(All<TextBlock>(dialog), block => block.Text == "仕事" && System.Windows.Automation.AutomationProperties.GetAutomationId(block) == "VaultSettingsName");
                     Assert.Contains(All<TextBlock>(dialog), block => block.Text == "解錠中");
                     NativeUnlock.Lock(vault);
+
+                    // Bottom-left "閉じる" closes the dialog without mutating settings.
+                    var closed = false;
+                    dialog.Closed += (_, _) => closed = true;
+                    var beforeSettings = AppSettings.Load().Vaults.Single(v => v.Id == vault.Id);
+                    panelCloseButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    Assert.True(closed);
+                    Assert.Equal(beforeSettings, AppSettings.Load().Vaults.Single(v => v.Id == vault.Id));
                 }
                 finally
                 {
@@ -1470,12 +1482,12 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     Assert.Empty(All<TextBox>(document));
                     var texts = All<TextBlock>(document).Select(block => block.Text).ToList();
                     Assert.StartsWith("CryptDrive 本体は商用ソフトウェアであり、オープンソース（MIT ライセンス）ではありません。", texts.First(text => text.Length > 2));
-                    foreach (var name in new[] { ".NET Runtime / WPF", "Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole)", "GitHub Primer Octicons (mark-github-16)", "Google Drive API v3" })
+                    foreach (var name in new[] { ".NET Runtime / WPF / Windows Forms", "Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole, Vanara.Core, Vanara.PInvoke.Cryptography, Vanara.PInvoke.Rpc, Vanara.PInvoke.Security)", "GitHub Primer Octicons (mark-github-16)", "DokanNet (.NET wrapper for Dokan user-mode file system)", "LTRData.Extensions / LTRData.Extensions.Native", "Copyright (c) 2011-2025 Olof Lagerkvist, LTR Data", "Google Drive API v3" })
                         Assert.Contains(name, texts);
                     Assert.DoesNotContain(texts, text => text.Contains("Velopack", StringComparison.OrdinalIgnoreCase));
                     Assert.DoesNotContain(texts, text => text.Contains("T3 Code", StringComparison.OrdinalIgnoreCase));
                     Assert.DoesNotContain("MIT License", texts);
-                    Assert.Contains("外部コンポーネント（.NET / Vanara / GitHub Octicons）の MIT License 原文を表示", texts);
+                    Assert.Contains("外部コンポーネント（.NET / Vanara / GitHub Octicons / DokanNet / LTRData.Extensions）の MIT License 原文を表示", texts);
                     // ① the libraries, ② the specifications, ③ the public references consulted (no code copied), in that order,
                     // each library and reference with its web pages as links.
                     var first = texts.IndexOf("内部で利用している外部コンポーネント（MIT License）");
@@ -1485,19 +1497,20 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     foreach (var name in new[] { "Microsoft Windows-classic-samples — CloudMirror", "ownCloud / Nextcloud / Cryptomator", "Microsoft WinUI 3 (microsoft-ui-xaml)", "Chromium", "yomiyasu (nanaism/yomiyasu)", "アプリアイコン制作参考およびシステム UI フォント" })
                         Assert.Contains(name, texts);
                     var documentLinks = All<TextBlock>(document).SelectMany(block => block.Inlines.OfType<System.Windows.Documents.Hyperlink>()).Select(link => link.NavigateUri.AbsoluteUri).ToList();
-                    foreach (var url in new[] { "https://github.com/dotnet/runtime", "https://github.com/dotnet/wpf", "https://github.com/dahall/Vanara",
+                    foreach (var url in new[] { "https://github.com/dotnet/runtime", "https://github.com/dotnet/wpf", "https://github.com/dotnet/winforms", "https://github.com/dahall/Vanara",
                                  "https://docs.cryptomator.org/security/vault/", "https://developers.google.com/drive/api/v3/about-sdk",
                                  "https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/CloudMirror", "https://github.com/owncloud/client",
                                  "https://github.com/nextcloud/desktop", "https://github.com/microsoft/microsoft-ui-xaml", "https://chromium.googlesource.com/chromium/src",
                                  "https://github.com/nanaism/yomiyasu", "https://github.com/RianStudio/app_logo_design_skill",
                                  "https://github.com/sergiobanhos/generate-icons", "https://github.com/microsoft/fluentui-system-icons",
-                                 "https://github.com/primer/octicons" })
+                                 "https://github.com/primer/octicons", "https://github.com/dokan-dev/dokan-dotnet",
+                                 "https://github.com/LTRData/Library" })
                         Assert.Contains(url, documentLinks);
                     Assert.DoesNotContain("https://github.com/velopack/velopack", documentLinks);
                     Assert.All(documentLinks, url => Assert.StartsWith("https://", url));
                     // THIRD-PARTY-NOTICES.txt matches the Store-only 3-section structure (no Velopack, no Section 4).
                     var noticesText = CryptDriveWindow.EmbeddedText("THIRD-PARTY-NOTICES.txt");
-                    foreach (var part in new[] { "1. Third-Party Libraries Used (MIT License)", "2. Public Specifications Implemented Independently in C#", "3. Reference Samples, Open-Source Findings, UI & Icon Design References", "Generate-AppIcon.ps1", "microsoft-ui-xaml", "nanaism/yomiyasu", "RianStudio/app_logo_design_skill", "Invertocat", "https://github.com/primer/octicons" })
+                    foreach (var part in new[] { "1. Third-Party Libraries Used (MIT License)", "2. Public Specifications Implemented Independently in C#", "3. Reference Samples, Open-Source Findings, UI & Icon Design References", "Generate-AppIcon.ps1", "microsoft-ui-xaml", "nanaism/yomiyasu", "RianStudio/app_logo_design_skill", "Invertocat", "https://github.com/primer/octicons", "DokanNet", "https://github.com/dokan-dev/dokan-dotnet", "LTRData.Extensions / LTRData.Extensions.Native", "Copyright (c) 2011-2025 Olof Lagerkvist, LTR Data", "https://github.com/LTRData/Library" })
                         Assert.Contains(part, noticesText);
                     Assert.DoesNotContain("Velopack", noticesText, StringComparison.OrdinalIgnoreCase);
                     Assert.DoesNotContain("4. Development Architecture", noticesText, StringComparison.OrdinalIgnoreCase);
@@ -1658,12 +1671,17 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                             Assert.False(button.IsEnabled, id);
                             Assert.Equal("ファイルの転送・アップロードが終わるまで実行できません", button.ToolTip);
                         }
-                        Assert.Equal("※ファイルの転送やアップロードが完了するまで、どちらも実行できません。",
-                            All<TextBlock>(dialog).Single(block => System.Windows.Automation.AutomationProperties.GetAutomationId(block) == "DangerTransferNote").Text);
+                        var busyNote = All<TextBlock>(dialog).Single(block => System.Windows.Automation.AutomationProperties.GetAutomationId(block) == "DangerTransferNote");
+                        Assert.Equal(Visibility.Visible, busyNote.Visibility);
+                        Assert.Equal("※ファイルの転送やアップロードが完了するまで、どちらも実行できません。", busyNote.Text);
+                        var busyContent = (FrameworkElement)dialog.Content;
+                        busyContent.Measure(new Size(dialog.Width, double.PositiveInfinity));
+                        var busyHeight = busyContent.DesiredSize.Height;
+                        Assert.True(busyHeight <= 640, $"busy vault settings height {busyHeight:0.0} > 640 DIP");
                     }
                     finally { window.CloseVaultSettingsForTesting(); }
 
-                    // Done: nothing moves any more, and both can be pressed again.
+                    // Done: nothing moves any more, and both can be pressed again (height stays 0.0 DIP invariant with SizeToContent.Height).
                     running.SetResult();
                     Wait(job.Finished.ContinueWith(_ => true, TaskScheduler.Default));
                     Assert.False(window.IsVaultBusyWithTransfers(vault.Id));
@@ -1671,8 +1689,11 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     dialog = window.BuildVaultSettingsWindow(vault.Id)!;
                     try
                     {
+                        Assert.Equal(SizeToContent.Height, dialog.SizeToContent);
                         Assert.All(All<Button>(dialog).Where(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) is "RemoveVaultButton" or "DeleteVaultButton"),
                             button => Assert.True(button.IsEnabled));
+                        var idleNote = All<TextBlock>(dialog).Single(block => System.Windows.Automation.AutomationProperties.GetAutomationId(block) == "DangerTransferNote");
+                        Assert.Equal(Visibility.Hidden, idleNote.Visibility);
                     }
                     finally { window.CloseVaultSettingsForTesting(); }
 
@@ -2800,6 +2821,90 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     [Fact]
+    public void ComeToFront_SkipsHiddenWindowRestoresMinimizedAndBringForwardKeepsMainHiddenBehindStandaloneWizard()
+    {
+        Directory.CreateDirectory(_root);
+        AppSettings.PathForTesting.Value = Path.Combine(_root, "come-to-front-settings.json");
+        new AppSettings().Save();
+        var prevClientFile = Google.GoogleAuth.ClientFileForTesting.Value;
+        var prevSignedIn = Google.GoogleAccount.SignedInForTesting.Value;
+        var prevAccounts = Google.GoogleAccounts.ForTesting.Value;
+        Google.GoogleAuth.ClientFileForTesting.Value = Path.Combine(_root, "missing-client.json");
+        Google.GoogleAccount.SignedInForTesting.Value = null;
+        Google.GoogleAccounts.ForTesting.Value = new Google.GoogleAccountRegistry(null, null);
+        try
+        {
+            OnSta(() =>
+            {
+                Loc.SetForTesting(Loc.Source);
+                var prevShow = Dialogs.ShowForTesting;
+                var main = NewWindow();
+                Window? standalone = null;
+                try
+                {
+                    Dialogs.ShowForTesting = _ => { };
+
+                    // 1. ComeToFront is a safe no-op on a non-visible window (does not show or change WindowState).
+                    standalone = new Window { Width = 140, Height = 90, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000, WindowState = WindowState.Minimized };
+                    CryptDriveWindow.ComeToFront(standalone);
+                    Assert.False(standalone.IsVisible);
+                    Assert.Equal(WindowState.Minimized, standalone.WindowState);
+
+                    // 2. ComeToFront restores WindowState.Minimized to WindowState.Normal when the window is visible.
+                    standalone.Show();
+                    standalone.WindowState = WindowState.Minimized;
+                    Assert.True(standalone.IsVisible);
+                    CryptDriveWindow.ComeToFront(standalone);
+                    Assert.Equal(WindowState.Normal, standalone.WindowState);
+                    standalone.Close();
+                    standalone = null;
+
+                    // 3. When main is hidden while the standalone Google Setup Wizard is visible, BringForwardFromBrowser()
+                    //    must NOT unhide main and must restore/bring forward the standalone wizard instead.
+                    var wizardChecked = false;
+                    Dialogs.ShowForTesting = dialog =>
+                    {
+                        dialog.ShowActivated = false;
+                        dialog.ShowInTaskbar = false;
+                        dialog.Left = -20000;
+                        dialog.Top = -20000;
+                        dialog.Show();
+                        dialog.WindowState = WindowState.Minimized;
+                        Assert.False(main.IsVisible);
+                        Assert.True(dialog.IsVisible);
+
+                        main.BringForwardFromBrowser();
+
+                        Assert.False(main.IsVisible);
+                        Assert.Equal(WindowState.Normal, dialog.WindowState);
+                        Assert.Same(dialog, main.TopmostBrowserReturnTarget([main, dialog]));
+                        wizardChecked = true;
+                        dialog.Close();
+                    };
+
+                    main.ShowGoogleSetupWizardDialog(standaloneFirstWindow: true);
+                    Assert.True(wizardChecked);
+                    Assert.False(main.IsVisible);
+                }
+                finally
+                {
+                    Dialogs.ShowForTesting = prevShow;
+                    standalone?.Close();
+                    main.AllowClose = true;
+                    main.Close();
+                }
+            });
+        }
+        finally
+        {
+            Google.GoogleAuth.ClientFileForTesting.Value = prevClientFile;
+            Google.GoogleAccount.SignedInForTesting.Value = prevSignedIn;
+            Google.GoogleAccounts.ForTesting.Value = prevAccounts;
+            Reset();
+        }
+    }
+
+    [Fact]
     public void DriveVaultsPopupSupportsMultiSelectImportAndKeepsSelectionOnFirstCancel()
     {
         Directory.CreateDirectory(_root);
@@ -3872,6 +3977,114 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                 owner.Close();
             }
         });
+    }
+
+    [Fact]
+    public void BuildVaultSettingsWindow_uses_Grid_star_row_so_ScrollViewer_stays_bounded_and_scrolls_to_DeleteVaultButton()
+    {
+        var (vault, _) = Setup();
+        // Add a preceding vault so index > 0 ("いちばん上に移す" row is rendered too: worst-case unlocked usable height).
+        var firstVault = new VaultProfile
+        {
+            Name = "FirstVault",
+            EncryptedFolder = VaultStorage.GoogleDrivePrefix + "first-" + Guid.NewGuid().ToString("N"),
+            DrivePath = "/My Drive/CryptDrive/FirstVault",
+            ExplorerSync = true,
+            SyncFolder = Path.Combine(_root, "explorer", "FirstVault")
+        };
+        new AppSettings { Vaults = [firstVault, vault] }.Save();
+        Windows.StoreLicense.LicensedForTesting.Value = true;
+        Windows.DokanUsbDriveProvider.DriverInstalledForTesting.Value = true;
+        try
+        {
+            OnSta(() =>
+            {
+                Loc.SetForTesting(Loc.Source);
+                var window = NewWindow();
+                try
+                {
+                    var dialog = window.BuildVaultSettingsWindow(vault.Id)!;
+                    try
+                    {
+                        var scroll = ById<ScrollViewer>(dialog, "VaultSettingsScroll");
+                        var applyBtn = ById<Button>(dialog, "VaultSettingsApplyButton");
+                        var deleteBtn = ById<Button>(dialog, "DeleteVaultButton");
+                        var usbToggle = ById<ToggleButton>(dialog, "UsbDriveMountToggle");
+                        var subOptions = ById<StackPanel>(dialog, "UsbDriveSubOptions");
+
+                        // Dialogs.Panel must place VaultSettingsScroll inside a Grid (star-row), never an unbounded StackPanel.
+                        var bodyContainer = Assert.IsType<Grid>(scroll.Parent);
+                        var contentGrid = Assert.IsType<Grid>(bodyContainer.Parent);
+                        Assert.Equal(2, contentGrid.RowDefinitions.Count);
+                        Assert.Equal(GridUnitType.Auto, contentGrid.RowDefinitions[0].Height.GridUnitType);
+                        Assert.Equal(GridUnitType.Star, contentGrid.RowDefinitions[1].Height.GridUnitType);
+                        Assert.True(double.IsPositiveInfinity(scroll.MaxHeight));
+                        Assert.True(dialog.MaxHeight >= 320);
+
+                        var root = (FrameworkElement)dialog.Content;
+
+                        // Full natural height (with moves + Security + all 3 Virtual USB rows + Danger) fits <= 640 DIP with zero height delta on toggle.
+                        const double fhd150MaxHeight = 672 - 2 * CryptDriveWindow.ScreenMargin;
+                        Assert.Contains(All<Button>(dialog), b => Words(b) == "いちばん上に移す");
+                        Assert.Equal(Visibility.Visible, subOptions.Visibility);
+                        root.Measure(new Size(dialog.Width, double.PositiveInfinity));
+                        var naturalHeightOff = root.DesiredSize.Height;
+                        output.WriteLine($"VaultSettings natural DesiredSize.Height (all rows + moves): {naturalHeightOff:0.0} DIP (width={dialog.Width:0.0})");
+                        Assert.True(naturalHeightOff <= fhd150MaxHeight, $"natural desired {naturalHeightOff:0.0} > {fhd150MaxHeight}");
+
+                        usbToggle.IsChecked = true;
+                        usbToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        root.InvalidateMeasure();
+                        root.Measure(new Size(dialog.Width, double.PositiveInfinity));
+                        Assert.Equal(naturalHeightOff, root.DesiredSize.Height);
+
+                        usbToggle.IsChecked = false;
+                        usbToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        root.InvalidateMeasure();
+                        root.Measure(new Size(dialog.Width, double.PositiveInfinity));
+                        Assert.Equal(naturalHeightOff, root.DesiredSize.Height);
+
+                        // On 16:9 1920x1080 @ 150% (work area 672 DIP -> MaxHeight 640 DIP): fits cleanly within MaxHeight, apply button visible, no vertical scrollbar.
+                        root.Measure(new Size(dialog.Width, fhd150MaxHeight));
+                        root.Arrange(new Rect(0, 0, dialog.Width, root.DesiredSize.Height));
+                        root.UpdateLayout();
+                        Assert.True(root.DesiredSize.Height <= fhd150MaxHeight, $"root desired {root.DesiredSize.Height:0.0} > {fhd150MaxHeight}");
+                        Assert.Equal(Visibility.Collapsed, scroll.ComputedVerticalScrollBarVisibility);
+                        var applyBottom = applyBtn.TranslatePoint(new Point(0, applyBtn.ActualHeight), root).Y;
+                        Assert.True(applyBottom <= fhd150MaxHeight + 0.5, $"apply button bottom {applyBottom:0.0} clipped past {fhd150MaxHeight}");
+
+                        // On a short 480 DIP screen: ScrollViewer viewport is strictly bounded above the footer and scrolls to DeleteVaultButton.
+                        const double shortMaxHeight = 480;
+                        root.Measure(new Size(dialog.Width, shortMaxHeight));
+                        root.Arrange(new Rect(0, 0, dialog.Width, shortMaxHeight));
+                        root.UpdateLayout();
+                        Assert.True(root.DesiredSize.Height <= shortMaxHeight + 0.5, $"short desired {root.DesiredSize.Height:0.0} > {shortMaxHeight}");
+                        Assert.True(scroll.ViewportHeight > 0 && scroll.ViewportHeight < scroll.ExtentHeight,
+                            $"expected scrollable viewport ({scroll.ViewportHeight:0.0} < {scroll.ExtentHeight:0.0})");
+                        var applyBottomShort = applyBtn.TranslatePoint(new Point(0, applyBtn.ActualHeight), root).Y;
+                        Assert.True(applyBottomShort <= shortMaxHeight + 0.5, $"apply button clipped on short screen ({applyBottomShort:0.0} > {shortMaxHeight})");
+
+                        scroll.ScrollToBottom();
+                        root.UpdateLayout();
+                        var deleteBottomInScroll = deleteBtn.TranslatePoint(new Point(0, deleteBtn.ActualHeight), scroll).Y;
+                        Assert.True(deleteBottomInScroll <= scroll.ActualHeight + 1.0,
+                            $"DeleteVaultButton bottom ({deleteBottomInScroll:0.0}) should be scrolled into view (<= {scroll.ActualHeight:0.0})");
+                    }
+                    finally { window.CloseVaultSettingsForTesting(); }
+                }
+                finally
+                {
+                    window.AllowClose = true;
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            Windows.DokanUsbDriveProvider.DriverInstalledForTesting.Value = null;
+            Windows.StoreLicense.LicensedForTesting.Value = null;
+            Reset();
+        }
     }
 
     private static void Reset()

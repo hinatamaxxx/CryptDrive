@@ -62,10 +62,17 @@ public sealed class DriveVaultStorage : IVaultStorage
     private readonly ConcurrentDictionary<string, long> _forgotten = new(StringComparer.Ordinal);
     /// <summary>Folders this PC made itself a moment ago (when): no other PC can have put anything into them yet.</summary>
     private readonly ConcurrentDictionary<string, long> _made = new(StringComparer.Ordinal);
-    /// <summary>Listings under way, so callers asking for the same folder at once share one request.</summary>
-    private readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<StorageEntry>>>> _listing = new(StringComparer.Ordinal);
+    /// <summary>Listings under way, keyed by folder and its cache epoch so callers after a mutation never piggyback onto a stale listing.</summary>
+    private readonly ConcurrentDictionary<(string Directory, long Epoch), Lazy<Task<IReadOnlyList<StorageEntry>>>> _listing = new();
     /// <summary>Folders being made, so callers needing the same new folder at once make it once.</summary>
     private readonly ConcurrentDictionary<string, Lazy<Task<DriveItem>>> _making = new(StringComparer.Ordinal);
+    private readonly object _cacheGate = new();
+    private readonly Dictionary<string, long> _dirEpoch = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _itemEpoch = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _lastListedStamp = new(StringComparer.Ordinal);
+    private long _epochCounter;
+    private long _globalEpoch;
+    private long _lastListedFloor;
     private readonly SemaphoreSlim _changes = new(1, 1);
     private long _stamp;
     private string? _pageToken;
@@ -137,18 +144,150 @@ public sealed class DriveVaultStorage : IVaultStorage
 
     // ---------------------------------------------------------------- what is remembered
 
-    private void Remember(string path, DriveItem? item, IReadOnlyList<DriveItem>? copies = null)
+    private long DirEpoch(string directory)
     {
-        if (_items.TryGetValue(path, out var old) && old is not null && old.Id != item?.Id)
+        lock (_cacheGate) return DirEpochLocked(directory);
+    }
+
+    internal long DirEpochForTesting(string directory) => DirEpoch(directory);
+
+    internal int DirEpochCountForTesting { get { lock (_cacheGate) return _dirEpoch.Count; } }
+
+    private long DirEpochLocked(string directory) =>
+        _dirEpoch.TryGetValue(directory, out var epoch) && epoch > _globalEpoch ? epoch : _globalEpoch;
+
+    private void TouchDirectoryEpochLocked(string directory)
+    {
+        if (_dirEpoch.Count >= MaxDirEpochEntries && !_dirEpoch.ContainsKey(directory))
         {
-            // The id that was here no longer is (unless it went to another path meanwhile: a move), and what was
-            // remembered below it was that item's.
-            _paths.TryRemove(new KeyValuePair<string, string>(old.Id, path));
-            if (old.IsFolder) DropBelow(path);
+            TouchGlobalEpochLocked();
+            return;
         }
-        if (_copies.TryRemove(path, out var before))
-            foreach (var copy in before) _paths.TryRemove(new KeyValuePair<string, string>(copy.Id, path));
+        _dirEpoch[directory] = ++_epochCounter;
+    }
+
+    private void TouchGlobalEpochLocked()
+    {
+        _globalEpoch = ++_epochCounter;
+        _lastListedFloor = _globalEpoch;
+        _dirEpoch.Clear();
+        _lastListedStamp.Clear();
+    }
+
+    private long LastListedStampLocked(string directory) =>
+        Math.Max(_lastListedStamp.GetValueOrDefault(directory), _lastListedFloor);
+
+    private void RecordListedStampLocked(string directory, bool deferPrune = false)
+    {
+        _lastListedStamp[directory] = ++_epochCounter;
+        if (!deferPrune && _lastListedStamp.Count > MaxListedStampEntries)
+            PruneListedStampsLocked();
+    }
+
+    private void PruneListedStampsLocked()
+    {
+        if (_lastListedStamp.Count <= MaxListedStampEntries) return;
+        var removeCount = _lastListedStamp.Count - (MaxListedStampEntries / 2);
+        foreach (var pair in _lastListedStamp.OrderBy(p => p.Value).Take(removeCount).ToArray())
+        {
+            if (pair.Value > _lastListedFloor) _lastListedFloor = pair.Value;
+            _lastListedStamp.Remove(pair.Key);
+        }
+    }
+
+    private bool ParentMatchesForCommitLocked(string path, string expectedParentId)
+    {
+        var parentPath = VaultStorage.Parent(path);
+        return !_forgotten.ContainsKey(parentPath)
+            && _items.TryGetValue(parentPath, out var currentParent)
+            && currentParent is { IsFolder: true }
+            && (currentParent.Id == expectedParentId || FoldersOf(parentPath, currentParent).Any(f => f.Id == expectedParentId));
+    }
+
+    private bool RememberCommittedIfParentLive(string path, DriveItem item, string expectedParentId, bool markNewEmptyFolder = false)
+    {
+        lock (_cacheGate)
+        {
+            if (!ParentMatchesForCommitLocked(path, expectedParentId))
+            {
+                var parentPath = VaultStorage.Parent(path);
+                DropLocked(path, bumpSelfAndBelow: true, bumpParent: true);
+                MarkForgottenLocked(path);
+                _listed.TryRemove(parentPath, out _);
+                return false;
+            }
+            _forgotten.TryRemove(path, out _);
+            RememberLocked(path, item, null, bumpParentEpoch: true);
+            if (markNewEmptyFolder)
+            {
+                _listed[path] = 0;
+                _made[path] = Environment.TickCount64;
+            }
+            return true;
+        }
+    }
+
+    private static bool SameFolderCopyIds(IReadOnlyList<DriveItem>? prevCopies, string? winnerId, IReadOnlyList<DriveItem>? nextCopies)
+    {
+        HashSet<string>? prevIds = null;
+        if (prevCopies is not null)
+        {
+            foreach (var copy in prevCopies)
+                if (copy.IsFolder && copy.Id != winnerId)
+                    (prevIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(copy.Id);
+        }
+        HashSet<string>? nextIds = null;
+        if (nextCopies is not null)
+        {
+            foreach (var copy in nextCopies)
+                if (copy.IsFolder && copy.Id != winnerId)
+                    (nextIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(copy.Id);
+        }
+        if (prevIds is null) return nextIds is null;
+        return nextIds is not null && prevIds.SetEquals(nextIds);
+    }
+
+    private static bool SameFolderSet(IEnumerable<DriveItem> currentFolders, IReadOnlyList<string> expectedIds)
+    {
+        var currentIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var folder in currentFolders) currentIds.Add(folder.Id);
+        return currentIds.SetEquals(expectedIds);
+    }
+
+    private void RememberLocked(string path, DriveItem? item, IReadOnlyList<DriveItem>? copies, bool bumpParentEpoch)
+    {
+        var beforeCopies = _copies.TryRemove(path, out var before) ? before : null;
+        if (beforeCopies is not null)
+            foreach (var copy in beforeCopies) _paths.TryRemove(new KeyValuePair<string, string>(copy.Id, path));
+        if (_items.TryGetValue(path, out var old) && old is not null)
+        {
+            if (old.Id != item?.Id)
+            {
+                // The id that was here no longer is (unless it went to another path meanwhile: a move), and what was
+                // remembered below it was that item's.
+                _paths.TryRemove(new KeyValuePair<string, string>(old.Id, path));
+                if (old.IsFolder)
+                {
+                    DropBelowLocked(path, bumpEpoch: true);
+                    _listed.TryRemove(path, out _);
+                    _made.TryRemove(path, out _);
+                    if (path.Length == 0) TouchGlobalEpochLocked();
+                    else TouchDirectoryEpochLocked(path);
+                }
+            }
+            else if (old.IsFolder && item is { IsFolder: true } && !SameFolderCopyIds(beforeCopies, item.Id, copies))
+            {
+                DropBelowLocked(path, bumpEpoch: true);
+                _listed.TryRemove(path, out _);
+                _made.TryRemove(path, out _);
+                if (path.Length == 0) TouchGlobalEpochLocked();
+                else TouchDirectoryEpochLocked(path);
+            }
+        }
+        if (bumpParentEpoch && path.Length > 0) TouchDirectoryEpochLocked(VaultStorage.Parent(path));
         _items[path] = item;
+        if (bumpParentEpoch) _itemEpoch[path] = ++_epochCounter;
+        else if (!_itemEpoch.ContainsKey(path)) _itemEpoch[path] = _epochCounter;
         _opened.TryRemove(path, out _);
         if (item is null) return;
         _paths[item.Id] = path;
@@ -162,6 +301,9 @@ public sealed class DriveVaultStorage : IVaultStorage
     private const int MaxSmallFileBytes = 16 * 1024;
     private const int MaxCheckedAtEntries = 20_000;
     private const int MaxOpenedEntries = 4_096;
+    private const int MaxDirEpochEntries = 4_096;
+    private const int MaxListedStampEntries = 16_384;
+    private const int MaxListEpochRetries = 3;
     private const long TrashConsistencyMs = 60_000;
     private const long MoveConsistencyMs = 30_000;
 
@@ -272,8 +414,16 @@ public sealed class DriveVaultStorage : IVaultStorage
             RememberChecked(item.Id);
             return item;
         }
-        MarkForgotten(path);
-        if (path.Length > 0) _listed.TryRemove(VaultStorage.Parent(path), out _);
+        lock (_cacheGate)
+        {
+            MarkForgottenLocked(path);
+            if (item.IsFolder) TouchDirectoryEpochLocked(path);
+            if (path.Length > 0)
+            {
+                _listed.TryRemove(VaultStorage.Parent(path), out _);
+                TouchDirectoryEpochLocked(VaultStorage.Parent(path));
+            }
+        }
         return await ItemAsync(path, cancellationToken).ConfigureAwait(false);
     }
 
@@ -305,22 +455,48 @@ public sealed class DriveVaultStorage : IVaultStorage
     /// <summary>Forgets a path and everything under it: the next look-up asks Google for it by name.</summary>
     public void Forget(string path)
     {
-        MarkForgotten(path);
-        Drop(path);
-        if (path.Length > 0) _listed.TryRemove(VaultStorage.Parent(path), out _);
-        for (var ancestor = VaultStorage.Parent(path); ancestor.Length > 0; ancestor = VaultStorage.Parent(ancestor))
+        lock (_cacheGate)
         {
-            if (_items.TryGetValue(ancestor, out var existing) && existing is { IsFolder: true }) break;
-            MarkForgotten(ancestor);
-            _listed.TryRemove(VaultStorage.Parent(ancestor), out _);
+            DropLocked(path, bumpSelfAndBelow: true, bumpParent: true);
+            MarkForgottenLocked(path);
+            if (path.Length > 0) _listed.TryRemove(VaultStorage.Parent(path), out _);
+            for (var ancestor = VaultStorage.Parent(path); ancestor.Length > 0; ancestor = VaultStorage.Parent(ancestor))
+            {
+                if (_items.TryGetValue(ancestor, out var existing) && existing is { IsFolder: true }) break;
+                MarkForgottenLocked(ancestor);
+                _listed.TryRemove(VaultStorage.Parent(ancestor), out _);
+                TouchDirectoryEpochLocked(ancestor);
+                TouchDirectoryEpochLocked(VaultStorage.Parent(ancestor));
+            }
         }
     }
 
     /// <summary>The next look at the path asks Google by name (what is remembered below it stays).</summary>
     private void MarkForgotten(string path)
     {
+        lock (_cacheGate) MarkForgottenLocked(path);
+    }
+
+    private void MarkForgottenLocked(string path)
+    {
         _forgotten[path] = Interlocked.Increment(ref _stamp);
         _opened.TryRemove(path, out _);
+    }
+
+    /// <summary>Records a confirmed live mismatch: forgets <paramref name="path"/> and invalidates its parent listing epoch.</summary>
+    private void InvalidateMismatchedItem(string path)
+    {
+        lock (_cacheGate)
+        {
+            MarkForgottenLocked(path);
+            if (path.Length > 0)
+            {
+                _listed.TryRemove(VaultStorage.Parent(path), out _);
+                TouchDirectoryEpochLocked(VaultStorage.Parent(path));
+            }
+            if (_items.TryGetValue(path, out var existing) && existing is { IsFolder: true })
+                TouchDirectoryEpochLocked(path);
+        }
     }
 
     private static bool AtOrUnder(string key, string path) =>
@@ -330,22 +506,76 @@ public sealed class DriveVaultStorage : IVaultStorage
         path.Length == 0 ? key.Length > 0 : key.Length > path.Length && key[path.Length] == '/' && key.StartsWith(path, StringComparison.Ordinal);
 
     /// <summary>Drops what is remembered about a path and everything under it.</summary>
-    private void Drop(string path) => DropWhere(key => AtOrUnder(key, path));
-
-    private void DropBelow(string path) => DropWhere(key => Under(key, path));
-
-    private void DropWhere(Func<string, bool> gone)
+    private void DropLocked(string path, bool bumpSelfAndBelow, bool bumpParent)
     {
-        foreach (var key in _opened.Keys.Where(gone).ToArray()) _opened.TryRemove(key, out _);
+        var isKnownFile = path.Length > 0
+            && _items.TryGetValue(path, out var existing) && existing is { IsFolder: false }
+            && !_listed.ContainsKey(path) && !_made.ContainsKey(path);
+        DropWhereLocked(key => AtOrUnder(key, path), path, bumpSelfAndBelow, bumpParent);
+        if (path.Length == 0)
+        {
+            if (bumpSelfAndBelow) TouchGlobalEpochLocked();
+            return;
+        }
+        if (bumpSelfAndBelow && !isKnownFile) TouchDirectoryEpochLocked(path);
+        if (bumpParent) TouchDirectoryEpochLocked(VaultStorage.Parent(path));
+    }
+
+    private void DropBelowLocked(string path, bool bumpEpoch)
+    {
+        DropWhereLocked(key => Under(key, path), path, bumpSelfAndBelow: bumpEpoch, bumpParent: false);
+        if (!bumpEpoch) return;
+        if (path.Length == 0) TouchGlobalEpochLocked();
+        else TouchDirectoryEpochLocked(path);
+    }
+
+    private void DropWhereLocked(Func<string, bool> gone, string rootPath, bool bumpSelfAndBelow, bool bumpParent)
+    {
+        void TouchFolder(string key)
+        {
+            if (!bumpSelfAndBelow) return;
+            if (key.Length == 0) TouchGlobalEpochLocked();
+            else TouchDirectoryEpochLocked(key);
+        }
+        void TouchParentOf(string key)
+        {
+            if (key.Length == 0) return;
+            if (key == rootPath)
+            {
+                if (bumpParent) TouchDirectoryEpochLocked(VaultStorage.Parent(key));
+            }
+            else if (bumpSelfAndBelow)
+            {
+                TouchDirectoryEpochLocked(VaultStorage.Parent(key));
+            }
+        }
+        foreach (var key in _forgotten.Keys.Where(gone).ToArray())
+            _forgotten.TryRemove(key, out _);
+        foreach (var key in _opened.Keys.Where(gone).ToArray())
+            if (_opened.TryRemove(key, out _)) TouchParentOf(key);
         foreach (var key in _items.Keys.Where(gone).ToArray())
-            if (_items.TryRemove(key, out var item) && item is not null) _paths.TryRemove(new KeyValuePair<string, string>(item.Id, key));
+            if (_items.TryRemove(key, out var item))
+            {
+                _itemEpoch.Remove(key);
+                if (item is not null) _paths.TryRemove(new KeyValuePair<string, string>(item.Id, key));
+                if (item is { IsFolder: true } || key.Length == 0) TouchFolder(key);
+                TouchParentOf(key);
+            }
         foreach (var key in _copies.Keys.Where(gone).ToArray())
             if (_copies.TryRemove(key, out var copies))
+            {
                 foreach (var copy in copies) _paths.TryRemove(new KeyValuePair<string, string>(copy.Id, key));
-        foreach (var key in _rivals.Keys.Where(gone).ToArray()) _rivals.TryRemove(key, out _);
-        foreach (var key in _conflictOf.Keys.Where(gone).ToArray()) _conflictOf.TryRemove(key, out _);
-        foreach (var key in _listed.Keys.Where(gone).ToArray()) _listed.TryRemove(key, out _);
-        foreach (var key in _made.Keys.Where(gone).ToArray()) _made.TryRemove(key, out _);
+                if (copies.Any(copy => copy.IsFolder)) TouchFolder(key);
+                TouchParentOf(key);
+            }
+        foreach (var key in _rivals.Keys.Where(gone).ToArray())
+            if (_rivals.TryRemove(key, out _)) TouchParentOf(key);
+        foreach (var key in _conflictOf.Keys.Where(gone).ToArray())
+            if (_conflictOf.TryRemove(key, out _)) TouchParentOf(key);
+        foreach (var key in _listed.Keys.Where(gone).ToArray())
+            if (_listed.TryRemove(key, out _)) { TouchFolder(key); TouchParentOf(key); }
+        foreach (var key in _made.Keys.Where(gone).ToArray())
+            if (_made.TryRemove(key, out _)) { TouchFolder(key); TouchParentOf(key); }
     }
 
     // ---------------------------------------------------------------- several items of one name
@@ -398,25 +628,59 @@ public sealed class DriveVaultStorage : IVaultStorage
         return dot > 0 ? $"{item.Name[..dot]} (conflict {item.Id}){item.Name[dot..]}" : $"{item.Name} (conflict {item.Id})";
     }
 
-    /// <summary>Takes in what has the name of <paramref name="path"/> now (nothing: null), with its rivals under their own paths.</summary>
-    private void RememberNamed(string path, Named? named)
+    private static bool SameCachedItem(DriveItem current, DriveItem previous) =>
+        current.Id == previous.Id && current.Name == previous.Name && current.ParentId == previous.ParentId &&
+        current.ModifiedUtc == previous.ModifiedUtc && StillAsLooked(current, previous);
+
+    private bool HasRememberedChangeLocked(string path, Named? resolved)
+    {
+        var hadItem = _items.TryGetValue(path, out var prev);
+        if (resolved is null)
+            return (hadItem && prev is not null) || (!hadItem && !_listed.ContainsKey(VaultStorage.Parent(path))) || _rivals.ContainsKey(path) || _copies.ContainsKey(path);
+        if (!hadItem || prev is null || !SameCachedItem(resolved.Entry, prev))
+            return true;
+        var prevCopies = _copies.GetValueOrDefault(path);
+        if ((prevCopies?.Count ?? 0) != resolved.Copies.Count) return true;
+        if (prevCopies is { Count: > 0 })
+        {
+            for (var i = 0; i < prevCopies.Count; i++)
+                if (!SameCachedItem(resolved.Copies[i], prevCopies[i]))
+                    return true;
+        }
+        var prevRivals = _rivals.GetValueOrDefault(path);
+        if ((prevRivals?.Count ?? 0) != resolved.Rivals.Count) return true;
+        if (prevRivals is { Count: > 0 })
+        {
+            var directory = VaultStorage.Parent(path);
+            for (var i = 0; i < prevRivals.Count; i++)
+            {
+                var expectedRivalPath = VaultStorage.Combine(directory, RivalName(resolved.Rivals[i]));
+                if (prevRivals[i] != expectedRivalPath) return true;
+                if (!_items.TryGetValue(expectedRivalPath, out var prevRival) || prevRival is null || !SameCachedItem(resolved.Rivals[i], prevRival))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private void RememberNamedLocked(string path, Named? named, bool bumpParentEpoch)
     {
         var before = _rivals.TryRemove(path, out var old) ? old : [];
         var now = new List<string>();
-        if (named is null) Remember(path, null);
+        if (named is null) RememberLocked(path, null, null, bumpParentEpoch);
         else
         {
-            Remember(path, named.Entry, named.Copies);
+            RememberLocked(path, named.Entry, named.Copies, bumpParentEpoch);
             var directory = VaultStorage.Parent(path);
             foreach (var rival in named.Rivals)
             {
                 var rivalPath = VaultStorage.Combine(directory, RivalName(rival));
-                Remember(rivalPath, rival);
+                RememberLocked(rivalPath, rival, null, bumpParentEpoch);
                 _conflictOf[rivalPath] = path;
                 now.Add(rivalPath);
             }
         }
-        foreach (var gone in before.Except(now, StringComparer.Ordinal)) Drop(gone);
+        foreach (var gone in before.Except(now, StringComparer.Ordinal)) DropLocked(gone, bumpSelfAndBelow: true, bumpParent: bumpParentEpoch);
         if (now.Count > 0) _rivals[path] = now;
     }
 
@@ -444,6 +708,133 @@ public sealed class DriveVaultStorage : IVaultStorage
         Unknown
     }
 
+    private (DriveItem? Item, DriveItem? Parent, IReadOnlyList<DriveItem> Copies, Presence Presence) SnapshotResolvedLocked(string path, DriveItem? item, DriveItem? parent)
+    {
+        if (item is null) return (null, parent, [], Presence.Absent);
+        var copies = (_copies.GetValueOrDefault(path) ?? [])
+            .Where(c => c.Id == item.Id || (item.IsFolder ? c.IsFolder : SameContent(c, item)))
+            .ToArray();
+        var presence = _rivals.ContainsKey(path) ? Presence.Ambiguous : Presence.Found;
+        return (item, parent, copies, presence);
+    }
+
+    private async Task<(DriveItem? Item, DriveItem? Parent, IReadOnlyList<DriveItem> Copies, Presence Presence)> ResolveForgottenWithParentAsync(
+        string path, DriveItem? initialParent, long stamp, CancellationToken token, bool throwOnIndeterminateParent)
+    {
+        if (path.Length == 0)
+        {
+            var root = await ItemAsync("", token).ConfigureAwait(false);
+            lock (_cacheGate) return SnapshotResolvedLocked("", root, root);
+        }
+        var parentPath = VaultStorage.Parent(path);
+        for (var attempt = 0; ; attempt++)
+        {
+            DriveItem? parent = null;
+            if (attempt == 0 && initialParent is { IsFolder: true })
+            {
+                lock (_cacheGate)
+                {
+                    if (_items.TryGetValue(parentPath, out var cachedParent)
+                        && cachedParent is { IsFolder: true }
+                        && cachedParent.Id == initialParent.Id
+                        && !_forgotten.ContainsKey(parentPath))
+                    {
+                        parent = cachedParent;
+                    }
+                }
+            }
+            if (parent is null)
+            {
+                if (await ItemAsync(parentPath, token).ConfigureAwait(false) is not { IsFolder: true } refreshedParent)
+                {
+                    if (throwOnIndeterminateParent)
+                        throw new DirectoryNotFoundException(Loc.F("保管庫にフォルダー「{0}」がありません。", parentPath));
+                    return (null, null, [], Presence.Absent);
+                }
+                parent = refreshedParent;
+            }
+
+            DriveItem[] usedParents;
+            string named;
+            lock (_cacheGate)
+            {
+                named = _conflictOf.GetValueOrDefault(path) ?? path;
+                if (_items.TryGetValue(parentPath, out var liveBefore)
+                    && liveBefore is { IsFolder: true }
+                    && liveBefore.Id == parent.Id
+                    && !_forgotten.ContainsKey(parentPath))
+                {
+                    usedParents = FoldersOf(parentPath, liveBefore).ToArray();
+                }
+                else if (attempt == 0)
+                {
+                    if (!_forgotten.TryGetValue(path, out stamp))
+                    {
+                        MarkForgottenLocked(path);
+                        stamp = _forgotten[path];
+                    }
+                    continue;
+                }
+                else
+                {
+                    throw new DirectoryChangingException(parentPath);
+                }
+            }
+
+            var usedParentIds = usedParents.Select(folder => folder.Id).ToArray();
+            var found = await NamedNowAsync(usedParents, VaultStorage.Name(named), token).ConfigureAwait(false);
+            var resolved = found.Count == 0 ? null : Resolve(found);
+
+            lock (_cacheGate)
+            {
+                var parentStillLive = _items.TryGetValue(parentPath, out var liveParent)
+                    && liveParent is { IsFolder: true }
+                    && liveParent.Id == parent.Id
+                    && !_forgotten.ContainsKey(parentPath)
+                    && SameFolderSet(FoldersOf(parentPath, liveParent), usedParentIds);
+                if (!parentStillLive)
+                {
+                    if (attempt == 0)
+                    {
+                        if (!_forgotten.TryGetValue(path, out stamp))
+                        {
+                            MarkForgottenLocked(path);
+                            stamp = _forgotten[path];
+                        }
+                        continue;
+                    }
+                    throw new DirectoryChangingException(parentPath);
+                }
+
+                if (!_forgotten.TryGetValue(path, out var currentStamp))
+                {
+                    if (_items.TryGetValue(path, out var cachedItem))
+                        return SnapshotResolvedLocked(path, cachedItem, liveParent!);
+                    if (attempt == 0)
+                    {
+                        MarkForgottenLocked(path);
+                        stamp = _forgotten[path];
+                        continue;
+                    }
+                    throw new DirectoryChangingException(path);
+                }
+                if (currentStamp == stamp)
+                {
+                    _forgotten.TryRemove(new KeyValuePair<string, long>(path, stamp));
+                    var changed = HasRememberedChangeLocked(named, resolved);
+                    RememberNamedLocked(named, resolved, bumpParentEpoch: changed);
+                    return SnapshotResolvedLocked(path, _items.GetValueOrDefault(path), liveParent!);
+                }
+                if (attempt == 0)
+                {
+                    stamp = currentStamp;
+                    continue;
+                }
+                throw new DirectoryChangingException(path);
+            }
+        }
+    }
+
     private async Task<DriveItem?> ItemAsync(string path, CancellationToken token)
     {
         var forgotten = _forgotten.TryGetValue(path, out var stamp);
@@ -451,8 +842,26 @@ public sealed class DriveVaultStorage : IVaultStorage
         if (path.Length == 0)
         {
             var root = await api.GetAsync(rootId, token).ConfigureAwait(false) ?? throw new DirectoryNotFoundException(Loc.T("Google ドライブに保管庫のフォルダーがありません（削除されたか、ごみ箱にあります）。"));
-            _forgotten.TryRemove(new KeyValuePair<string, long>(path, stamp));
-            Remember("", root);
+            lock (_cacheGate)
+            {
+                if (!forgotten)
+                {
+                    if (!_forgotten.ContainsKey(""))
+                    {
+                        if (_items.TryGetValue("", out var cachedRoot) && cachedRoot is not null) return cachedRoot;
+                        RememberLocked("", root, null, bumpParentEpoch: false);
+                    }
+                }
+                else if (_forgotten.TryGetValue("", out var currentRootStamp) && currentRootStamp == stamp)
+                {
+                    _forgotten.TryRemove(new KeyValuePair<string, long>("", stamp));
+                    RememberLocked("", root, null, bumpParentEpoch: false);
+                }
+                else if (!_forgotten.ContainsKey("") && _items.TryGetValue("", out var cachedRoot) && cachedRoot is not null)
+                {
+                    return cachedRoot;
+                }
+            }
             return root;
         }
         var parentPath = VaultStorage.Parent(path);
@@ -461,16 +870,32 @@ public sealed class DriveVaultStorage : IVaultStorage
         {
             // Forgotten on purpose (to see it as it is now): asked for by name. Only once Google has answered is it no
             // longer forgotten: a look that fails (no connection) leaves it to be asked again, never "not there".
-            var named = _conflictOf.GetValueOrDefault(path) ?? path;
-            var found = await NamedNowAsync(parentPath, parent, VaultStorage.Name(named), token).ConfigureAwait(false);
-            _forgotten.TryRemove(new KeyValuePair<string, long>(path, stamp));
-            RememberNamed(named, found.Count == 0 ? null : Resolve(found));
-            return _items.GetValueOrDefault(path);
+            var (item, _, _, _) = await ResolveForgottenWithParentAsync(path, parent, stamp, token, throwOnIndeterminateParent: false).ConfigureAwait(false);
+            return item;
         }
         if (_listed.ContainsKey(parentPath)) return _items.GetValueOrDefault(path);
         // The whole folder in one request, rather than one per name asked for (writing many files asks for many).
-        await ListAsync(parentPath, token).ConfigureAwait(false);
-        return _items.GetValueOrDefault(path);
+        try { await ListAsync(parentPath, token).ConfigureAwait(false); }
+        catch (DirectoryChangingException) { }
+        if (_items.TryGetValue(path, out var afterList) && !_forgotten.ContainsKey(path)) return afterList;
+        if (_listed.ContainsKey(parentPath) && !_forgotten.ContainsKey(path)) return null;
+        // A concurrent mutation invalidated the listing before it committed to cache: retry once, then ask by name.
+        try { await ListAsync(parentPath, token).ConfigureAwait(false); }
+        catch (DirectoryChangingException) { }
+        if (_items.TryGetValue(path, out afterList) && !_forgotten.ContainsKey(path)) return afterList;
+        if (_listed.ContainsKey(parentPath) && !_forgotten.ContainsKey(path)) return null;
+        long fallbackStamp;
+        lock (_cacheGate)
+        {
+            if (_items.TryGetValue(path, out var lateKnown) && !_forgotten.ContainsKey(path)) return lateKnown;
+            if (!_forgotten.TryGetValue(path, out fallbackStamp))
+            {
+                MarkForgottenLocked(path);
+                fallbackStamp = _forgotten[path];
+            }
+        }
+        var (resolvedItem, _, _, _) = await ResolveForgottenWithParentAsync(path, parent, fallbackStamp, token, throwOnIndeterminateParent: false).ConfigureAwait(false);
+        return resolvedItem;
     }
 
     /// <summary>The folders that together are the folder at <paramref name="path"/> (the one remembered, and the others of its name).</summary>
@@ -478,10 +903,10 @@ public sealed class DriveVaultStorage : IVaultStorage
         (_copies.GetValueOrDefault(path) ?? []).Where(copy => copy.IsFolder && copy.Id != folder.Id).Prepend(folder);
 
     /// <summary>Every item that has <paramref name="name"/> in the folder now, asked of Google (in each folder that is the parent).</summary>
-    private async Task<IReadOnlyList<DriveItem>> NamedNowAsync(string parentPath, DriveItem parent, string name, CancellationToken token)
+    private async Task<IReadOnlyList<DriveItem>> NamedNowAsync(IReadOnlyList<DriveItem> parentFolders, string name, CancellationToken token)
     {
         var found = new List<DriveItem>();
-        foreach (var folder in FoldersOf(parentPath, parent).ToArray())
+        foreach (var folder in parentFolders)
             found.AddRange(FilterConsistent(await api.ListAsync(folder.Id, token, name).ConfigureAwait(false), folder.Id, name));
         return found;
     }
@@ -510,15 +935,25 @@ public sealed class DriveVaultStorage : IVaultStorage
         {
             // In a folder this PC made a moment ago: no other PC can have listed its parent, found it and put this name
             // into it yet, so what this PC knows of it is all there is.
-            if (storage.JustMade(VaultStorage.Parent(path)) && !storage._forgotten.ContainsKey(path) && !storage._rivals.ContainsKey(path))
+            var parentPath = VaultStorage.Parent(path);
+            long stamp;
+            lock (storage._cacheGate)
             {
-                var remembered = storage._items.GetValueOrDefault(path);
-                return new Asked(path, parent, remembered, storage._copies.GetValueOrDefault(path) ?? [], remembered is null ? Presence.Absent : Presence.Found);
+                if (storage.JustMade(parentPath)
+                    && !storage._forgotten.ContainsKey(path)
+                    && !storage._rivals.ContainsKey(path)
+                    && storage._items.TryGetValue(parentPath, out var liveJustMade)
+                    && liveJustMade is { IsFolder: true }
+                    && liveJustMade.Id == parent.Id)
+                {
+                    var (remembered, liveParent, justMadeCopies, justMadePresence) = storage.SnapshotResolvedLocked(path, storage._items.GetValueOrDefault(path), liveJustMade);
+                    return new Asked(path, liveParent!, remembered, justMadeCopies, justMadePresence);
+                }
+                storage.MarkForgottenLocked(path);
+                stamp = storage._forgotten[path];
             }
-            storage.MarkForgotten(path);
-            var item = await storage.ItemAsync(path, token).ConfigureAwait(false);
-            var presence = item is null ? Presence.Absent : storage._rivals.ContainsKey(path) ? Presence.Ambiguous : Presence.Found;
-            return new Asked(path, parent, item, storage._copies.GetValueOrDefault(path) ?? [], presence);
+            var (item, verifiedParent, copies, presence) = await storage.ResolveForgottenWithParentAsync(path, parent, stamp, token, throwOnIndeterminateParent: true).ConfigureAwait(false);
+            return new Asked(path, verifiedParent!, item, copies, presence);
         }
     }
 
@@ -534,23 +969,87 @@ public sealed class DriveVaultStorage : IVaultStorage
 
     public Task<IReadOnlyList<StorageEntry>> ListAsync(string directory, CancellationToken cancellationToken = default)
     {
+        var key = (directory, DirEpoch(directory));
         // (started on the thread pool: the one listing is shared, and must not need its first caller's thread to go on)
-        var lazy = _listing.GetOrAdd(directory, _ => new Lazy<Task<IReadOnlyList<StorageEntry>>>(() => Task.Run(() => ListNowAsync(directory))));
+        var lazy = _listing.GetOrAdd(key, _ => new Lazy<Task<IReadOnlyList<StorageEntry>>>(() => Task.Run(() => ListNowAsync(directory))));
         var task = lazy.Value;
-        _ = task.ContinueWith(_ => _listing.TryRemove(new KeyValuePair<string, Lazy<Task<IReadOnlyList<StorageEntry>>>>(directory, lazy)),
+        _ = task.ContinueWith(_ => _listing.TryRemove(new KeyValuePair<(string Directory, long Epoch), Lazy<Task<IReadOnlyList<StorageEntry>>>>(key, lazy)),
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         // (a caller that gives up stops waiting; the shared listing goes on for the others)
         return task.WaitAsync(cancellationToken);
     }
 
+    private bool TrySnapshotListingFolder(string directory, DriveItem resolved, out long expectedEpoch, out long snapshotStamp, out DriveItem[] folders)
+    {
+        lock (_cacheGate)
+        {
+            if (!_items.TryGetValue(directory, out var current) || current is not { IsFolder: true } || current.Id != resolved.Id || _forgotten.ContainsKey(directory))
+            {
+                expectedEpoch = 0;
+                snapshotStamp = 0;
+                folders = [];
+                return false;
+            }
+            expectedEpoch = DirEpochLocked(directory);
+            snapshotStamp = _epochCounter;
+            folders = FoldersOf(directory, current).ToArray();
+            return true;
+        }
+    }
+
     private async Task<IReadOnlyList<StorageEntry>> ListNowAsync(string directory)
     {
-        if (await ItemAsync(directory, CancellationToken.None).ConfigureAwait(false) is not { IsFolder: true } folder) return [];
-        var folders = FoldersOf(directory, folder).ToArray();
-        if (folders.Length == 1) return Listed(directory, FilterConsistent(await api.ListAsync(folder.Id, CancellationToken.None).ConfigureAwait(false), folder.Id));
-        // Several folders of this name: they are one folder, and their children are listed together.
-        var children = await api.ListParentsAsync(folders.Select(item => item.Id).ToList(), CancellationToken.None).ConfigureAwait(false);
-        return Listed(directory, children.SelectMany(pair => FilterConsistent(pair.Value, pair.Key)).ToList());
+        for (var attempt = 0; ; attempt++)
+        {
+            if (await ItemAsync(directory, CancellationToken.None).ConfigureAwait(false) is not { IsFolder: true } folder) return [];
+            if (!TrySnapshotListingFolder(directory, folder, out var expectedEpoch, out var snapshotStamp, out var folders))
+            {
+                if (attempt < MaxListEpochRetries) continue;
+                throw new DirectoryChangingException(directory);
+            }
+            var folderIds = folders.Select(item => item.Id).ToArray();
+            IReadOnlyList<DriveItem> children;
+            if (folders.Length == 1)
+            {
+                children = FilterConsistent(await api.ListAsync(folder.Id, CancellationToken.None).ConfigureAwait(false), folder.Id);
+            }
+            else
+            {
+                // Several folders of this name: they are one folder, and their children are listed together.
+                var listedParents = await api.ListParentsAsync(folderIds, CancellationToken.None).ConfigureAwait(false);
+                children = listedParents.SelectMany(pair => FilterConsistent(pair.Value, pair.Key)).ToList();
+            }
+            var groups = GroupChildren(directory, children);
+            lock (_cacheGate)
+            {
+                var sameLiveFolder = _items.TryGetValue(directory, out var liveFolder)
+                    && liveFolder is { IsFolder: true }
+                    && liveFolder.Id == folder.Id
+                    && SameFolderSet(FoldersOf(directory, liveFolder), folderIds);
+                var supersededByExactDirList = _lastListedStamp.TryGetValue(directory, out var dirStamp) && dirStamp > snapshotStamp && _globalEpoch <= snapshotStamp;
+                var supersededByNewerList = LastListedStampLocked(directory) > snapshotStamp || _globalEpoch > snapshotStamp;
+                if (sameLiveFolder && !_forgotten.ContainsKey(directory))
+                {
+                    if (!supersededByNewerList && DirEpochLocked(directory) == expectedEpoch)
+                        return ListedGroupsLocked(directory, groups, known: null, expectedEpoch: null);
+                    if (supersededByExactDirList && _listed.ContainsKey(directory))
+                        return KnownChildren([directory])[directory]
+                            .Select(k => _items.TryGetValue(k, out var it) && it is not null ? ToEntry(k, it) : null)
+                            .OfType<StorageEntry>()
+                            .ToList();
+                    if (attempt >= MaxListEpochRetries)
+                    {
+                        if (supersededByNewerList)
+                            throw new DirectoryChangingException(directory);
+                        return BuildTransientEntriesLocked(directory, groups, snapshotStamp);
+                    }
+                }
+                else if (attempt >= MaxListEpochRetries)
+                {
+                    throw new DirectoryChangingException(directory);
+                }
+            }
+        }
     }
 
     /// <summary>Whether <paramref name="key"/> is a child of <paramref name="directory"/> (not deeper).</summary>
@@ -559,27 +1058,86 @@ public sealed class DriveVaultStorage : IVaultStorage
             ? key.Length > 0 && key.IndexOf('/') < 0
             : key.Length > directory.Length + 1 && key[directory.Length] == '/' && key.StartsWith(directory, StringComparison.Ordinal) && key.IndexOf('/', directory.Length + 1) < 0;
 
+    private static List<(string Path, Named Named)> GroupChildren(string directory, IReadOnlyList<DriveItem> children) =>
+        children.GroupBy(child => child.Name, StringComparer.Ordinal)
+            .Select(group => (Path: VaultStorage.Combine(directory, group.Key), Named: Resolve(group.ToList())))
+            .Where(group => group.Named is not null).Select(group => (group.Path, Named: group.Named!)).ToList();
+
     /// <summary>
     /// Takes in a folder's children as Drive just listed them (<see cref="Resolve"/> sorts out those of one name), what
     /// is no longer there is forgotten, and the folder counts as listed. <paramref name="known"/> (the paths remembered
-    /// in the folder) spares a look over everything remembered.
+    /// in the folder) spares a look over everything remembered. When <paramref name="expectedEpoch"/> no longer matches
+    /// the folder's cache epoch (a concurrent mutation or invalidation ran while the listing was in flight), shared cache
+    /// state is left untouched and transient projections merged with live cached entries are returned instead.
     /// </summary>
-    private List<StorageEntry> Listed(string directory, IReadOnlyList<DriveItem> children, IEnumerable<string>? known = null)
+    private List<StorageEntry> ListedGroupsLocked(string directory, List<(string Path, Named Named)> groups, IEnumerable<string>? known, long? expectedEpoch, long snapshotStamp = 0, bool deferStampPrune = false)
     {
-        var groups = children.GroupBy(child => child.Name, StringComparer.Ordinal)
-            .Select(group => (Path: VaultStorage.Combine(directory, group.Key), Named: Resolve(group.ToList())))
-            .Where(group => group.Named is not null).Select(group => (group.Path, Named: group.Named!)).ToList();
+        if (expectedEpoch is { } expected && DirEpochLocked(directory) != expected)
+            return BuildTransientEntriesLocked(directory, groups, snapshotStamp);
         var present = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (path, named) in groups)
         {
             present.Add(path);
             foreach (var rival in named.Rivals) present.Add(VaultStorage.Combine(directory, RivalName(rival)));
         }
-        foreach (var key in (known ?? _items.Keys.Where(key => IsChild(key, directory))).Where(key => !present.Contains(key)).ToArray()) Drop(key);
-        foreach (var (path, named) in groups) RememberNamed(path, named);
+        foreach (var key in (known ?? _items.Keys.Where(key => IsChild(key, directory))).Where(key => !present.Contains(key)).ToArray())
+            DropLocked(key, bumpSelfAndBelow: true, bumpParent: false);
+        foreach (var (path, named) in groups) RememberNamedLocked(path, named, bumpParentEpoch: false);
         _listed[directory] = 0;
+        RecordListedStampLocked(directory, deferPrune: deferStampPrune);
         return present.Select(path => _items.TryGetValue(path, out var item) && item is not null ? ToEntry(path, item) : null).OfType<StorageEntry>().ToList();
     }
+
+    private List<StorageEntry> BuildTransientEntriesLocked(string directory, List<(string Path, Named Named)> groups, long snapshotStamp)
+    {
+        var entries = new List<StorageEntry>(groups.Count);
+        var seenPaths = new HashSet<string>(StringComparer.Ordinal);
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        void AddIfLive(string path, DriveItem item, string? conflictOf)
+        {
+            if (_items.TryGetValue(path, out var current))
+            {
+                var updatedAfterSnapshot = _itemEpoch.GetValueOrDefault(path) > snapshotStamp;
+                if (current is null)
+                {
+                    if (updatedAfterSnapshot) return;
+                }
+                else if (updatedAfterSnapshot
+                    || (current.Id == item.Id && current.Version is { } cv && item.Version is { } iv && cv > iv))
+                {
+                    if (seenIds.Contains(current.Id) || !seenPaths.Add(path)) return;
+                    seenIds.Add(current.Id);
+                    entries.Add(ToEntry(path, current));
+                    return;
+                }
+            }
+            if (seenIds.Contains(item.Id) || !seenPaths.Add(path)) return;
+            seenIds.Add(item.Id);
+            entries.Add(ToTransientEntry(path, item, conflictOf));
+        }
+        foreach (var (path, named) in groups)
+        {
+            AddIfLive(path, named.Entry, conflictOf: null);
+            var conflictOfName = VaultStorage.Name(path);
+            foreach (var rival in named.Rivals)
+                AddIfLive(VaultStorage.Combine(directory, RivalName(rival)), rival, conflictOf: conflictOfName);
+        }
+        foreach (var pair in _items)
+        {
+            if (pair.Value is not { } live || !IsChild(pair.Key, directory)) continue;
+            if (_itemEpoch.GetValueOrDefault(pair.Key) <= snapshotStamp) continue;
+            if (seenPaths.Contains(pair.Key) || seenIds.Contains(live.Id)) continue;
+            seenPaths.Add(pair.Key);
+            seenIds.Add(live.Id);
+            entries.Add(ToEntry(pair.Key, live));
+        }
+        return entries;
+    }
+
+    private static StorageEntry ToTransientEntry(string path, DriveItem item, string? conflictOf) => new(
+        VaultStorage.Name(path), item.IsFolder, item.Size, item.ModifiedUtc, RevisionOf(item),
+        conflictOf, item.Id, item.ParentId, VersionToken(item),
+        item.IsFolder || item.Md5Checksum is null ? null : $"md5:{item.Md5Checksum}:{item.Size}");
 
     /// <summary>The paths remembered (as there or as missing) directly in each of <paramref name="directories"/>, in one look over everything remembered.</summary>
     private Dictionary<string, List<string>> KnownChildren(IEnumerable<string> directories)
@@ -598,24 +1156,64 @@ public sealed class DriveVaultStorage : IVaultStorage
     private async Task ListTogetherAsync(IEnumerable<string> directories, CancellationToken token)
     {
         var folders = new Dictionary<string, string>(StringComparer.Ordinal); // folder id → path
+        var expectedSnapshots = new Dictionary<string, (long ExpectedEpoch, long SnapshotStamp)>(StringComparer.Ordinal);
+        var expectedFolderIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        var expectedFolderSets = new Dictionary<string, string[]>(StringComparer.Ordinal);
         foreach (var directory in directories)
         {
             if (_listed.ContainsKey(directory)) continue;
             if (await ItemAsync(directory, token).ConfigureAwait(false) is not { IsFolder: true } folder) continue;
-            foreach (var one in FoldersOf(directory, folder)) folders.TryAdd(one.Id, directory);
+            lock (_cacheGate)
+            {
+                if (_listed.ContainsKey(directory)) continue;
+                if (!TrySnapshotListingFolder(directory, folder, out var expectedEpoch, out var snapshotStamp, out var dirFolders)) continue;
+                if (!expectedSnapshots.TryAdd(directory, (expectedEpoch, snapshotStamp))) continue;
+                expectedFolderIds[directory] = folder.Id;
+                expectedFolderSets[directory] = dirFolders.Select(one => one.Id).ToArray();
+                foreach (var one in dirFolders) folders.TryAdd(one.Id, directory);
+            }
         }
         if (folders.Count == 0) return;
         var children = await api.ListParentsAsync(folders.Keys.ToList(), token).ConfigureAwait(false);
-        var known = KnownChildren(folders.Values);
-        foreach (var group in folders.GroupBy(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal))
-            Listed(group.Key, group.SelectMany(id => FilterConsistent(children.GetValueOrDefault(id) ?? [], id)).ToList(), known[group.Key]);
+        var grouped = folders.GroupBy(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal)
+            .Select(group => (
+                Directory: group.Key,
+                Groups: GroupChildren(group.Key, group.SelectMany(id => FilterConsistent(children.GetValueOrDefault(id) ?? [], id)).ToList()),
+                ExpectedEpoch: expectedSnapshots[group.Key].ExpectedEpoch,
+                SnapshotStamp: expectedSnapshots[group.Key].SnapshotStamp,
+                ExpectedFolderId: expectedFolderIds[group.Key],
+                ExpectedFolderSet: expectedFolderSets[group.Key]))
+            .ToList();
+        lock (_cacheGate)
+        {
+            var known = KnownChildren(grouped.Select(entry => entry.Directory));
+            foreach (var (directory, groups, expectedEpoch, snapshotStamp, expectedFolderId, expectedFolderSet) in grouped)
+            {
+                if (!_items.TryGetValue(directory, out var liveDir)
+                    || liveDir is not { IsFolder: true }
+                    || liveDir.Id != expectedFolderId
+                    || _forgotten.ContainsKey(directory)
+                    || !SameFolderSet(FoldersOf(directory, liveDir), expectedFolderSet)
+                    || DirEpochLocked(directory) != expectedEpoch
+                    || LastListedStampLocked(directory) > snapshotStamp
+                    || _globalEpoch > snapshotStamp)
+                    continue;
+                ListedGroupsLocked(directory, groups, known[directory], expectedEpoch, snapshotStamp, deferStampPrune: true);
+            }
+            PruneListedStampsLocked();
+        }
     }
 
     /// <summary>The folders remembered directly in each of <paramref name="directories"/> (from memory), those whose name passes <paramref name="where"/>.</summary>
-    private List<string> ChildFolders(IEnumerable<string> directories, Func<string, bool>? where = null) =>
-        KnownChildren(directories).Values.SelectMany(keys => keys)
-            .Where(key => _items.TryGetValue(key, out var item) && item is { IsFolder: true } && (where is null || where(VaultStorage.Name(key))))
-            .ToList();
+    private List<string> ChildFolders(IEnumerable<string> directories, Func<string, bool>? where = null)
+    {
+        lock (_cacheGate)
+        {
+            return KnownChildren(directories).Values.SelectMany(keys => keys)
+                .Where(key => _items.TryGetValue(key, out var item) && item is { IsFolder: true } && (where is null || where(VaultStorage.Name(key))))
+                .ToList();
+        }
+    }
 
     private readonly object _warmLock = new();
     private Task? _warming;
@@ -661,12 +1259,25 @@ public sealed class DriveVaultStorage : IVaultStorage
     {
         var wanted = directories.Distinct(StringComparer.Ordinal).ToList();
         await ListTogetherAsync(wanted, cancellationToken).ConfigureAwait(false);
-        var known = KnownChildren(wanted);
         var listed = new Dictionary<string, IReadOnlyList<StorageEntry>>(StringComparer.Ordinal);
-        foreach (var directory in wanted)
-            listed[directory] = _listed.ContainsKey(directory)
-                ? known[directory].Select(key => _items.TryGetValue(key, out var item) && item is not null ? ToEntry(key, item) : null).OfType<StorageEntry>().ToList()
-                : []; // (no such folder)
+        List<string> missing;
+        lock (_cacheGate)
+        {
+            var known = KnownChildren(wanted);
+            missing = new List<string>();
+            foreach (var directory in wanted)
+            {
+                if (_listed.ContainsKey(directory))
+                    listed[directory] = known[directory]
+                        .Select(key => _items.TryGetValue(key, out var item) && item is not null ? ToEntry(key, item) : null)
+                        .OfType<StorageEntry>()
+                        .ToList();
+                else
+                    missing.Add(directory);
+            }
+        }
+        foreach (var directory in missing)
+            listed[directory] = await ListAsync(directory, cancellationToken).ConfigureAwait(false);
         return listed;
     }
 
@@ -710,7 +1321,7 @@ public sealed class DriveVaultStorage : IVaultStorage
         if (content.Length != item.Size)
         {
             _small.TryRemove(item.Id, out _);
-            MarkForgotten(path);
+            InvalidateMismatchedItem(path);
         }
         else if (content.Length <= MaxSmallFileBytes)
         {
@@ -733,7 +1344,7 @@ public sealed class DriveVaultStorage : IVaultStorage
             : throw new FileNotFoundException(Loc.T("保管庫にファイルがありません。"), path);
         if (expectedVersion is not null && expectedVersion != VersionToken(file))
         {
-            MarkForgotten(path);
+            InvalidateMismatchedItem(path);
             throw new StorageFileChangedException(path);
         }
         return new DriveReadSession(this, path, file, expectedVersion);
@@ -766,7 +1377,7 @@ public sealed class DriveVaultStorage : IVaultStorage
                  (file.Md5Checksum is null || live.Md5Checksum is null || !string.Equals(live.Md5Checksum, file.Md5Checksum, StringComparison.OrdinalIgnoreCase))))
             {
                 storage._small.TryRemove(file.Id, out _);
-                storage.MarkForgotten(path);
+                storage.InvalidateMismatchedItem(path);
                 throw new StorageFileChangedException(path);
             }
         }
@@ -799,12 +1410,12 @@ public sealed class DriveVaultStorage : IVaultStorage
             catch (Exception error) when (error is DriveItemChangedException or DriveApiException { StatusCode: HttpStatusCode.NotFound })
             {
                 storage._small.TryRemove(file.Id, out _);
-                storage.MarkForgotten(path);
+                storage.InvalidateMismatchedItem(path);
                 throw new StorageFileChangedException(path, error);
             }
             if (read < destination.Length)
             {
-                storage.MarkForgotten(path);
+                storage.InvalidateMismatchedItem(path);
                 throw new StorageFileChangedException(path);
             }
             return read;
@@ -903,7 +1514,8 @@ public sealed class DriveVaultStorage : IVaultStorage
         }
 
         string? sentMd5 = null;
-        var sentParent = asked.Item?.ParentId ?? parent.Id;
+        var sentLength = 0L;
+        var sentParent = asked.Item?.ParentId ?? asked.Parent.Id;
         DriveItem made;
         if (asked.Item is not { } existing)
         {
@@ -912,6 +1524,7 @@ public sealed class DriveVaultStorage : IVaultStorage
                 await using var hashing = new Md5WriteStream(stream);
                 await write(hashing).ConfigureAwait(false);
                 sentMd5 = hashing.Md5;
+                sentLength = hashing.BytesWritten;
             }, cancellationToken)).ConfigureAwait(false));
         }
         else
@@ -928,8 +1541,9 @@ public sealed class DriveVaultStorage : IVaultStorage
                     await using var hashing = new Md5WriteStream(stream);
                     await write(hashing).ConfigureAwait(false);
                     sentMd5 = hashing.Md5;
-                    VerifyExisting(await NowAsync(existing, cancellationToken).ConfigureAwait(false));
-                }, cancellationToken, existingFileId: existing.Id, verifyBeforeRetry: VerifyExisting)).ConfigureAwait(false));
+                    sentLength = hashing.BytesWritten;
+                }, cancellationToken, existingFileId: existing.Id, verifyBeforeRetry: VerifyExisting,
+                    beforeFinalChunk: async () => VerifyExisting(await NowAsync(existing, cancellationToken).ConfigureAwait(false)))).ConfigureAwait(false));
             }
             catch (StorageConflictException) when (expected is not null)
             {
@@ -938,12 +1552,15 @@ public sealed class DriveVaultStorage : IVaultStorage
         }
 
         _small.TryRemove(made.Id, out _);
+        var resolvedParentId = made.ParentId ?? sentParent;
         var movedAway = made.ParentId is { } madeParent && madeParent != sentParent;
+        var parentCommitted = false;
         if (movedAway) Forget(path);
-        else Remember(path, made with { ParentId = made.ParentId ?? sentParent });
-        var unconfirmed = made.Size != length || sentMd5 is null || made.Md5Checksum is not { } madeMd5 ||
+        else parentCommitted = RememberCommittedIfParentLive(path, made with { ParentId = resolvedParentId }, sentParent);
+        var expectedLength = length >= 0 ? length : sentLength;
+        var unconfirmed = made.Size != expectedLength || sentMd5 is null || made.Md5Checksum is not { } madeMd5 ||
                           !string.Equals(madeMd5, sentMd5, StringComparison.OrdinalIgnoreCase) || made.ParentId != sentParent;
-        if (!unconfirmed && asked.Item is not null)
+        if (!unconfirmed && parentCommitted && asked.Item is not null)
         {
             foreach (var copy in asked.Copies)
             {
@@ -972,6 +1589,7 @@ public sealed class DriveVaultStorage : IVaultStorage
 
         /// <summary>The MD5 of everything written (lowercase hex, as Drive gives it), once writing is over.</summary>
         public string Md5 => _done ??= Convert.ToHexString(_md5.GetHashAndReset()).ToLowerInvariant();
+        public long BytesWritten { get; private set; }
 
         public override bool CanRead => false;
         public override bool CanSeek => false;
@@ -987,6 +1605,7 @@ public sealed class DriveVaultStorage : IVaultStorage
         public override void Write(byte[] buffer, int offset, int count)
         {
             _md5.AppendData(buffer, offset, count);
+            BytesWritten += count;
             inner.Write(buffer, offset, count);
         }
 
@@ -995,6 +1614,7 @@ public sealed class DriveVaultStorage : IVaultStorage
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
             _md5.AppendData(buffer.Span);
+            BytesWritten += buffer.Length;
             return inner.WriteAsync(buffer, cancellationToken);
         }
 
@@ -1019,8 +1639,67 @@ public sealed class DriveVaultStorage : IVaultStorage
         StorageMutation.Write write => await WriteCoreAsync(expected.Path, expected, write.Length, write.ModifiedUtc, write.Produce, cancellationToken).ConfigureAwait(false),
         StorageMutation.Delete => await DeleteCoreAsync(expected.Path, expected, cancellationToken).ConfigureAwait(false),
         StorageMutation.Move move => await MoveCoreAsync(expected.Path, move.NewPath, expected, cancellationToken).ConfigureAwait(false),
+        StorageMutation.SetModifiedTime touch => await SetModifiedTimeCoreAsync(expected.Path, expected, touch.ModifiedUtc, cancellationToken).ConfigureAwait(false),
         _ => MutationResult.Unsupported
     };
+
+    private async Task<MutationResult> SetModifiedTimeCoreAsync(string path, StorageTarget expected, DateTime modifiedUtc, CancellationToken cancellationToken)
+    {
+        var item = await ItemAsync(path, cancellationToken).ConfigureAwait(false);
+        if (item is not { IsFolder: false } || !IsTarget(item, expected))
+        {
+            InvalidateMismatchedItem(path);
+            return new MutationResult(MutationOutcome.Conflict, Detail: item is null ? "gone" : "changed");
+        }
+        var recentlyVerified = expected.ObjectId is not null
+            && expected.Version is not null
+            && item.Md5Checksum is not null
+            && _checkedAt.TryGetValue(item.Id, out var checkedAt)
+            && Environment.TickCount64 - checkedAt < OpenedCountsFor;
+        DriveItem targetItem = item;
+        if (!recentlyVerified)
+        {
+            var now = await api.GetAsync(item.Id, cancellationToken).ConfigureAwait(false);
+            if (now is null || now.Trashed || now.IsFolder || !StillAsLooked(now, item) || !IsTarget(now, expected))
+            {
+                InvalidateMismatchedItem(path);
+                return new MutationResult(MutationOutcome.Conflict, Detail: now is null || now.Trashed ? "gone" : "changed");
+            }
+            RememberChecked(now.Id);
+            targetItem = now with { ParentId = now.ParentId ?? item.ParentId };
+        }
+        DriveItem updated;
+        try
+        {
+            updated = Landed(path, await ChangeAsync([path], () => api.SetModifiedTimeAsync(targetItem.Id, modifiedUtc, cancellationToken)).ConfigureAwait(false));
+        }
+        catch (DriveApiException error) when (error.StatusCode == HttpStatusCode.NotFound)
+        {
+            InvalidateMismatchedItem(path);
+            return new MutationResult(MutationOutcome.Conflict, Detail: "gone");
+        }
+        catch (StorageItemGoneException)
+        {
+            InvalidateMismatchedItem(path);
+            return new MutationResult(MutationOutcome.Conflict, Detail: "gone");
+        }
+        var resolvedParentId = updated.ParentId ?? targetItem.ParentId ?? (await ItemAsync(VaultStorage.Parent(path), cancellationToken).ConfigureAwait(false))?.Id;
+        var resolved = resolvedParentId is not null ? updated with { ParentId = resolvedParentId } : updated;
+        var versionStableAcrossPatch = expected.Version is null || !expected.Version.StartsWith("v:", StringComparison.Ordinal);
+        var postPatchMatches = versionStableAcrossPatch
+            ? IsTarget(resolved, expected)
+            : (expected.ObjectId is null || expected.ObjectId == resolved.Id)
+              && (expected.ParentId is null || resolved.ParentId is null || expected.ParentId == resolved.ParentId)
+              && resolved.Size == targetItem.Size;
+        if (!postPatchMatches)
+        {
+            InvalidateMismatchedItem(path);
+            return new MutationResult(MutationOutcome.Conflict, Detail: "changed");
+        }
+        if (resolvedParentId is not null)
+            RememberCommittedIfParentLive(path, resolved, resolvedParentId);
+        return new MutationResult(MutationOutcome.Applied, ToEntry(path, resolved));
+    }
 
     /// <summary>The folder at <paramref name="path"/>, made (with its parents) when missing.</summary>
     private async Task<DriveItem> FolderAsync(string path, CancellationToken token)
@@ -1043,9 +1722,8 @@ public sealed class DriveVaultStorage : IVaultStorage
             var asked = await Asked.NowAsync(this, path, parent, CancellationToken.None).ConfigureAwait(false);
             if (asked.Item is { } now) return now.IsFolder ? now : throw new IOException(Loc.F("「{0}」はファイルです。", VaultStorage.Name(path)));
             var created = Landed(path, await CreateAsync(asked, [path], free => api.CreateFolderAsync(free.Parent.Id, free.Name, CancellationToken.None)).ConfigureAwait(false));
-            Remember(path, created with { ParentId = created.ParentId ?? parent.Id });
-            _listed[path] = 0; // new and empty
-            _made[path] = Environment.TickCount64;
+            var resolvedParentId = created.ParentId ?? asked.Parent.Id;
+            RememberCommittedIfParentLive(path, created with { ParentId = resolvedParentId }, asked.Parent.Id, markNewEmptyFolder: true);
             return created;
         }
         finally { _making.TryRemove(path, out _); }
@@ -1131,7 +1809,7 @@ public sealed class DriveVaultStorage : IVaultStorage
         {
             if (expected.ObjectId is { } id && id != item.Id)
             {
-                MarkForgotten(path);
+                InvalidateMismatchedItem(path);
                 return new MutationResult(MutationOutcome.Conflict, Detail: "another item");
             }
             var now = await api.GetAsync(item.Id, cancellationToken).ConfigureAwait(false);
@@ -1139,7 +1817,7 @@ public sealed class DriveVaultStorage : IVaultStorage
                 item.ParentId is not null && now.ParentId != item.ParentId ||
                 !IsTarget(now, expected))
             {
-                MarkForgotten(path);
+                InvalidateMismatchedItem(path);
                 return new MutationResult(MutationOutcome.Conflict, Detail: now is null || now.Trashed ? "gone" : "changed");
             }
             item = now;
@@ -1174,15 +1852,20 @@ public sealed class DriveVaultStorage : IVaultStorage
     /// </summary>
     private void Gone(string path)
     {
+        lock (_cacheGate) GoneLocked(path);
+    }
+
+    private void GoneLocked(string path)
+    {
         var named = _conflictOf.GetValueOrDefault(path);
         var hadRivals = _rivals.TryGetValue(path, out var rivals);
-        Drop(path);
+        DropLocked(path, bumpSelfAndBelow: true, bumpParent: true);
         // A path of this storage's making: simply gone, and the name its item had is sorted out again.
-        if (named is not null) { MarkForgotten(named); return; }
-        if (!hadRivals) { Remember(path, null); return; }
+        if (named is not null) { MarkForgottenLocked(named); return; }
+        if (!hadRivals) { RememberLocked(path, null, null, bumpParentEpoch: true); return; }
         // (kept, so the answer drops those that are no rivals any more)
         _rivals[path] = rivals!;
-        MarkForgotten(path);
+        MarkForgottenLocked(path);
     }
 
     /// <summary>
@@ -1198,7 +1881,8 @@ public sealed class DriveVaultStorage : IVaultStorage
         if (asked.Presence != Presence.Absent) throw new IOException(Loc.F("「{0}」はすでにあります。", VaultStorage.Name(destinationPath)));
         var copied = Landed(destinationPath, await CreateAsync(asked, [destinationPath],
             free => api.CopyFileAsync(item.Id, free.Parent.Id, free.Name, item.ModifiedUtc, cancellationToken, item)).ConfigureAwait(false));
-        Remember(destinationPath, copied with { ParentId = copied.ParentId ?? parent.Id });
+        var resolvedParentId = copied.ParentId ?? asked.Parent.Id;
+        RememberCommittedIfParentLive(destinationPath, copied with { ParentId = resolvedParentId }, asked.Parent.Id);
     }
 
     public void Move(string oldPath, string newPath) => Wait(() => MoveAsync(oldPath, newPath));
@@ -1213,8 +1897,19 @@ public sealed class DriveVaultStorage : IVaultStorage
     /// </summary>
     private async Task<MutationResult> MoveCoreAsync(string oldPath, string newPath, StorageTarget? expected, CancellationToken cancellationToken)
     {
+        bool canReuseRecentFileCheck = false;
+        if (expected is null)
+        {
+            lock (_cacheGate)
+            {
+                canReuseRecentFileCheck = !_forgotten.ContainsKey(oldPath)
+                    && _items.TryGetValue(oldPath, out var cachedItem)
+                    && cachedItem is { IsFolder: false, Md5Checksum: not null }
+                    && (!_copies.TryGetValue(oldPath, out var existingCopies) || existingCopies.Count == 0);
+            }
+        }
         var item = expected is null
-            ? await CurrentAsync(oldPath, cancellationToken).ConfigureAwait(false)
+            ? await CurrentAsync(oldPath, cancellationToken, canReuseRecentFileCheck ? TimeSpan.FromMilliseconds(OpenedCountsFor) : null).ConfigureAwait(false)
             : await ItemAsync(oldPath, cancellationToken).ConfigureAwait(false);
         if (item is null)
         {
@@ -1223,7 +1918,7 @@ public sealed class DriveVaultStorage : IVaultStorage
         }
         if (expected?.ObjectId is { } id && id != item.Id)
         {
-            MarkForgotten(oldPath);
+            InvalidateMismatchedItem(oldPath);
             return new MutationResult(MutationOutcome.Conflict, Detail: "another item");
         }
         var now = expected is null ? item : await NowAsync(item, cancellationToken).ConfigureAwait(false);
@@ -1237,11 +1932,38 @@ public sealed class DriveVaultStorage : IVaultStorage
         item = now with { ParentId = now.ParentId ?? item.ParentId };
         var from = item.ParentId ?? (await ItemAsync(VaultStorage.Parent(oldPath), cancellationToken).ConfigureAwait(false))?.Id
                    ?? throw new DirectoryNotFoundException(Loc.F("保管庫にフォルダー「{0}」がありません。", VaultStorage.Parent(oldPath)));
+        var oldParentPath = VaultStorage.Parent(oldPath);
+        IReadOnlyList<(DriveItem Copy, string ExpectedParentId)> copies;
+        bool copiesSnapshotted;
+        lock (_cacheGate)
+        {
+            if (_items.TryGetValue(oldPath, out var cachedSource)
+                && cachedSource is not null
+                && cachedSource.Id == item.Id
+                && ParentMatchesForCommitLocked(oldPath, from)
+                && _items.TryGetValue(oldParentPath, out var liveOldParent)
+                && liveOldParent is { IsFolder: true })
+            {
+                var validFromIds = FoldersOf(oldParentPath, liveOldParent).Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+                copies = (_copies.GetValueOrDefault(oldPath) ?? [])
+                    .Where(c => c.Id != item.Id
+                        && (c.ParentId is null || validFromIds.Contains(c.ParentId))
+                        && (item.IsFolder ? c.IsFolder : !c.IsFolder && SameContent(c, item)))
+                    .Select(c => (c, c.ParentId ?? from))
+                    .ToArray();
+                copiesSnapshotted = true;
+            }
+            else
+            {
+                copies = [];
+                copiesSnapshotted = false;
+            }
+        }
         var to = await FolderAsync(VaultStorage.Parent(newPath), cancellationToken).ConfigureAwait(false);
         var asked = await Asked.NowAsync(this, newPath, to, cancellationToken).ConfigureAwait(false);
+        to = asked.Parent;
         if (asked.Presence != Presence.Absent) throw new IOException(Loc.F("「{0}」はすでにあります。", VaultStorage.Name(newPath)));
         var name = asked.Name;
-        var copies = _copies.GetValueOrDefault(oldPath) ?? [];
         DriveItem moved;
         try
         {
@@ -1256,19 +1978,26 @@ public sealed class DriveVaultStorage : IVaultStorage
         }
         // Other folders of the same name are one logical folder: move them along. Redundant identical-content file copies go to Drive's trash.
         var movedCopies = new List<DriveItem>();
-        foreach (var copy in copies)
+        var trashedFileCopyIds = new HashSet<string>(StringComparer.Ordinal);
+        var expectedFolderCopyCount = copies.Count(entry => entry.Copy.IsFolder);
+        foreach (var (copy, expectedCopyParent) in copies)
         {
             try
             {
                 if (await NowAsync(copy, CancellationToken.None).ConfigureAwait(false) is not { } current || !StillAsLooked(current, copy)) continue;
+                if (current.ParentId is { } cp && cp != expectedCopyParent) continue;
+                bool copyParentStillLive;
+                lock (_cacheGate) copyParentStillLive = ParentMatchesForCommitLocked(oldPath, expectedCopyParent);
+                if (!copyParentStillLive) continue;
                 if (!copy.IsFolder)
                 {
                     var trashedVersion = await api.TrashAsync(copy.Id, CancellationToken.None).ConfigureAwait(false);
                     MarkTrashed(copy.Id, trashedVersion);
+                    trashedFileCopyIds.Add(copy.Id);
                     continue;
                 }
                 var movedCopy = await ChangeAsync([oldPath, newPath],
-                    () => api.UpdateAsync(copy.Id, name == copy.Name ? null : name, copy.ParentId ?? from, to.Id, CancellationToken.None)).ConfigureAwait(false);
+                    () => api.UpdateAsync(copy.Id, name == copy.Name ? null : name, expectedCopyParent, to.Id, CancellationToken.None)).ConfigureAwait(false);
                 MarkMoved(movedCopy.Id, to.Id, movedCopy.Name, movedCopy.Version);
                 movedCopies.Add(movedCopy);
             }
@@ -1279,16 +2008,118 @@ public sealed class DriveVaultStorage : IVaultStorage
         }
 
         // What was known under the old path is now under the new one (the ids stay the same: their paths change).
-        Rekey(_items, oldPath, newPath, (target, child) => { if (child is not null) _paths[child.Id] = target; });
-        Rekey(_copies, oldPath, newPath, (target, list) => { foreach (var copy in list) _paths[copy.Id] = target; });
-        Rekey(_listed, oldPath, newPath);
-        Rekey(_made, oldPath, newPath);
-        foreach (var key in _rivals.Keys.Where(key => Under(key, oldPath)).ToArray())
-            if (_rivals.TryRemove(key, out var list)) _rivals[newPath + key[oldPath.Length..]] = list.Select(rival => newPath + rival[oldPath.Length..]).ToList();
-        foreach (var key in _conflictOf.Keys.Where(key => Under(key, oldPath)).ToArray())
-            if (_conflictOf.TryRemove(key, out var named)) _conflictOf[newPath + key[oldPath.Length..]] = newPath + named[oldPath.Length..];
-        Gone(oldPath);
-        Remember(newPath, moved with { ParentId = to.Id }, movedCopies);
+        lock (_cacheGate)
+        {
+            if (oldPath.Length == 0)
+            {
+                TouchGlobalEpochLocked();
+            }
+            else
+            {
+                if (item.IsFolder) TouchDirectoryEpochLocked(oldPath);
+                TouchDirectoryEpochLocked(VaultStorage.Parent(oldPath));
+            }
+            foreach (var key in _items.Keys.Where(key => Under(key, oldPath)).ToArray())
+                if (_items.TryGetValue(key, out var child) && child is { IsFolder: true })
+                    TouchDirectoryEpochLocked(key);
+            foreach (var key in _listed.Keys.Where(key => Under(key, oldPath)).ToArray())
+                TouchDirectoryEpochLocked(key);
+            foreach (var key in _made.Keys.Where(key => Under(key, oldPath)).ToArray())
+                TouchDirectoryEpochLocked(key);
+
+            var sourceParentLive = ParentMatchesForCommitLocked(oldPath, from);
+            var destinationParentLive = ParentMatchesForCommitLocked(newPath, to.Id);
+            DriveItem? liveSourceAtCommit = null;
+            var liveSourceMatchesWinner = copiesSnapshotted
+                && !_forgotten.ContainsKey(oldPath)
+                && _items.TryGetValue(oldPath, out liveSourceAtCommit)
+                && liveSourceAtCommit is not null
+                && liveSourceAtCommit.Id == item.Id
+                && liveSourceAtCommit.IsFolder == item.IsFolder;
+            var allFolderCopiesMoved = !item.IsFolder
+                ? liveSourceMatchesWinner
+                    && (_copies.GetValueOrDefault(oldPath) ?? []).All(c => c.Id == item.Id || (!c.IsFolder && trashedFileCopyIds.Contains(c.Id)))
+                : liveSourceMatchesWinner
+                    && movedCopies.Count == expectedFolderCopyCount
+                    && SameFolderSet(FoldersOf(oldPath, liveSourceAtCommit!), movedCopies.Select(c => c.Id).Append(item.Id).ToArray());
+            if (destinationParentLive)
+            {
+                if (sourceParentLive && allFolderCopiesMoved)
+                {
+                    foreach (var key in _items.Keys.Where(key => Under(key, oldPath)).ToArray())
+                    {
+                        if (!_items.TryRemove(key, out var child)) continue;
+                        _itemEpoch.Remove(key);
+                        var target = newPath + key[oldPath.Length..];
+                        _items[target] = child;
+                        if (child is not null) _paths[child.Id] = target;
+                        if (child is { IsFolder: true }) TouchDirectoryEpochLocked(target);
+                        if (target.Length > 0) TouchDirectoryEpochLocked(VaultStorage.Parent(target));
+                        _itemEpoch[target] = ++_epochCounter;
+                    }
+                    Rekey(_copies, oldPath, newPath, (target, list) =>
+                    {
+                        foreach (var copy in list) _paths[copy.Id] = target;
+                        if (list.Any(copy => copy.IsFolder)) TouchDirectoryEpochLocked(target);
+                    });
+                    Rekey(_listed, oldPath, newPath, (target, _) => TouchDirectoryEpochLocked(target));
+                    Rekey(_made, oldPath, newPath, (target, _) => TouchDirectoryEpochLocked(target));
+                    foreach (var key in _rivals.Keys.Where(key => Under(key, oldPath)).ToArray())
+                        if (_rivals.TryRemove(key, out var list)) _rivals[newPath + key[oldPath.Length..]] = list.Select(rival => newPath + rival[oldPath.Length..]).ToList();
+                    foreach (var key in _conflictOf.Keys.Where(key => Under(key, oldPath)).ToArray())
+                        if (_conflictOf.TryRemove(key, out var named)) _conflictOf[newPath + key[oldPath.Length..]] = newPath + named[oldPath.Length..];
+                }
+                foreach (var key in _forgotten.Keys.Where(k => AtOrUnder(k, oldPath) || AtOrUnder(k, newPath)).ToArray())
+                    _forgotten.TryRemove(key, out _);
+                if (sourceParentLive && allFolderCopiesMoved)
+                {
+                    GoneLocked(oldPath);
+                }
+                else
+                {
+                    DropLocked(oldPath, bumpSelfAndBelow: true, bumpParent: true);
+                    MarkForgottenLocked(oldPath);
+                    _listed.TryRemove(VaultStorage.Parent(oldPath), out _);
+                }
+                RememberLocked(newPath, moved with { ParentId = to.Id }, movedCopies, bumpParentEpoch: true);
+                if (moved.IsFolder)
+                {
+                    if (!allFolderCopiesMoved)
+                    {
+                        DropBelowLocked(newPath, bumpEpoch: true);
+                        _listed.TryRemove(newPath, out _);
+                        _made.TryRemove(newPath, out _);
+                    }
+                    TouchDirectoryEpochLocked(newPath);
+                }
+            }
+            else
+            {
+                foreach (var key in _forgotten.Keys.Where(k => AtOrUnder(k, oldPath) || AtOrUnder(k, newPath)).ToArray())
+                    _forgotten.TryRemove(key, out _);
+                if (sourceParentLive && allFolderCopiesMoved)
+                {
+                    GoneLocked(oldPath);
+                }
+                else
+                {
+                    DropLocked(oldPath, bumpSelfAndBelow: true, bumpParent: true);
+                    MarkForgottenLocked(oldPath);
+                    _listed.TryRemove(VaultStorage.Parent(oldPath), out _);
+                }
+                DropLocked(newPath, bumpSelfAndBelow: true, bumpParent: true);
+                MarkForgottenLocked(newPath);
+                _listed.TryRemove(VaultStorage.Parent(newPath), out _);
+            }
+            foreach (var key in _lastListedStamp.Keys.Where(k => AtOrUnder(k, oldPath)).ToArray())
+            {
+                var stamp = ++_epochCounter;
+                _lastListedStamp[key] = stamp;
+                if (destinationParentLive && sourceParentLive && allFolderCopiesMoved)
+                    _lastListedStamp[key == oldPath ? newPath : newPath + key[oldPath.Length..]] = stamp;
+            }
+            PruneListedStampsLocked();
+        }
         return new MutationResult(MutationOutcome.Applied, ToEntry(newPath, moved with { ParentId = to.Id }));
     }
 
@@ -1347,7 +2178,11 @@ public sealed class DriveVaultStorage : IVaultStorage
                 if (change.Item?.ParentId is { } parentId && _paths.TryGetValue(parentId, out var parentPath))
                 {
                     folders.Add(parentPath);
-                    _listed.TryRemove(parentPath, out _);
+                    lock (_cacheGate)
+                    {
+                        _listed.TryRemove(parentPath, out _);
+                        TouchDirectoryEpochLocked(parentPath);
+                    }
                     Forget(VaultStorage.Combine(parentPath, change.Item.Name));
                 }
             }
@@ -1385,8 +2220,12 @@ public sealed class DriveVaultStorage : IVaultStorage
         _pageToken = null;
         // (the cursor kept is written over only once a new one was given and caches are cleared: a failure meanwhile keeps it, Sol P1-8)
         var next = await api.StartPageTokenAsync(cancellationToken).ConfigureAwait(false);
-        foreach (var key in _items.Keys.ToArray()) MarkForgotten(key);
-        foreach (var key in _listed.Keys.ToArray()) _listed.TryRemove(key, out _);
+        lock (_cacheGate)
+        {
+            foreach (var key in _items.Keys.ToArray()) MarkForgottenLocked(key);
+            foreach (var key in _listed.Keys.ToArray()) _listed.TryRemove(key, out _);
+            TouchGlobalEpochLocked();
+        }
         _small.Clear();
         FoldersChanged?.Invoke(null);
         _pageToken = next;

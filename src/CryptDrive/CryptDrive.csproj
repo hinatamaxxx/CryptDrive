@@ -49,9 +49,15 @@
   <ItemGroup Condition="'$(StoreBuild)' == 'true'">
     <AssemblyMetadata Include="StoreBuild" Value="true" />
   </ItemGroup>
+  <ItemGroup Condition="'$(StoreBuild)' != 'true'">
+    <EmbeddedResource Include="Assets\CryptDrive-dev.ico" />
+    <EmbeddedResource Include="Assets\CryptDrive-explorer-dev.ico" />
+    <EmbeddedResource Include="Assets\CryptDrive-sync-dev.ico" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Vanara.PInvoke.CldApi" Version="5.0.7" />
     <PackageReference Include="Vanara.PInvoke.Kernel32" Version="5.0.7" />
     <PackageReference Include="Vanara.PInvoke.Ole" Version="5.0.7" />
+    <PackageReference Include="DokanNet" Version="2.3.0.3" />
   </ItemGroup>
 </Project>

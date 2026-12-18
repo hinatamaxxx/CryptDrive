@@ -27,7 +27,7 @@ Google Cloud の画面構成は頻繁に変わります。ボタンの位置で�
 - OAuth 公開ステータスを「本番環境」へ切り替えること（テスト中のままだと 7 日でログインが切れます）
 - ソフトウェアの購入・インストール（Microsoft Store からの CryptDrive 購入・インストールや `gcloud` など）
 - 保管庫の準備方法（新規作成／Google ドライブから取り込み／PC 上の保管庫を移行）と保管庫名
-- 任意設定（自動解錠、Windows サインイン時の自動起動など）
+- 任意設定（マウント方式〔既定の標準モード / Dokan 別途導入による仮想 USB ドライブ D:〜Z:〕、自動解錠、Windows サインイン時の自動起動など）。任意でオープンソースの `Dokan` Library v2（`DokanSetup.exe`）を別途導入する場合は、導入前に利用者へ確認し、Windows のユーザーアカウント制御（UAC）承認は利用者本人が行う
 - ファイルの削除（ダウンロードした JSON キーの削除を含む）
 
 ### 原則として利用者本人が行うこと
@@ -69,12 +69,12 @@ CryptDrive.exe status | Out-String
 | 出力行 | 意味 |
 | --- | --- |
 | `package: Microsoft Store (MSIX, …)` | Microsoft Store 版が導入済み |
-| `license: full (…)` | 製品版ライセンスが有効（全機能利用可） |
+| `edition: full (…)` | 製品版ライセンスが有効（全機能利用可。未購入時は `edition: unlicensed (…)`） |
 | `transport: Google Drive API (own client, project …)` | 自分の Google API キーでログイン済み（ステップ 3・4 は省略可） |
 | `transport: none (client registered, not signed in)` | JSON 登録済み・未ログイン（ステップ 4 から進める） |
 | `transport: none` | Google 未接続 |
 | `google-client: yes (project …)` | 自分の Google API キーが登録済み |
-| `google-sign-in: <メール>` | Google へログイン済み |
+| `google-sign-in: yes` / `no` | Google へログイン済みかどうか（直下に各アカウントごとの `- google-account: <メール>: <状態>` として `Active` や `NeedsReauth (…)` 等の `GoogleAccountState` 値を出力） |
 | `vaults: N` | 登録済みの保管庫数と一覧 |
 
 すでに完了しているステップは飛ばし、残りの手順だけを進めます。
@@ -121,7 +121,7 @@ CryptDrive は開発者サーバーや共有キーを持たず、利用者自身
 | 対象（Audience） | ユーザーの種類「外部」、公開ステータス「本番環境」 | 「テスト中」だと 403 エラーや 7 日失効が起きるため |
 | データアクセス（スコープ） | `https://www.googleapis.com/auth/drive` のみ（`openid`・`email` は自動要求のため追加不要。正は `src/CryptDrive/Google/GoogleAuth.cs` の `Scopes`） | 既存の Cryptomator 保管庫も読み書きするため |
 | クライアント | 種類「デスクトップ アプリ」（「AI 搭載エージェントに使用する」はオフ） | `http://127.0.0.1:<空きポート>` と PKCE で認証を受け取るため |
-| 登録 | `CryptDrive.exe register-google` で登録済み（キーは `%APPDATA%\CryptDrive\google-client.json`、トークンは DPAPI で `%LOCALAPPDATA%\CryptDrive\google-token.bin`） | CryptDrive がここから読み込む |
+| 登録 | `CryptDrive.exe register-google` で登録済み（キーは `%APPDATA%\CryptDrive\google-client.json`、アカウント別トークンは DPAPI で `%LOCALAPPDATA%\CryptDrive\google-accounts\<key>.bin` へ保存。`google-token.bin` は旧単一アカウント版の移行用ファイルのみ） | CryptDrive がここから読み込む |
 | 課金・審査 | 請求先アカウント未登録、審査（検証）は申請しない | 無料枠で安全に個人・少人数（100 人まで）利用するため |
 
 ### 進め方
@@ -154,16 +154,18 @@ CryptDrive は開発者サーバーや共有キーを持たず、利用者自身
 
 ```powershell
 CryptDrive.exe sign-in | Out-String
+# 既存アカウントを再ログインする場合:
+# CryptDrive.exe sign-in --account <アドレス> | Out-String
 ```
 
-アプリ画面から行う場合は、**「Google ドライブ接続ガイドを開く…」**（または左メニュー**「アカウント」**の登録済み画面から「＋ Google アカウントを追加…」／「ログインする…」）を押し、ウィザード内で「登録して接続を確認」または「登録して Google にログイン」へ進みます。多言語対応の 3 ステップ案内モーダルが表示され、手順 3 の「既定のブラウザーでログインする」を押すと既定のブラウザーで Google 同意画面が開きます（表示言語は CryptDrive の表示言語と同期され、待機中はモーダル内に「もう一度開く · URLをコピー」が出ます）。
+アプリ画面から行う場合は、**「Google ドライブ接続ガイドを開く…」**（または左メニュー**「アカウント」**の登録済み画面から「＋ Google アカウントを追加…」／「ログインする…」）を押し、ウィザード内で「登録して接続キーを確認」または「登録して Google にログイン」へ進みます。多言語対応の 3 ステップ案内モーダルが表示され、手順 3 の「既定のブラウザーでログインする」を押すと既定のブラウザーで Google 同意画面が開きます（表示言語は CryptDrive の表示言語と同期され、待機中はモーダル内に「もう一度開く · URLをコピー」が出ます）。
 
 ブラウザーで Google 同意画面が開いたら、利用者に次の操作を依頼します。
 
 1. 保管庫用の Google アカウントを選ぶ。
 2. 「このアプリは Google で確認されていません」と出たら**「詳細」→「CryptDrive（安全ではないページ）に移動」→「Google ドライブ権限にチェックして次へ」**を押す（Google ドライブのチェックは外さない）。
 
-完了後、`CryptDrive.exe status | Out-String` で `transport: Google Drive API (own client, …)` と `google-sign-in: <メール>` が表示されることを確認します。
+完了後、`CryptDrive.exe status | Out-String` で `transport: Google Drive API (own client, …)`、`google-sign-in: yes`、および `- google-account: <メール>: Active` が表示されることを確認します。
 
 ---
 
@@ -174,7 +176,7 @@ CryptDrive.exe sign-in | Out-String
 ### 3 つの用意方法
 
 - **新しく作る**：設定ウィンドウの「保管庫」右上**「保管庫を新規作成」**から、① 名前 → ② 保存先（既定 `/My Drive/CryptDrive`）→ ③ パスワード（8 文字以上必須、利用者が入力）の 3 ステップで進みます。作成後に表示される**回復キー（`XXXX-XXXX-…`）**は必ず利用者本人が控えます（エージェントは読み取ったり控えないこと）。
-- **Google ドライブにある既存保管庫を取り込む**：右上の**「既存の保管庫を取り込み」→「Google ドライブ内の保管庫を探す」**（または `CryptDrive.exe add-vault`）。コマンドでは `CryptDrive.exe drive-vaults` で一覧を確認し、`CryptDrive.exe add-drive-vault <location> [名前]` で取り込めます。他人が所有する共有保管庫は既定で拒否されるため、持ち主が確実で取り込む意思を確認できたときだけ `--shared` を付けます。
+- **Google ドライブにある既存保管庫を取り込む**：右上の**「既存の保管庫を取り込み」→「Google ドライブ内の保管庫を探す」**（または `CryptDrive.exe add-vault`）。コマンドでは `CryptDrive.exe drive-vaults [--account <アドレス>]` で一覧を確認し、`CryptDrive.exe add-drive-vault <location> [--account <アドレス>]` で取り込めます（Google ドライブ上のフォルダー名と異なる別名指定は不可。複数の Google アカウントへ同時ログインしている場合は `--account <アドレス>` の指定が必須です）。他人が所有する共有保管庫は既定で拒否されるため、持ち主が確実で取り込む意思を確認できたときだけ `--shared` を付けます。
 - **PC にある Cryptomator 保管庫をアップロードする**：「このPCにある保管庫を Google ドライブへ移行する」で暗号化のまま送信します（元保管庫は消えません。Google ドライブの 1 日 750 GB 上限を超える場合は数日に分かれます）。
 
 解錠（パスワードまたは回復キーの入力）は利用者が行います。
@@ -185,8 +187,10 @@ CryptDrive.exe sign-in | Out-String
 
 基本導入が終わったら、次の項目が必要かどうか利用者に確認します。
 
-- **このPCで自動解錠する（既定オフ）**：オンにすると、パスワード自体は保存せず解錠鍵のみを Windows 資格情報マネージャー（DPAPI 保護）へ `CryptDrive: <保管庫名>` として保管します。共有 PC や持ち出し PC ではオフのままを推奨します。
-- **Windows エクスプローラー統合（設定不要）**：解錠中の保管庫は自動でエクスプローラーのナビゲーション ウィンドウに出ます（ロックすると非表示）。右クリックでオンライン／オフラインを切り替えられます。
+- **このPCで自動解錠する（新規作成・解錠・取り込み時は既定オン）**：新規作成・解錠・取り込みダイアログの「次回からこのPCで自動的に解錠する」チェックボックスは既定でオンです。オンにすると、パスワード自体は保存せず解錠鍵のみを Windows 資格情報マネージャー（DPAPI 保護）へ `CryptDrive: <保管庫名>` として保管します。共有 PC や持ち出し PC ではチェックを外すか、保管庫カードの「このPCで自動解錠する」スイッチをオフにするよう案内します。
+- **Windows エクスプローラー統合（選べる 2 つのマウント方式・保管庫ごとに切替可）**：
+  - **標準モード（既定・追加ドライバー不要）**：Windows 11 標準の Cloud Files API（`cldapi.dll`）でエクスプローラー左欄にフォルダー統合します（解錠中のみ表示・ロック時は非表示。右クリックで「このデバイス上に常に保持する」／「空き領域を増やす」を切り替えられます）。
+  - **仮想 USB ドライブ モード（`D:`〜`Z:`・ローカル SSD 消費 0 バイト）**：利用者がオープンソースの `Dokan` Library v2（`https://github.com/dokan-dev/dokany/releases` 上部 `Assets` の `DokanSetup.exe`）を別途導入した場合のみ選択できます（導入後は PC 再起動不要で約 2 秒以内に自動検知し、`System32\dokan2.dll` を固定読み込みします）。外付け USB ドライブ感覚で `D:`〜`Z:` にマウントされ、32 KiB チャンクのメモリ即時復号でローカル SSD を 0 バイトしか消費しません（「PC へ保存」書き出し時を除く）。16 MB 以下の直接編集と新規コピーのストリーミング送信に対応しています（16 MB 超の部分上書きや編集ソフトからの直接書き出しは非対応のため、一度 PC 側に保存してからコピーするか、CryptDrive エクスプローラーへドロップするよう案内します）。
 - **Windows サインイン時の自動起動（既定オン）**：「全般」ページで切り替えられます。
 - **外観と言語**：「全般」の「表示と言語」でライト／ダーク／自動と 12 言語を即時切り替えできます。
 - **CryptDrive エクスプローラー**：保管庫カードの「CryptDriveで開く」、通知領域アイコンの左ダブルクリック、または `CryptDrive.exe explore [保管庫名]` で開きます。ドラッグ＆ドロップで一時コピーなしの暗号化アップロード、保管庫内の 0 バイト即時移動・コピー、「PCへ保存…」による復号書き出し、Ctrl+F 検索（索引は AES-256-GCM でローカル保護）、項目チェックボックス有効時の追加的な範囲選択、非楽観的な削除進捗、および転送中の OS 標準保護（スリープ抑止・空き容量／Drive 容量チェック・シャットダウン警告）と使用中ファイル保護を備えています。
@@ -200,7 +204,7 @@ CryptDrive.exe sign-in | Out-String
 CryptDrive.exe status | Out-String
 ```
 
-`running: yes`、`google-client: yes`、`google-sign-in: <メール>`、保管庫 1 件以上を確認します。あわせて「アカウント」ページおよび通知領域パネルに Google ドライブの空き容量が表示されることも確認し、実施内容・利用者操作・残っている任意設定を簡潔に報告します。
+`running: yes`、`google-client: yes`、`google-sign-in: yes`（および `- google-account: <メール>: Active`）、保管庫 1 件以上を確認します。あわせて「アカウント」ページおよび通知領域パネルに Google ドライブの空き容量が表示されることも確認し、実施内容・利用者操作・残っている任意設定を簡潔に報告します。
 
 ---
 
@@ -219,6 +223,8 @@ CryptDrive.exe status | Out-String
 | `Rate Limit Exceeded` / 一時的に混み合っています | 短時間の大量アクセス。CryptDrive が自動で待って再試行する |
 | ログインがタイムアウトする | 5 分以内に完了する必要がある。再度「Googleにログイン」から実行 |
 | 1 日のアップロード上限に達しました | Google ドライブの 1 日 750 GB 上限。約 24 時間後に再実行 |
+| 仮想 USB ドライブ（`D:`〜`Z:`）が選べない | オープンソースの `Dokan` Library v2（`DokanSetup.exe`）が未導入。導入後、PC 再起動不要で約 2 秒以内に自動検知される |
+| 仮想 USB ドライブ上で大きなファイルの直接上書き保存がエラーになる | 一時ファイルを作らないストリーミング方式のため、16 MB 超の部分上書き・後方シーク直接保存は非対応。一度 PC のローカルフォルダーに保存してからコピーするか、CryptDrive エクスプローラーへドロップする |
 
 ---
 
@@ -234,9 +240,10 @@ CryptDrive.exe status | Out-String
 
 Windows の「設定」→「アプリ」→「インストールされているアプリ」から「CryptDrive」をアンインストールします。設定、Google 登録・ログイン情報、ログは削除されます。
 
-Microsoft Store 版のアンインストール後も次の 2 つは PC に残るため、必要に応じて利用者に確認のうえ片付けます（アンインストール前に「アカウント」ページの各カード右上「⋯」→「アカウントを削除…」を使うと、そのアカウントの自動解錠キー・検索索引・ローカル保管庫フォルダーをまとめて削除できます。Google ドライブ上のファイルは残ります）。
+Microsoft Store 版のアンインストール後も次は PC に残るため、必要に応じて利用者に確認のうえ片付けます（アンインストール前に「アカウント」ページの各カード右上「⋯」→「アカウントを削除…」を使うと、そのアカウントの自動解錠キー・検索索引・ローカル保管庫フォルダーをまとめて削除できます。Google ドライブ上のファイルは残ります）。
 
 1. **自動解錠キー**：アンインストール前に各保管庫カードの「このPCで自動解錠する」スイッチをオフにするか、Windows の「資格情報マネージャー」から `CryptDrive: <保管庫名>`（旧版は `CryptDrive:Vault:…`）を削除します。
-2. **ローカルの保管庫フォルダー（`%USERPROFILE%\CryptDrive`）**：開いたファイルや常時保持ファイルは復号状態で残ります。不要なら CryptDrive 終了後に削除します（Google ドライブ上の保管庫データには影響しません）。
+2. **ローカルの保管庫フォルダー（`%USERPROFILE%\CryptDrive`）**：標準モードで開いたファイルや常時保持ファイルは復号状態で残ります。不要なら CryptDrive 終了後に削除します（Google ドライブ上の保管庫データには影響しません）。なお、仮想 USB ドライブ モードはメモリ上で復号するため、ロック後にローカル SSD へファイルは残りません（「PC へ保存」で明示的に書き出したファイルを除く）。
+3. **別途導入した `Dokan Library`（任意）**：仮想 USB ドライブ モードのために利用者が別途導入し、ほかのアプリでも使っていない場合は、Windows の「設定」→「アプリ」→「インストールされているアプリ」から `Dokan Library` をアンインストールできます。
 
 Google Cloud プロジェクトが不要な場合は、利用者の確認を得てからコンソールで削除します（削除後 30 日間は復元可能です）。

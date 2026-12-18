@@ -8,12 +8,24 @@ to the third-party libraries bundled or linked by CryptDrive.
 --------------------------------------------------------------------------------
 1. Third-Party Libraries Used (MIT License)
 --------------------------------------------------------------------------------
-- .NET Runtime / WPF (bundled in the Microsoft Store package)
+- .NET Runtime / WPF / Windows Forms (bundled in the self-contained Microsoft Store package)
   Copyright (c) .NET Foundation and Contributors
   https://github.com/dotnet/runtime
   https://github.com/dotnet/wpf
+  https://github.com/dotnet/winforms
+  (Upstream third-party component notices for the bundled .NET runtime are
+  distributed alongside this file as DOTNET-RUNTIME-THIRD-PARTY-NOTICES.TXT
+  in the package root and at
+  https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT.
+  In addition to the MIT-licensed open-source .NET components, self-contained
+  Windows Desktop builds redistribute 6 Microsoft Windows native runtime
+  binaries—coreclr.dll, Microsoft.DiaSymReader.Native.amd64.dll,
+  PresentationNative_cor3.dll, vcruntime140_cor3.dll, and wpfgfx_cor3.dll
+  under the Microsoft .NET Library License, and D3DCompiler_47_cor3.dll under
+  the Microsoft Windows SDK License; see
+  https://github.com/dotnet/core/blob/main/license-information-windows.md.)
 
-- Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole)
+- Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole, Vanara.Core, Vanara.PInvoke.Cryptography, Vanara.PInvoke.Rpc, Vanara.PInvoke.Security)
   Copyright (c) 2017 David Hall
   https://github.com/dahall/Vanara
 
@@ -22,6 +34,22 @@ to the third-party libraries bundled or linked by CryptDrive.
   https://github.com/primer/octicons
   (GitHub and the Invertocat mark are trademarks of GitHub, Inc., used strictly
   on buttons linking to CryptDrive's GitHub repository and issue tracker.)
+
+- DokanNet (.NET wrapper for Dokan user-mode file system)
+  Copyright (C) 2015 - 2019 Adrien J. <liryna.stark@gmail.com> and Maxime C. <maxime@islog.com>
+  Copyright (c) 2007 Hiroki Asakawa
+  Copyright (C) 2025 Dokan-dev
+  https://github.com/dokan-dev/dokan-dotnet
+  (CryptDrive bundles only the MIT-licensed DokanNet managed wrapper and its
+  MIT-licensed LTRData.Extensions dependencies, and never bundles the Dokan
+  kernel driver or dokan2.dll; the optional user-installed Dokan Library v2
+  [dokan2.dll / dokan2.sys] is separate external open-source software under
+  LGPL / MIT, dynamically loaded from Windows' system directory only when
+  separately installed by the user.)
+
+- LTRData.Extensions / LTRData.Extensions.Native
+  Copyright (c) 2011-2025 Olof Lagerkvist, LTR Data
+  https://github.com/LTRData/Library
 
 --------------------------------------------------------------------------------
 2. Public Specifications Implemented Independently in C#

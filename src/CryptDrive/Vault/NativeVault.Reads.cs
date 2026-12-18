@@ -452,9 +452,9 @@ public sealed partial class NativeVault
     // ---------------------------------------------------------------- read-ahead, one window per caller that reads on
 
     /// <summary>
-    /// The stream a read belongs to: the one that expects exactly this offset next (a caller reading on), or a new one
-    /// (a first read, a seek, a random read). The claim sets what the stream expects next, so a caller's next read,
-    /// started before this one ends, finds it too. A new stream holds the opening it was made for until it is dropped.
+    /// The stream a read belongs to: the one that expects this offset next (a single sequential caller, or parallel
+    /// overlapping readers such as Explorer's 16-way 1 MiB reads within the active window), or a new one (a first read,
+    /// a seek, a random read). A new stream holds the opening it was made for until it is dropped.
     /// </summary>
     private (ReadStream Stream, bool Sequential) Claim(FileVersion file, SessionLease lease, long offset, int count)
     {
@@ -462,21 +462,22 @@ public sealed partial class NativeVault
         lock (_streams)
         {
             foreach (var idle in _streams.Where(stream => stream.Busy == 0 && now - stream.LastUsed > StreamIdle).ToArray()) Remove(idle);
-            // The latest of them (another that stopped there long ago is not this caller).
-            var found = _streams.Where(stream => stream.File == file && stream.Next == offset).MaxBy(stream => stream.LastUsed);
+            // The latest matching stream (single sequential requires exact Next == offset; active parallel callers attach within the window).
+            var found = _streams.Where(stream => stream.File == file && (
+                    stream.Next == offset
+                    || (stream.Busy > 0 && Math.Abs(offset - stream.WindowStart) <= MaxAheadBytes)
+                    || (stream.Parallel && offset >= stream.WindowStart && offset <= stream.Next + MaxRequestBytes)))
+                .MaxBy(stream => stream.LastUsed);
             if (found is not null)
             {
-                // Its next range asked for before the last one arrived: a caller with many reads at once (which reads
-                // ahead in its own way). Fetching ahead for it as well would fetch what its other reads fetch. So too
-                // while another read of the same file is on its way: many ranges asked for at once (Explorer's 16) do
-                // not always arrive in order, and one that started a stream of its own and was done before its next
-                // range came looked like a caller reading on — its read-ahead then fetched what the other ranges were
-                // fetching (1.08 times the file).
-                found.Parallel = found.Busy > 0 || _streams.Any(other => other != found && other.File == file && other.Busy > 0);
-                found.Next = offset + count;
+                if (found.Busy > 0 || _streams.Any(other => other != found && other.File == file && other.Busy > 0))
+                    found.Parallel = true;
+                if (offset < found.WindowStart) found.WindowStart = offset;
+                if (offset + count > found.Next) found.Next = offset + count;
+                if (found.Next - found.WindowStart > MaxAheadBytes) found.WindowStart = found.Next - MaxAheadBytes;
                 found.LastUsed = now;
                 found.Busy++;
-                return (found, !found.Parallel);
+                return (found, true);
             }
             // Elsewhere in a file whose other stream is not reading at this moment: that one moved here (a seek), so its
             // read-ahead is called off and does not hold the line the new position needs. (Another caller reading the same
@@ -484,7 +485,7 @@ public sealed partial class NativeVault
             foreach (var moved in _streams.Where(stream => stream.File == file && stream.Busy == 0).ToArray()) Remove(moved);
             while (_streams.Count >= MaxStreams && _streams.Where(stream => stream.Busy == 0).MinBy(stream => stream.LastUsed) is { } oldest) Remove(oldest);
             var held = lease.TryRetain() ? lease : null;
-            var created = new ReadStream(this, file, held) { Next = offset + count, LastUsed = now, Busy = 1 };
+            var created = new ReadStream(this, file, held) { WindowStart = offset, Next = offset + count, LastUsed = now, Busy = 1 };
             // (an opening closed meanwhile: the stream reads nothing ahead, its read goes through the caller's opening)
             if (held is null) created.Cancel();
             else _streams.Add(created);
@@ -508,13 +509,13 @@ public sealed partial class NativeVault
     }
 
     /// <summary>
-    /// A read on the stream failed or was called off. The stream goes with it when the read was the one reading on
-    /// through it, or its only read; a read that merely shared the stream with others leaves it to them.
+    /// A read on the stream failed or was called off. The stream goes with it when the read was the sole active reader
+    /// (or a single-reader sequential caller); a read that merely shared a parallel stream with others leaves it to them.
     /// </summary>
     private void DropUnlessShared(ReadStream stream, bool sequential)
     {
         lock (_streams)
-            if (sequential || stream.Busy <= 1) Remove(stream);
+            if ((!stream.Parallel && sequential) || stream.Busy <= 1) Remove(stream);
     }
 
     /// <summary>Streams reading now, and the encrypted bytes they hold or have on their way (for the tests).</summary>
@@ -524,24 +525,27 @@ public sealed partial class NativeVault
     }
 
     /// <summary>
-    /// One caller reading on through a file: its next encrypted bytes, fetched ahead in pieces that start on chunk
-    /// boundaries, through the opening it holds. The pieces grow from <see cref="MinRequestBytes"/> to
-    /// <see cref="MaxRequestBytes"/> while it reads on; what is ahead never goes past <see cref="MaxAheadBytes"/>. When
-    /// it is dropped, its pieces are called off first and then its hold on the opening is let go.
+    /// One caller (or parallel overlapping callers on one file) reading on through a file: its next encrypted bytes,
+    /// fetched ahead in non-overlapping pieces that start on chunk boundaries, through the opening it holds. The pieces
+    /// grow from <see cref="MinRequestBytes"/> to <see cref="MaxRequestBytes"/> while it reads on; what is ahead never
+    /// goes past <see cref="MaxAheadBytes"/>. Multiple overlapping readers share pieces and await/decrypt in parallel.
     /// </summary>
     private sealed class ReadStream(NativeVault vault, FileVersion file, SessionLease? lease)
     {
+        private const int ParallelRetainedBehindPieces = 2;
+        private const long MaxStreamHoldBytes = 32L * 1024 * 1024;
         private sealed record Piece(long Start, long End, Task<(byte[] Data, int Read)> Data, CancellationTokenSource Cancel);
 
         public readonly FileVersion File = file;
         // Guarded by the vault's stream list.
+        public long WindowStart;
         public long Next;
         public DateTime LastUsed;
         public int Busy;
         public bool Parallel;
 
-        private readonly SemaphoreSlim _gate = new(1, 1);
         private readonly List<Piece> _pieces = [];
+        private readonly List<long> _activeFroms = [];
         private int _requestChunks;
         private bool _cancelled;
 
@@ -552,7 +556,15 @@ public sealed partial class NativeVault
 
         public void Done()
         {
-            lock (vault._streams) Busy--;
+            lock (vault._streams)
+            {
+                Busy--;
+                if (Busy <= 0)
+                {
+                    Busy = 0;
+                    Parallel = false;
+                }
+            }
         }
 
         public void Cancel()
@@ -566,11 +578,21 @@ public sealed partial class NativeVault
                 pending = [.. _pieces];
                 _pieces.Clear();
             }
-            if (lease is null) return;
-            // (the opening is let go once what was on its way through it has stopped)
+            // (the opening is let go and each piece's CTS disposed once what was on its way through it has stopped)
             var stopped = pending.Select(piece => (Task)piece.Data).ToArray();
-            if (stopped.Length == 0) lease.Release();
-            else _ = Task.WhenAll(stopped).ContinueWith(_ => lease.Release(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            if (stopped.Length == 0)
+            {
+                foreach (var piece in pending) piece.Cancel.Dispose();
+                lease?.Release();
+            }
+            else
+            {
+                _ = Task.WhenAll(stopped).ContinueWith(_ =>
+                {
+                    foreach (var piece in pending) piece.Cancel.Dispose();
+                    lease?.Release();
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
         }
 
         private int ChunksOf(int bytes) => Math.Max(1, bytes / CryptomatorFormat.ChunkSize);
@@ -601,37 +623,141 @@ public sealed partial class NativeVault
             return new Piece(start, end, data, cancel);
         }
 
+        private void InsertPieceLocked(Piece piece)
+        {
+            var index = _pieces.Count;
+            while (index > 0 && _pieces[index - 1].Start > piece.Start) index--;
+            _pieces.Insert(index, piece);
+        }
+
+        private static bool CoversContiguously(List<Piece> candidates, long from, long to)
+        {
+            if (candidates.Count == 0 || candidates[0].Start > from || candidates[^1].End < to)
+                return false;
+            for (var i = 1; i < candidates.Count; i++)
+            {
+                if (candidates[i].Start > candidates[i - 1].End)
+                    return false;
+            }
+            return true;
+        }
+
+        private void FillRangeLocked(long start, long limit, long chunkBytes, bool extendPastLimit, long maxHoldBytes)
+        {
+            var held = _pieces.Sum(piece => piece.End - piece.Start);
+            var pos = start;
+            while (pos < limit)
+            {
+                Piece? next = null;
+                foreach (var piece in _pieces)
+                {
+                    if (piece.End > pos) { next = piece; break; }
+                }
+                if (next is not null && next.Start <= pos)
+                {
+                    pos = next.End;
+                    continue;
+                }
+                var ceiling = next is not null ? next.Start : File.CipherSize;
+                var target = extendPastLimit
+                    ? Math.Min(ceiling, Math.Max(limit, pos + chunkBytes))
+                    : Math.Min(ceiling, Math.Min(File.CipherSize, pos + chunkBytes));
+                if (target <= pos) break;
+                var remainingBudget = maxHoldBytes - held;
+                if (remainingBudget <= 0) break;
+                if (target - pos > remainingBudget)
+                {
+                    var aligned = (remainingBudget / CryptomatorFormat.SealedChunkSize) * CryptomatorFormat.SealedChunkSize;
+                    if (aligned <= 0)
+                    {
+                        if (ceiling == File.CipherSize && ceiling - pos <= remainingBudget)
+                            target = ceiling;
+                        else
+                            break;
+                    }
+                    else
+                    {
+                        target = pos + aligned;
+                    }
+                }
+                InsertPieceLocked(Fetch(pos, target));
+                held += target - pos;
+                pos = target;
+            }
+        }
+
         /// <summary>A read of the caller's (whose opening, <paramref name="caller"/>, is of the same revision): from what is fetched ahead, else its own chunks.</summary>
         public async Task<(int Read, FileKey Key)> ReadAsync(SessionLease caller, long offset, Memory<byte> destination, CancellationToken cancellationToken)
         {
-            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
+            var (from, to, firstChunk) = CryptomatorFormat.CiphertextRange(offset, destination.Length, File.CipherSize);
+            List<Piece> needed;
+            var trackedActive = false;
+            lock (_pieces)
             {
-                var (from, to, firstChunk) = CryptomatorFormat.CiphertextRange(offset, destination.Length, File.CipherSize);
-                List<Piece> needed;
-                lock (_pieces)
+                // Let go meanwhile (another read of it failed): this read fetches just its own chunks.
+                if (_cancelled || lease is null) needed = [];
+                else
                 {
-                    // Let go meanwhile (another read of it failed): this read fetches just its own chunks.
-                    if (_cancelled || lease is null) needed = [];
-                    else
+                    _activeFroms.Add(from);
+                    trackedActive = true;
+                    // Drop any previously faulted or cancelled pieces so we never stall on dead tasks.
+                    for (var i = _pieces.Count - 1; i >= 0; i--)
                     {
-                        // Read on: requests grow.
-                        _requestChunks = _requestChunks == 0 ? ChunksOf(MinRequestBytes) : Math.Min(_requestChunks * 2, ChunksOf(MaxRequestBytes));
-                        var request = _requestChunks * (long)CryptomatorFormat.SealedChunkSize;
+                        var piece = _pieces[i];
+                        if (piece.Data.IsCanceled || piece.Data.IsFaulted)
+                        {
+                            _pieces.RemoveAt(i);
+                            if (piece.Data.IsCompleted) piece.Cancel.Dispose();
+                        }
+                    }
+
+                    var isParallel = Parallel || _activeFroms.Count > 1;
+                    // Read on: requests grow.
+                    _requestChunks = _requestChunks == 0 ? ChunksOf(MinRequestBytes) : Math.Min(_requestChunks * 2, ChunksOf(MaxRequestBytes));
+                    var request = _requestChunks * (long)CryptomatorFormat.SealedChunkSize;
+
+                    if (!isParallel)
+                    {
                         // Passed by: dropped. A gap before what is ahead (it was called off, or this read is bigger): start again here.
                         foreach (var passed in _pieces.Where(piece => piece.End <= from).ToArray()) Release(passed);
                         if (_pieces.Count > 0 && _pieces[0].Start > from)
                             foreach (var stale in _pieces.ToArray()) Release(stale);
-                        var end = _pieces.Count > 0 ? _pieces[^1].End : from;
-                        // What this read needs and is not on its way yet: one request, at least the current size.
-                        if (end < to) _pieces.Add(Fetch(end, end = Math.Min(File.CipherSize, Math.Max(to, end + request))));
-                        // Then ahead of it, up to the limit.
-                        var ahead = Math.Min(MaxAheadBytes, 2 * request);
-                        while (end < File.CipherSize && end < to + ahead)
-                            _pieces.Add(Fetch(end, end = Math.Min(File.CipherSize, end + request)));
-                        needed = _pieces.Where(piece => piece.Start < to && piece.End > from).ToList();
                     }
+                    else
+                    {
+                        var minKeep = from;
+                        foreach (var activeFrom in _activeFroms)
+                            if (activeFrom < minKeep) minKeep = activeFrom;
+                        // Keep a small tail of completed pieces behind minKeep so out-of-order sibling threads still hit them.
+                        var behindCompleted = _pieces.Where(piece => piece.End <= minKeep && piece.Data.IsCompleted).ToArray();
+                        var dropCount = behindCompleted.Length - ParallelRetainedBehindPieces;
+                        for (var i = 0; i < dropCount; i++)
+                        {
+                            if (_pieces.Remove(behindCompleted[i]))
+                                behindCompleted[i].Cancel.Dispose();
+                        }
+                    }
+
+                    // Fill what this read needs and is not on its way yet, bounded by MaxStreamHoldBytes so a slow low-offset reader cannot grow memory unboundedly.
+                    var heldBytes = _pieces.Sum(piece => piece.End - piece.Start);
+                    if (heldBytes < MaxStreamHoldBytes && heldBytes + Math.Max(0L, to - from) <= MaxStreamHoldBytes + MaxRequestBytes)
+                    {
+                        FillRangeLocked(from, to, request, extendPastLimit: true, maxHoldBytes: MaxStreamHoldBytes + MaxRequestBytes);
+                    }
+                    var heldAfterNeed = _pieces.Sum(piece => piece.End - piece.Start);
+                    var aheadBudget = MaxStreamHoldBytes - heldAfterNeed;
+                    if (aheadBudget > 0)
+                    {
+                        var ahead = Math.Min(Math.Min(MaxAheadBytes, 2 * request), aheadBudget);
+                        var aheadLimit = Math.Min(File.CipherSize, to + ahead);
+                        FillRangeLocked(to, aheadLimit, request, extendPastLimit: false, maxHoldBytes: MaxStreamHoldBytes);
+                    }
+                    var candidates = _pieces.Where(piece => piece.Start < to && piece.End > from).ToList();
+                    needed = CoversContiguously(candidates, from, to) ? candidates : [];
                 }
+            }
+            try
+            {
                 if (needed.Count == 0) return await vault.ReadExactAsync(File, caller, offset, destination, cancellationToken).ConfigureAwait(false);
                 var key = vault.KeyAsync(File, caller);
                 var arrived = new List<(Piece Piece, byte[] Data, int Read)>(needed.Count);
@@ -649,31 +775,44 @@ public sealed partial class NativeVault
                 {
                     return await vault.ReadExactAsync(File, caller, offset, destination, cancellationToken).ConfigureAwait(false);
                 }
+                return await vault.DecryptAsync(File, caller, key, fileKey =>
                 {
-                    return await vault.DecryptAsync(File, caller, key, fileKey =>
+                    var written = 0;
+                    foreach (var (piece, data, read) in arrived)
                     {
-                        var written = 0;
-                        foreach (var (piece, data, read) in arrived)
-                        {
-                            var at = Math.Max(from, piece.Start);
-                            var chunk = (at - CryptomatorFormat.HeaderSize) / CryptomatorFormat.SealedChunkSize;
-                            var skip = chunk == firstChunk ? (int)(offset % CryptomatorFormat.ChunkSize) : 0;
-                            var available = (int)Math.Min(read - (at - piece.Start), Math.Min(piece.End, to) - at);
-                            if (available <= 0) break;
-                            written += CryptomatorFormat.DecryptChunks(fileKey, chunk, data.AsSpan((int)(at - piece.Start), available), skip, destination.Span[written..]);
-                            if (written >= destination.Length) break;
-                        }
-                        return written;
-                    }, cancellationToken).ConfigureAwait(false);
+                        var at = Math.Max(from, piece.Start);
+                        var chunk = (at - CryptomatorFormat.HeaderSize) / CryptomatorFormat.SealedChunkSize;
+                        var skip = chunk == firstChunk ? (int)(offset % CryptomatorFormat.ChunkSize) : 0;
+                        var available = (int)Math.Min(read - (at - piece.Start), Math.Min(piece.End, to) - at);
+                        if (available <= 0) break;
+                        written += CryptomatorFormat.DecryptChunks(fileKey, chunk, data.AsSpan((int)(at - piece.Start), available), skip, destination.Span[written..]);
+                        if (written >= destination.Length) break;
+                    }
+                    return written;
+                }, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (trackedActive)
+                {
+                    lock (_pieces) _activeFroms.Remove(from);
                 }
             }
-            finally { _gate.Release(); }
         }
 
         private void Release(Piece piece)
         {
-            if (!piece.Data.IsCompleted) piece.Cancel.Cancel();
             _pieces.Remove(piece);
+            if (piece.Data.IsCompleted)
+            {
+                piece.Cancel.Dispose();
+            }
+            else
+            {
+                piece.Cancel.Cancel();
+                _ = piece.Data.ContinueWith(_ => piece.Cancel.Dispose(), CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
         }
     }
 }

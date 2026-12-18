@@ -398,6 +398,7 @@ public static class FileHandles
                 hash.AppendData(buffer, 0, read);
                 offset += read;
             }
+            cancel.ThrowIfCancellationRequested();
             // (one byte more: a file that grew meanwhile is not the one checked)
             if (RandomAccess.Read(handle, buffer.AsSpan(0, 1), offset) != 0) throw new IOException("The file grew while it was read.");
             return hash.GetHashAndReset();

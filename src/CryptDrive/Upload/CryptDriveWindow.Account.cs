@@ -563,8 +563,11 @@ public sealed partial class CryptDriveWindow
     /// </summary>
     private async Task ReleaseExplorerFoldersAsync(IReadOnlyList<VaultProfile> vaults)
     {
-        var shown = vaults.Where(vault => vault.ExplorerSync && vault.SyncFolder.Length > 0).ToList();
-        var released = await Task.WhenAll(shown.Select(ReleasedByExplorerAsync));
+        var shown = vaults.Where(vault =>
+            (vault.ExplorerSync && vault.SyncFolder.Length > 0)
+            || Windows.DokanUsbDriveProvider.IsMountedOrStopping(vault.Id)
+        ).ToList();
+        var released = await Task.WhenAll(shown.Select(vault => ReleasedByExplorerAsync(vault)));
         for (var index = 0; index < shown.Count; index++)
             if (!released[index]) Console.Error.WriteLine($"Sign-out: {Windows.AppLog.Redacted(shown[index].Id)} was not let go of by Explorer in time.");
     }
@@ -685,7 +688,7 @@ public sealed partial class CryptDriveWindow
     // ---------------------------------------------------------------- removing an account and its local PC data
 
     /// <summary>Confirmation dialog for removing a Google account and all of its local PC data, reusing <see cref="AccountRemoveSummary"/>.</summary>
-    internal static bool ConfirmRemoveAccount(Window? owner, GoogleAccountIdentity identity, IReadOnlyList<VaultProfile> own) =>
+    internal static bool ConfirmRemoveAccount(Window? owner, GoogleAccountIdentity identity, IReadOnlyList<VaultProfile> own, Func<string, bool>? hasActiveExplorerProvider = null) =>
         Dialogs.Confirm(owner,
             Loc.T("アカウントをアプリから削除しますか？"),
             own.Count > 0
@@ -694,7 +697,7 @@ public sealed partial class CryptDriveWindow
             Loc.T("アカウントを削除する"),
             cancelFirst: true,
             cancelText: Loc.T("しない"),
-            visual: AccountRemoveSummary(own),
+            visual: AccountRemoveSummary(own, hasActiveExplorerProvider),
             width: RemoveDialogWidth);
 
     private async Task<(string Title, string Message)?> AccountRemovalBlockAsync(
@@ -737,7 +740,7 @@ public sealed partial class CryptDriveWindow
                 Refresh();
                 return;
             }
-            if (!ConfirmRemoveAccount(DialogOwner, identity, own)) return;
+            if (!ConfirmRemoveAccount(DialogOwner, identity, own, id => _providerFor(id) is not null)) return;
 
             // Re-check after confirmation in case transfers, edits, or unsent files started while the dialog was open.
             own = OwnVaults();

@@ -6,15 +6,33 @@
 <title>Cryptomator の保管庫を WinFsp なしで開く方法｜Windows 11</title>
 <meta name="description" content="Google ドライブ上の保管庫を CryptDrive で開く手順。対応する Vault Format 8（SIV_GCM）の見分け方と、パスワードや復旧キーの扱いを解説します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/CryptDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
-<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="Cryptomator の保管庫を WinFsp なしで開く方法｜Windows 11">
 <meta property="og:description" content="Google ドライブ上の保管庫を CryptDrive で開く手順。対応する Vault Format 8（SIV_GCM）の見分け方と、パスワードや復旧キーの扱いを解説します。">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html">
 <meta property="og:site_name" content="CryptDrive">
+<meta property="og:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
 <script>
 (function () {
   var root = document.documentElement;
@@ -28,7 +46,7 @@
   var mc = document.getElementById('meta-color-scheme');
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
-  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
 
   function normLang(raw) {
     if (!raw) { return null; }
@@ -76,19 +94,60 @@
       "headline": "Cryptomator の保管庫を WinFsp なしで開く方法｜Windows 11",
       "description": "Google ドライブ上の保管庫を CryptDrive で開く手順。対応する Vault Format 8（SIV_GCM）の見分け方と、パスワードや復旧キーの扱いを解説します。",
       "datePublished": "2026-12-05",
-      "dateModified": "2026-12-12",
-      "inLanguage": ["ja","en","zh-Hans","zh-Hant","ko","es","pt-BR","fr","de","id","th","vi"],
-      "about": {"@type":"SoftwareApplication","@id":"https://hinatamaxxx.github.io/CryptDrive/#app","name":"CryptDrive","sameAs":"https://apps.microsoft.com/detail/9PDQ866BBNL0"},
-      "author": { "@type": "Person", "name": "hinatamaxxx", "url": "https://github.com/hinatamaxxx" },
-      "publisher": { "@type": "Organization", "name": "CryptDrive", "url": "https://hinatamaxxx.github.io/CryptDrive/" },
+      "dateModified": "2026-12-17",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
+      "about": {
+        "@type": "SoftwareApplication",
+        "@id": "https://hinatamaxxx.github.io/CryptDrive/#app",
+        "name": "CryptDrive",
+        "sameAs": "https://apps.microsoft.com/detail/9PDQ866BBNL0"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "hinatamaxxx",
+        "url": "https://github.com/hinatamaxxx"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "CryptDrive",
+        "url": "https://hinatamaxxx.github.io/CryptDrive/"
+      },
       "mainEntityOfPage": "https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html"
     },
     {
       "@type": "BreadcrumbList",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "CryptDrive ホーム", "item": "https://hinatamaxxx.github.io/CryptDrive/" },
-        { "@type": "ListItem", "position": 2, "name": "活用ガイド一覧", "item": "https://hinatamaxxx.github.io/CryptDrive/guides/" },
-        { "@type": "ListItem", "position": 3, "name": "Cryptomator の保管庫を WinFsp・同期アプリなしで使う方法", "item": "https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html" }
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "CryptDrive ホーム",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "活用ガイド一覧",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Cryptomator の保管庫を WinFsp・同期アプリなしで使う方法",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html"
+        }
       ]
     },
     {
@@ -96,26 +155,26 @@
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "既存のCryptomator保管庫をCryptDriveで開くと、ファイル形式が変換されて戻せなくなりますか？",
+          "name": "既存の Cryptomator 保管庫を CryptDrive で開くと、ファイル形式が変換されて戻せなくなりますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "変換は一切行いません。Cryptomator 1.7 以降で作った Google ドライブ上の保管庫（Vault Format 8 / SIV_GCM）をそのまま読み書きするため、同じ保管庫をスマホやMacのCryptomatorでも並行して使い続けられます（1.7 より前に作成した旧暗号方式 SIV_CTRMAC の保管庫は非対応です）。"
+            "text": "変換は一切行いません。Cryptomator 1.7 以降で作った Google ドライブ上の保管庫（Vault Format 8 / SIV_GCM）をそのまま読み書きするため、同じ保管庫をスマホや Mac の Cryptomator でも並行して使い続けられます（1.7 より前に作成した旧暗号方式 SIV_CTRMAC の保管庫は非対応です）。"
           }
         },
         {
           "@type": "Question",
-          "name": "Cryptomatorの44語の回復キーはCryptDriveに入力できますか？",
+          "name": "Cryptomator の 44 語の回復キーは CryptDrive に入力できますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "形式が異なるため入力できません。Cryptomatorは44語の英単語、CryptDriveは英数字コード（XXXX-XXXX-…）を使います。ただし保管庫の鍵自体は変わらないため、44語の回復キーはCryptomator側で引き続き有効です。"
+            "text": "形式が異なるため入力できません。Cryptomator は 44 語の英単語、CryptDrive は英数字コード（XXXX-XXXX-…）を使います。ただし保管庫の鍵自体は変わらないため、44 語の回復キーは Cryptomator 側で引き続き有効です。"
           }
         },
         {
           "@type": "Question",
-          "name": "Googleドライブ以外のOneDriveやDropboxにあるCryptomator保管庫も開けますか？",
+          "name": "Google ドライブ以外の OneDrive や Dropbox にある Cryptomator 保管庫も開けますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "CryptDriveが対応しているクラウドはGoogleドライブ専用です。OneDriveやDropbox、iCloudにある保管庫を扱う場合は、従来どおりCryptomator本体やMountain Duckをお使いください。"
+            "text": "CryptDrive が対応しているクラウドは Google ドライブ専用です。OneDrive や Dropbox、iCloud にある保管庫を扱う場合は、従来どおり Cryptomator 本体や Mountain Duck をお使いください。"
           }
         },
         {
@@ -131,7 +190,7 @@
           "name": "サブスクリプション切れやアプリ変更で、保管庫を取り戻せなくなりませんか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "互換性が維持されるため、移行や併用が容易です。CryptDrive は体験版で試したあとアプリ内で買い切りライセンスへ進む仕組みのため、月額課金切れで開けなくなることはありません。さらに公開仕様の Vault Format 8（SIV_GCM）形式を変換せずに扱うため、万一 CryptDrive を使わなくなってもいつでも Cryptomator で開けます。"
+            "text": "互換性が維持されるため、移行や併用が容易です。CryptDrive は体験版で試したあとアプリ内で買い切りライセンスへ進む仕組みのため、月額課金切れで開けなくなることはありません。さらに公開仕様の Vault Format 8（SIV_GCM）形式を変換せずに扱うため、万一将来 CryptDrive の開発が終了したり、別の OS へ移行したりしても、いつでも公式 Cryptomator で開けます。"
           }
         }
       ]
@@ -142,30 +201,35 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #faf9f5;
-    --bg-subtle: #efefe9;
+    --bg: #f8fafc;
+    --bg-subtle: #f1f5f9;
     --bg-elevated: #ffffff;
-    --bg-inset: #e6e7e4;
+    --bg-inset: #e2e8f0;
     --seg-selected: #ffffff;
-    --pill-edge: #0000001f;
+    --pill-edge: rgba(15, 23, 42, 0.12);
     --surface: var(--bg-elevated);
     --subtle: var(--bg-subtle);
-    --border: #cdd0d2;
-    --border-subtle: #dfe1df;
-    --border-strong: #969eaa;
-    --text: #142038;
-    --text-muted: #404d62;
+    --border: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #334155;
     --muted: var(--text-muted);
-    --btn-primary-bg: var(--accent);
+    --btn-primary-bg: #1d4ed8;
     --btn-primary-fg: #ffffff;
-    --accent: #214fd6;
-    --accent-hover: #143baf;
-    --accent-soft: rgba(33, 79, 214, 0.07);
-    --accent-border: rgba(33, 79, 214, 0.24);
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-soft: rgba(29, 78, 216, 0.065);
+    --accent-border: rgba(29, 78, 216, 0.22);
     --warn-bg: #fffbeb;
-    --warn-border: #b45309;
-    --warn-text: #78350f;
-    --shadow-sm: 0 1px 2px rgba(27, 27, 25, 0.05);
+    --warn-border: #d97706;
+    --warn-text: #92400e;
+    --text-subtle: #475569;
+    --btn-primary-bg-hover: #1e40af;
+    --shield: #047857;
+    --danger: #b91c1c;
+    --danger-bg: #fef2f2;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --radius-sm: 6px;
     --radius-md: 8px;
     --text-heading: clamp(1.3rem, 2.3vw, 1.65rem);
@@ -178,59 +242,69 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #101727;
-      --bg-subtle: #172136;
-      --bg-elevated: #1b263c;
-      --bg-inset: #253148;
-      --seg-selected: #334361;
-      --pill-edge: #ffffff29;
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --bg-elevated: #151e31;
+      --bg-inset: #1e293b;
+      --seg-selected: #283650;
+      --pill-edge: rgba(255, 255, 255, 0.14);
       --surface: var(--bg-elevated);
       --subtle: var(--bg-subtle);
-      --border: #394760;
-      --border-subtle: rgba(255, 255, 255, 0.075);
-      --border-strong: rgba(255, 255, 255, 0.20);
-      --text: #f5f6fa;
-      --text-muted: #c7d1e3;
+      --border: #27354d;
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
       --muted: var(--text-muted);
-      --btn-primary-bg: var(--accent);
-      --btn-primary-fg: #101727;
-      --accent: #98bbff;
-      --accent-hover: #c3d8ff;
-      --accent-soft: rgba(152, 187, 255, 0.10);
-      --accent-border: rgba(152, 187, 255, 0.28);
-      --warn-bg: #221b0e;
+      --btn-primary-bg: #2563eb;
+      --btn-primary-fg: #ffffff;
+      --accent: #7cb3ff;
+      --accent-hover: #a8ceff;
+      --accent-soft: rgba(124, 179, 255, 0.09);
+      --accent-border: rgba(124, 179, 255, 0.25);
+      --warn-bg: #1c1710;
       --warn-border: #f59e0b;
       --warn-text: #fde68a;
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+      --text-subtle: #94a3b8;
+      --btn-primary-bg-hover: #1d4ed8;
+      --shield: #34d399;
+      --danger: #f87171;
+      --danger-bg: #2a1416;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
     }
   }
   :root:has(> head > meta[name="color-scheme"][content="dark"]),
   html[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #101727;
-    --bg-subtle: #172136;
-    --bg-elevated: #1b263c;
-    --bg-inset: #253148;
-    --seg-selected: #334361;
-    --pill-edge: #ffffff29;
+    --bg: #0b0f19;
+    --bg-subtle: #111827;
+    --bg-elevated: #151e31;
+    --bg-inset: #1e293b;
+    --seg-selected: #283650;
+    --pill-edge: rgba(255, 255, 255, 0.14);
     --surface: var(--bg-elevated);
     --subtle: var(--bg-subtle);
-    --border: #394760;
-    --border-subtle: rgba(255, 255, 255, 0.075);
-    --border-strong: rgba(255, 255, 255, 0.20);
-    --text: #f5f6fa;
-    --text-muted: #c7d1e3;
+    --border: #27354d;
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
     --muted: var(--text-muted);
-    --btn-primary-bg: var(--accent);
-    --btn-primary-fg: #101727;
-    --accent: #98bbff;
-    --accent-hover: #c3d8ff;
-    --accent-soft: rgba(152, 187, 255, 0.10);
-    --accent-border: rgba(152, 187, 255, 0.28);
-    --warn-bg: #221b0e;
+    --btn-primary-bg: #2563eb;
+    --btn-primary-fg: #ffffff;
+    --accent: #7cb3ff;
+    --accent-hover: #a8ceff;
+    --accent-soft: rgba(124, 179, 255, 0.09);
+    --accent-border: rgba(124, 179, 255, 0.25);
+    --warn-bg: #1c1710;
     --warn-border: #f59e0b;
     --warn-text: #fde68a;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --text-subtle: #94a3b8;
+    --btn-primary-bg-hover: #1d4ed8;
+    --shield: #34d399;
+    --danger: #f87171;
+    --danger-bg: #2a1416;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
@@ -259,7 +333,7 @@
   .icon { display: inline-block; width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; vertical-align: middle; }
 
   html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
-  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
   .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
@@ -332,7 +406,7 @@
   h1::before { content: "CryptDrive  /  GUIDES"; display: block; margin-bottom: 16px; color: var(--accent); font: 700 13px/1.5 ui-monospace, Consolas, monospace; letter-spacing: .065em; }
   h1 { margin: 0 0 14px; font-size: clamp(1.65rem, 3.6vw, 2.8rem); line-height: 1.34; letter-spacing: -0.02em; color: var(--text); }
   .meta { font-size: var(--text-sm); color: var(--muted); margin-bottom: 24px; }
-  .tldr { background: var(--bg-elevated); border-left: 5px solid #ffbf40; padding: 22px; margin: 32px 0; }
+  .tldr { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 10px; padding: 22px; margin: 32px 0; }
   .tldr strong { display: block; margin-bottom: 8px; font-size: var(--text-body); color: var(--accent); }
   .tldr ul { margin: 0; padding-left: 20px; }
   .tldr li { margin-bottom: 6px; font-size: var(--text-body); }
@@ -342,7 +416,8 @@
   ul, ol { margin: 0 0 16px; padding-left: 22px; color: var(--muted); }
   li { margin-bottom: 8px; }
   li strong, p strong { color: var(--text); }
-  code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: var(--text-sm); background: var(--subtle); border: 1px solid var(--border); padding: 1px 6px; border-radius: 4px; color: var(--text); }
+  code { font-family: inherit; font-size: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: inherit; overflow-wrap: anywhere; }
+  pre code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-weight: 400; }
 
   .table-wrap { overflow-x: auto; margin: 16px 0 22px; border: 1px solid var(--border); border-radius: 10px; }
   table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); min-width: 560px; }
@@ -350,17 +425,58 @@
   th { background: var(--subtle); color: var(--text); font-weight: 700; }
   tr:last-child td { border-bottom: 0; }
 
-  .warn { background: var(--warn-bg); border-left: 3px solid var(--warn-border); border-radius: 0 8px 8px 0; padding: 16px 20px; margin: 20px 0; color: var(--warn-text); font-size: var(--text-body); }
+  .warn { background: var(--warn-bg); border: 1px solid var(--border); border: 1px solid color-mix(in oklab, var(--warn-border) 38%, var(--border)); border-radius: 10px; padding: 16px 20px; margin: 20px 0; color: var(--warn-text); font-size: var(--text-body); }
   .warn strong { color: var(--warn-text); }
   .warn ul { color: var(--warn-text); margin-bottom: 0; }
 
-  .cta-box { margin-top: clamp(56px, 6.5vw, 88px); padding: clamp(22px, 4vw, 36px); background: var(--accent-soft); border-block: 2px solid var(--accent); }
+  .cta-box {
+    margin-top: clamp(56px, 6.5vw, 88px);
+    padding: clamp(22px, 4vw, 36px);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
   .cta-box h2 { margin: 0 0 10px; border: 0; padding: 0; font-size: var(--text-heading); line-height: 1.38; color: var(--text); }
   .cta-box p { margin: 0 0 16px; color: var(--text-muted); max-width: 64ch; }
   .cta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .store-badge-link { display: inline-flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; font-weight: 700; }
-  .store-badge-link:hover { opacity: 0.9; transform: translateY(-1px); text-decoration: none; }
-  .store-badge-link img { height: 46px; width: auto; }
+  .store-badge-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .store-badge-link > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 46px;
+    padding: 10px 20px;
+    border-radius: 10px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    font-weight: 700;
+    line-height: 1.25;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.22);
+    transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .store-badge-link:hover { text-decoration: none; }
+  .store-badge-link:hover > span {
+    background-color: var(--btn-primary-bg-hover);
+    transform: translateY(-1px);
+  }
+  .store-badge-link img {
+    height: 46px;
+    width: auto;
+    display: block;
+    transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .store-badge-link:hover img {
+    opacity: 0.92;
+    transform: translateY(-1px);
+  }
 
   .related { margin-top: 28px; }
   .related h2 { font-size: var(--text-heading); }
@@ -370,8 +486,16 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .store-badge-link,
+    .store-badge-link > span,
+    .store-badge-link img,
     .site-nav a { transition: none; }
-    .store-badge-link:hover { transform: none; }
+    .store-badge-link:hover,
+    .store-badge-link:hover > span,
+    .store-badge-link:hover img { transform: none; }
+  }
+  @media (forced-colors: active) {
+    .cta-box { border: 1px solid CanvasText; }
+    .store-badge-link > span { border: 2px solid ButtonText; }
   }
 </style>
 </head>
@@ -402,8 +526,8 @@
     </a>
     <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
       <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
-      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
       <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles">活用ガイド</a>
       <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
       <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
@@ -456,7 +580,7 @@
       <p>Cryptomator は非常に優れたオープンソースの暗号化ソフトですが、Windows で Google ドライブと組み合わせると、次の 3 層が同時に動く構成になります。</p>
       <ol>
         <li><strong>Windows の Google ドライブ アプリ（仮想ドライブ G: 等）：</strong>クラウドとローカルキャッシュを同期する。</li>
-        <li><strong>WinFsp / Dokany（外部仮想ファイルシステムドライバ）：</strong>復号したファイルを Windows に別ドライブとして見せる。</li>
+        <li><strong>WinFsp / Dokany（外部仮想ファイルシステムドライバー）：</strong>復号したファイルを Windows に別ドライブとして見せる。</li>
         <li><strong>Cryptomator 本体：</strong>両者の間で暗号化と復号を仲介する。</li>
       </ol>
       <p>この多段構成は柔軟な反面、実際に毎日使っていると次のようなストレスが積み重なります。</p>
@@ -464,7 +588,7 @@
         <li><strong>同期履歴が <code>.c9r</code> などの謎の暗号ファイル名だらけになる：</strong>Windows の Google ドライブ アプリの履歴を見ても意味不明な暗号ファイル名しか並ばず、どのファイルが送り終わったのか判別できません。</li>
         <li><strong>仮想ドライブ上で同期完了・ローカル保持状態が見えない：</strong>WinFsp 等の仮想ドライブでは裏側の同期状況が分からず、どのファイルがクラウドだけにあるのか・PC に残っているのか一目で判断できません。</li>
         <li><strong>内蔵 SSD の空き容量と寿命（書き込み量）を削る：</strong>外付け HDD や NAS から大容量データをバックアップする場合でも、一度ローカルキャッシュ（内蔵 SSD）へ書き込むため SSD の容量も書き込み寿命も消耗します。</li>
-        <li><strong>ドライバ導入に管理者権限が必要・不調が起きやすい：</strong>WinFsp などの外部カーネルドライバは会社の PC 等では入れにくく、Windows Update やスリープ復帰後に仮想ドライブが応答しなくなることもあります。</li>
+        <li><strong>ドライバー導入に管理者権限が必要・不調が起きやすい：</strong>WinFsp などの外部カーネルドライバーは会社の PC 等では入れにくく、Windows Update やスリープ復帰後に仮想ドライブが応答しなくなることもあります。</li>
       </ul>
 
       <h2>2. Windows 標準「Cloud Files API」＋API 直接通信で何が変わるか</h2>
@@ -473,13 +597,13 @@
         <li><strong>履歴が「元のファイル名」で見える：</strong>通知領域の「最近のアクティビティ」パネルに、<code>.c9r</code> ではなく復号された元のファイル名で進行状況・履歴が表示されます。</li>
         <li><strong>エクスプローラー上で雲アイコン・同期状態が一目で分かる：</strong>Windows 標準の Cloud Files API に直結しているため、「オンライン（雲アイコン）／このデバイスに保持／同期中」がファイルごとにそのまま見え、右クリックからいつでもローカル容量を解放できます。</li>
         <li><strong>アップロード用の一時ファイルを作らず大容量バックアップできる：</strong>CryptDrive エクスプローラーからのネイティブアップロードはメモリ上で暗号化しながら直接送信するため、外付け HDD や NAS からの大容量バックアップでもアップロード用の一時ファイルを内蔵 SSD に作りません（動作ログ・同期記録・検索索引などの管理データはローカルに保存されます）。転送中はアイドルスリープ抑止、事前のローカル・Google ドライブ空き容量確認、Windows シャットダウン時の警告によって中断を防ぎます。</li>
-        <li><strong>WinFsp・管理者権限不要＆1 クリック即ロック・高速検索：</strong>外部カーネルドライバも Windows の Google ドライブ アプリも管理者権限も不要で、会社の PC にも導入しやすい設計です。ロックは 1 クリックで即時完了してエクスプローラーから保管庫を非表示にします（転送中や開いているファイルがある場合はロックを安全にブロックします。使用中のファイルは排他アクセス確認（<code>FileShare.None</code>）で検知し、Windows Restart Manager でファイルを開いているアプリ名を表示します）。さらにローカル暗号化検索インデックス（<code>Ctrl+F</code>）で数万ファイルから目的のファイルを瞬時に見つけられ、保管庫内の移動・コピーもクラウド上で 0 バイトのまま一瞬で終わります。</li>
+        <li><strong>WinFsp・管理者権限不要（＋任意で 0 バイト仮想 USB ドライブも選択可）：</strong>既定の標準モードでは外部カーネルドライバーも Windows の Google ドライブ アプリも管理者権限も不要で、会社の PC にも導入しやすい設計です。さらに 256GB / 512GB ノート PC 等でローカル SSD を 1 バイトも使いたくない保管庫だけ、別途オープンソースの <code>Dokan</code> Library v2 を導入して<strong>仮想 USB ドライブ（D:〜Z:）モード</strong>へ切り替えることもできます（<a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">詳しくはこちら</a>）。ロックは 1 クリックで即時完了してエクスプローラーから保管庫を非表示にします（転送中や開いているファイルがある場合はロックを安全にブロックします。使用中のファイルは排他アクセス確認（<code>FileShare.None</code>）で検知し、Windows Restart Manager でファイルを開いているアプリ名を表示します）。さらにローカル暗号化検索インデックス（<code>Ctrl+F</code>）で数万ファイルから目的のファイルを瞬時に見つけられ、保管庫内の移動・コピーもクラウド上で 0 バイトのまま一瞬で終わります。</li>
       </ul>
 
       <h2>3. 既存の Cryptomator 保管庫を変換なしで開く手順</h2>
       <p>Google ドライブ上にすでにある Cryptomator 1.7 以降で作った保管庫（Vault Format 8 / <code>SIV_GCM</code>）は、片道移行ではなく<strong>そのまま併用</strong>できます。</p>
       <ol>
-        <li>Microsoft Store から CryptDrive を入手し、初回のみ Google ドライブ API キー（JSON・無料・約 5〜10 分）を作成して Google ドライブを接続します。手順は <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a> で確認でき、Chrome 拡張機能の <a href="https://chromewebstore.google.com/detail/muse-from-meta/jnakhhjmpmoohbjgfccbccfoifnmbdjd" target="_blank" rel="noopener noreferrer">Muse</a> にプロンプトをコピペするだけで設定できます。</li>
+        <li>Microsoft Store から CryptDrive を入手し、初回のみ OAuth 接続キー（JSON・無料：手動で約 5〜10 分、Chrome 拡張 Muse の自動操作で約 9〜10 分）を作成して Google ドライブを接続します。手順は <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a> で確認でき、Chrome 拡張機能の <a href="https://chromewebstore.google.com/detail/muse-from-meta/jnakhhjmpmoohbjgfccbccfoifnmbdjd" target="_blank" rel="noopener noreferrer">Muse</a> にプロンプトをコピペするだけで設定できます。</li>
         <li>「保管庫」ページ右上の<strong>「既存の保管庫を取り込み」→「Google ドライブ内の保管庫を探す」</strong>を押します。</li>
         <li>見つかった保管庫にチェックを入れて選択し、<strong>「取り込む」</strong>を押すと、パスワード確認画面（<strong>「『保管庫名』を取り込んで解錠」</strong>）が開きます。これまで Cryptomator で使っていた<strong>同じパスワード</strong>を入力して<strong>「取り込んで解錠」</strong>を押します。</li>
         <li>パスワードの確認と解錠に成功すると、Google ドライブ上のファイルを 1 バイトも変更せずに保管庫が一覧へ追加されます。</li>
@@ -545,11 +669,11 @@
       <p>はい、Cryptomator 1.7 以降（Vault Format 8 / <code>SIV_GCM</code>）の保管庫であれば併用できます。CryptDrive 側は 1 分ごとに Google ドライブの変更を検知し、同じファイルの同時編集を検知した場合は上書きせずに両方を残します（なお、併用する Cryptomator や同期アプリ側の競合処理仕様にはご注意ください）。</p>
 
       <h3>サブスクリプション切れやアプリ変更で、保管庫を取り戻せなくなりませんか？</h3>
-      <p>互換性が維持されるため、移行や併用が容易です。CryptDrive は体験版で試したあとアプリ内で買い切りライセンスへ進む仕組みのため、月額課金切れで開けなくなることはありません。さらに公開仕様の Vault Format 8（<code>SIV_GCM</code>）形式を変換せずに扱うため、万一開発者のひなたMAX@hinatamaxxx が南の無人島へ移住しても（笑）、あるいは CryptDrive を使わなくなってもいつでも公式 Cryptomator で開けます。</p>
+      <p>互換性が維持されるため、移行や併用が容易です。CryptDrive は体験版で試したあとアプリ内で買い切りライセンスへ進む仕組みのため、月額課金切れで開けなくなることはありません。さらに公開仕様の Vault Format 8（<code>SIV_GCM</code>）形式を変換せずに扱うため、万一将来 CryptDrive の開発が終了したり、別の OS へ移行したりしても、いつでも公式 Cryptomator で開けます。</p>
 
       <section class="cta-box">
         <h2>まずは体験版で触ってみよう</h2>
-        <p>Microsoft Store から無料体験版をダウンロードし、初回ウィザードの「設定せずにデモ保管庫を試す」を押せば、キーも Google ログインもなしでパスワード <code>demo</code> の閲覧専用「デモ保管庫」を開けます。本物の <code>.c9r</code> ファイルを復号して『暗号化よもやま話』を読んでみてください。自分の保管庫を使うときは購入前に OAuth 接続キーを簡易確認し、アプリ内で買い切り製品版を購入後に Google ログインして利用します。</p>
+        <p>Microsoft Store から無料体験版をダウンロードし、初回ウィザードの「設定せずにデモ保管庫を試す」を押せば、キーも Google ログインもなしでパスワード <code>demo</code> の閲覧専用「デモ保管庫」を開けます。本物の <code>.c9r</code> ファイルを復号して『暗号化よもやま話』を読んでみてください。自分の保管庫を使うときは購入前に OAuth 接続キー（JSON）を簡易確認し、アプリ内で買い切り製品版を購入後に Google ログインして利用します。</p>
         <div class="cta-row">
           <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
             <span>無料でダウンロード（体験版）</span>
@@ -562,6 +686,7 @@
         <h2>あわせて読みたいガイド</h2>
         <ul>
           <li><a href="./index.html" data-nav-page="./index.html">CryptDrive 活用ガイド・コラム一覧へ戻る</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11</a></li>
           <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Windows 向け Google ドライブ暗号化ソフト比較｜CryptDrive・Cryptomator・VeraCrypt・OneDrive Vault</a></li>
           <li><a href="./google-drive-encryption-windows.html" data-nav-page="./google-drive-encryption-windows.html">Google ドライブを Windows 11 で暗号化する方法｜クライアント側暗号化の実践手順</a></li>
           <li><a href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">Google ドライブのフォルダーにパスワードはかけられる？標準仕様と安全な解決策</a></li>
@@ -610,7 +735,7 @@
         <li><strong>Activity history shows original filenames:</strong> The system tray's "Recent activity" panel displays progress and history using your decrypted original filenames instead of opaque <code>.c9r</code> names.</li>
         <li><strong>Native cloud icons and sync status right in File Explorer:</strong> Because it connects directly to Windows Cloud Files API, per-file status ("Online-only / cloud icon", "Always keep on this device", "Syncing") appears natively in File Explorer, and you can free up local disk space anytime from the right-click menu.</li>
         <li><strong>Large backups without creating temporary local upload copies:</strong> Native uploads from CryptDrive Explorer encrypt in memory and stream directly to Google Drive, so backing up huge folders from an external HDD or NAS does not create temporary upload copies on your internal SSD (small local management files such as logs, sync records, and the encrypted search index are still stored locally). Active transfers also prevent idle sleep, pre-check local and Google Drive free space, and warn before Windows shuts down to help prevent interrupted transfers.</li>
-        <li><strong>No WinFsp or admin rights required, plus 1-click instant lock and fast search:</strong> No kernel drivers, no Google Drive for desktop app, and no administrator privileges are required—making it easy to adopt even on restricted PCs. Locking takes 1 click and immediately hides the vault from File Explorer (locking is safely blocked while transfers are active or files are open; open files are detected via an exclusive file access check (<code>FileShare.None</code>), and Windows Restart Manager is queried to display the name of the app holding the file). A locally encrypted search index (<code>Ctrl+F</code>) finds files across tens of thousands of items instantly, and moving or copying inside a vault completes instantly in the cloud without re-downloading.</li>
+        <li><strong>No WinFsp or admin rights required (plus optional 0-byte Virtual USB Drive Mode):</strong> Default Standard Mode needs no kernel drivers, no Google Drive for desktop app, and no administrator privileges—making it easy to adopt even on restricted PCs. And for vaults where you want 0 bytes of local SSD file usage (such as large media on a 256 GB / 512 GB laptop), you can separately install open-source <code>Dokan</code> Library v2 and switch that vault to <strong>Virtual USB Drive Mode (D:–Z:)</strong> (<a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">see guide</a>). Locking takes 1 click and immediately hides the vault from File Explorer (locking is safely blocked while transfers are active or files are open; open files are detected via an exclusive file access check (<code>FileShare.None</code>), and Windows Restart Manager is queried to display the name of the app holding the file). A locally encrypted search index (<code>Ctrl+F</code>) finds files across tens of thousands of items instantly, and moving or copying inside a vault completes instantly in the cloud without re-downloading.</li>
       </ul>
 
       <h2>3. How to Open an Existing Cryptomator Vault Without Conversion</h2>
@@ -682,7 +807,7 @@
       <p>Yes, as long as the vault is Vault Format 8 (<code>SIV_GCM</code>, created in Cryptomator 1.7+). CryptDrive checks Google Drive for changes every minute and keeps both versions rather than overwriting when it detects simultaneous edits to the same file (please also review the conflict-handling behavior of Cryptomator or any sync app you pair with it).</p>
 
       <h3>Could an expired subscription or switching apps lock me out of my vault?</h3>
-      <p>No—interoperability keeps migration and coexistence simple. CryptDrive is a free trial download with a one-time in-app full license purchase (no subscription), so a lapsed monthly plan can never lock you out. And because it operates directly on the open Vault Format 8 (<code>SIV_GCM</code>) format without conversion, even if the developer hinatamaxxx retires to a deserted tropical island—or if you simply stop using CryptDrive—you can always open your vault with official Cryptomator.</p>
+      <p>No—interoperability keeps migration and coexistence simple. CryptDrive is a free trial download with a one-time in-app full license purchase (no subscription), so a lapsed monthly plan can never lock you out. And because it operates directly on the open Vault Format 8 (<code>SIV_GCM</code>) format without conversion, even if CryptDrive development ever ends or you switch to another OS, you can always open your vault with official Cryptomator.</p>
 
       <section class="cta-box">
         <h2>Try CryptDrive for free</h2>
@@ -819,7 +944,7 @@
       <p>可以。只要是 Cryptomator 1.7 及以上版本创建的 Vault Format 8（<code>SIV_GCM</code>）保险库，就可以并用。CryptDrive 每分钟检测一次 Google 云端硬盘变更，检测到同一文件被同时编辑时会保留双方版本而不会覆盖（同时也请留意并用的 Cryptomator 或同步应用自身的冲突处理规则）。</p>
 
       <h3>如果订阅到期或不再使用本应用，保险库里的文件会取不出来吗？</h3>
-      <p>不会，兼容性保证了随时迁移和并用。CryptDrive 采用免费体验版下载 + 应用内一次性买断正式版的模式，没有按月订阅，不存在订阅到期打不开的问题。而且它直接采用公开的 Vault Format 8（<code>SIV_GCM</code>）格式且不做转换，即便某天开发者 hinatamaxxx 隐居到南方无人岛（笑），或者你不再使用 CryptDrive，也随时可以用官方 Cryptomator 打开保险库。</p>
+      <p>不会，兼容性保证了随时迁移和并用。CryptDrive 采用免费体验版下载 + 应用内一次性买断正式版的模式，没有按月订阅，不存在订阅到期打不开的问题。而且它直接采用公开的 Vault Format 8（<code>SIV_GCM</code>）格式且不做转换，即使将来 CryptDrive 停止开发，或者您迁移到其他操作系统，也随时可以用官方 Cryptomator 打开保险库。</p>
 
       <section class="cta-box">
         <h2>先试试免费体验版</h2>
@@ -956,7 +1081,7 @@
       <p>可以，只要是 Cryptomator 1.7 以上版本（Vault Format 8 / <code>SIV_GCM</code>）的保管庫即可併用。CryptDrive 每分鐘偵測一次 Google 雲端硬碟變更，若偵測到同一檔案同時編輯，會保留兩邊版本而不覆蓋（另請留意併用之 Cryptomator 或同步應用程式本身的衝突處理規格）。</p>
 
       <h3>會不會因為訂閱到期或更換軟體而取不回保管庫？</h3>
-      <p>不會，相容性讓移轉與併用都很安心。CryptDrive 採用體驗版試用後於應用程式內一次買斷正式版授權的機制，沒有月費訂閱，不會因停繳訂閱而無法開啟。此外它不經轉檔直接處理公開規格的 Vault Format 8（<code>SIV_GCM</code>），就算哪天開發者 hinatamaxxx 搬到南方無人島（笑），或者您不再使用 CryptDrive，隨時都能用官方 Cryptomator 開啟保管庫。</p>
+      <p>不會，相容性讓移轉與併用都很安心。CryptDrive 採用體驗版試用後於應用程式內一次買斷正式版授權的機制，沒有月費訂閱，不會因停繳訂閱而無法開啟。此外它不經轉檔直接處理公開規格的 Vault Format 8（<code>SIV_GCM</code>），即使將來 CryptDrive 停止開發，或者您遷移至其他作業系統，隨時都能用官方 Cryptomator 開啟保管庫。</p>
 
       <section class="cta-box">
         <h2>先試試免費體驗版</h2>
@@ -1093,7 +1218,7 @@
       <p>네, Cryptomator 1.7 이상(Vault Format 8 / <code>SIV_GCM</code>) 보관함이라면 병행할 수 있습니다. CryptDrive는 1분마다 Google 드라이브 변경 사항을 확인하며 같은 파일의 동시 편집을 감지하면 덮어쓰지 않고 두 버전을 모두 보존합니다(단, 함께 쓰는 Cryptomator나 동기화 앱의 충돌 처리 사양도 함께 유의해 주세요).</p>
 
       <h3>구독 만료나 앱 변경으로 보관함을 되찾지 못하게 되지는 않나요?</h3>
-      <p>호환성이 유지되므로 이전이나 병행이 쉽습니다. CryptDrive는 체험판으로 써 본 뒤 앱 내에서 1회성 정식 라이선스를 구매하는 방식이므로 월 구독 만료로 열리지 않을 걱정이 없습니다. 게다가 공개 사양인 Vault Format 8(<code>SIV_GCM</code>)을 변환 없이 그대로 다루므로, 설령 개발자 hinatamaxxx가 남쪽 무인도로 이주하더라도(웃음) 또는 CryptDrive 사용을 중단하더라도 언제든 공식 Cryptomator로 열 수 있습니다.</p>
+      <p>호환성이 유지되므로 이전이나 병행이 쉽습니다. CryptDrive는 체험판으로 써 본 뒤 앱 내에서 1회성 정식 라이선스를 구매하는 방식이므로 월 구독 만료로 열리지 않을 걱정이 없습니다. 게다가 공개 사양인 Vault Format 8(<code>SIV_GCM</code>)을 변환 없이 그대로 다루므로, 만일 향후 CryptDrive 개발이 종료되거나 다른 OS로 이전하더라도 언제든 공식 Cryptomator로 열 수 있습니다.</p>
 
       <section class="cta-box">
         <h2>먼저 체험판을 사용해 보세요</h2>
@@ -1230,7 +1355,7 @@
       <p>Sí, siempre que sea una bóveda Vault Format 8 (<code>SIV_GCM</code>, creada en Cryptomator 1.7+). CryptDrive comprueba cambios en Google Drive cada minuto y, si detecta ediciones simultáneas en el mismo archivo, conserva ambas versiones sin sobrescribir (ten en cuenta también cómo gestionan conflictos Cryptomator o tu app de sincronización).</p>
 
       <h3>¿Podría perder acceso a mi bóveda si vence una suscripción o cambio de app?</h3>
-      <p>No: al mantener compatibilidad abierta, cambiar o combinar apps siempre es sencillo. CryptDrive ofrece prueba gratuita y licencia completa de pago único dentro de la app, así que ninguna suscripción mensual puede caducar. Además, como trabaja sin convertir el formato abierto Vault Format 8 (<code>SIV_GCM</code>), incluso si el desarrollador hinatamaxxx se mudara a una isla desierta del Pacífico o dejaras de usar CryptDrive, siempre podrás abrir tu bóveda con el Cryptomator oficial.</p>
+      <p>No: al mantener compatibilidad abierta, cambiar o combinar apps siempre es sencillo. CryptDrive ofrece prueba gratuita y licencia completa de pago único dentro de la app, así que ninguna suscripción mensual puede caducar. Además, como trabaja sin convertir el formato abierto Vault Format 8 (<code>SIV_GCM</code>), incluso si en el futuro finaliza el desarrollo de CryptDrive o migras a otro sistema operativo, siempre podrás abrir tu bóveda con el Cryptomator oficial.</p>
 
       <section class="cta-box">
         <h2>Pruébalo primero gratis</h2>
@@ -1367,7 +1492,7 @@
       <p>Sim, desde que seja um cofre Vault Format 8 (<code>SIV_GCM</code>, criado a partir do Cryptomator 1.7). O CryptDrive verifica alterações no Google Drive a cada minuto e, se detectar edições simultâneas no mesmo arquivo, preserva ambas as versões sem sobrescrever (fique atento também às regras de conflito do Cryptomator ou do app de sincronização utilizado).</p>
 
       <h3>Corro o risco de perder acesso ao cofre se uma assinatura vencer ou eu trocar de app?</h3>
-      <p>Não: graças à compatibilidade aberta, migrar ou usar em paralelo é sempre simples. O CryptDrive oferece avaliação gratuita seguida de licença única no app (sem mensalidade), logo não há assinatura que possa expirar. E como usa sem conversão o formato aberto Vault Format 8 (<code>SIV_GCM</code>), mesmo se o desenvolvedor hinatamaxxx se mudar para uma ilha deserta no Pacífico ou você deixar de usar o CryptDrive, poderá abrir seu cofre a qualquer momento com o Cryptomator oficial.</p>
+      <p>Não: graças à compatibilidade aberta, migrar ou usar em paralelo é sempre simples. O CryptDrive oferece avaliação gratuita seguida de licença única no app (sem mensalidade), logo não há assinatura que possa expirar. E como usa sem conversão o formato aberto Vault Format 8 (<code>SIV_GCM</code>), mesmo se o desenvolvimento do CryptDrive terminar no futuro ou você migrar para outro sistema operacional, poderá abrir seu cofre a qualquer momento com o Cryptomator oficial.</p>
 
       <section class="cta-box">
         <h2>Experimente grátis primeiro</h2>
@@ -1504,7 +1629,7 @@
       <p>Oui, pour tout coffre Vault Format 8 (<code>SIV_GCM</code>, créé dès Cryptomator 1.7). CryptDrive détecte les changements sur Google Drive chaque minute et conserve les deux versions sans écrasement en cas d’édition simultanée d’un même fichier (restez également attentif à la gestion des conflits de Cryptomator ou de votre client de synchronisation).</p>
 
       <h3>Risqué-je de perdre l’accès à mon coffre en cas d’expiration d’abonnement ou de changement d’app ?</h3>
-      <p>Non : la compatibilité ouverte facilite toujours la transition ou l’usage parallèle. CryptDrive fonctionne avec essai gratuit puis licence en achat unique dans l’app (sans abonnement), aucun abonnement mensuel ne peut donc expirer. Et comme le format ouvert Vault Format 8 (<code>SIV_GCM</code>) est utilisé sans conversion, même si le développeur hinatamaxxx partait vivre sur une île déserte ou si vous cessiez d’utiliser CryptDrive, vous pourrez toujours ouvrir votre coffre avec Cryptomator officiel.</p>
+      <p>Non : la compatibilité ouverte facilite toujours la transition ou l’usage parallèle. CryptDrive fonctionne avec essai gratuit puis licence en achat unique dans l’app (sans abonnement), aucun abonnement mensuel ne peut donc expirer. Et comme le format ouvert Vault Format 8 (<code>SIV_GCM</code>) est utilisé sans conversion, même si le développement de CryptDrive venait à s’arrêter ou si vous migriez vers un autre système d’exploitation, vous pourrez toujours ouvrir votre coffre avec Cryptomator officiel.</p>
 
       <section class="cta-box">
         <h2>Essayez gratuitement la version d’essai</h2>
@@ -1641,7 +1766,7 @@
       <p>Ja, sofern es sich um einen Vault-Format-8-Tresor (<code>SIV_GCM</code>, erstellt ab Cryptomator 1.7) handelt. CryptDrive prüft Google Drive jede Minute auf Änderungen und behält bei gleichzeitigen Änderungen derselben Datei beide Versionen, statt zu überschreiben (beachten Sie bitte auch die Konfliktbehandlung von Cryptomator bzw. der genutzten Sync-App).</p>
 
       <h3>Besteht das Risiko, dass ich durch ein abgelaufenes Abo oder einen App-Wechsel ausgesperrt werde?</h3>
-      <p>Nein – dank der offenen Kompatibilität bleiben Wechsel und Parallelbetrieb jederzeit einfach. CryptDrive startet als kostenlose Testversion mit einmaligem Vollversionskauf in der App (ohne Abo), sodass kein Monatsabo ablaufen kann. Und da das offene Format Vault Format 8 (<code>SIV_GCM</code>) ohne Konvertierung genutzt wird, können Sie Ihren Tresor selbst dann jederzeit mit dem offiziellen Cryptomator öffnen, falls Entwickler hinatamaxxx auf eine einsame Südseeinsel auswandert oder Sie CryptDrive nicht mehr verwenden.</p>
+      <p>Nein – dank der offenen Kompatibilität bleiben Wechsel und Parallelbetrieb jederzeit einfach. CryptDrive startet als kostenlose Testversion mit einmaligem Vollversionskauf in der App (ohne Abo), sodass kein Monatsabo ablaufen kann. Und da das offene Format Vault Format 8 (<code>SIV_GCM</code>) ohne Konvertierung genutzt wird, können Sie Ihren Tresor selbst dann jederzeit mit dem offiziellen Cryptomator öffnen, falls die Entwicklung von CryptDrive eines Tages endet oder Sie auf ein anderes Betriebssystem wechseln.</p>
 
       <section class="cta-box">
         <h2>CryptDrive kostenlos ausprobieren</h2>
@@ -1778,7 +1903,7 @@
       <p>Ya, selama brankasnya adalah Vault Format 8 (<code>SIV_GCM</code>, dibuat sejak Cryptomator 1.7). CryptDrive memeriksa perubahan di Google Drive setiap menit dan jika mendeteksi suntingan bersamaan pada file yang sama, kedua versi disimpan tanpa menimpa (perhatikan pula aturan konflik pada Cryptomator atau aplikasi sinkronisasi yang dipakai).</p>
 
       <h3>Apakah saya bisa kehilangan akses jika langganan habis atau berganti aplikasi?</h3>
-      <p>Tidak — berkat kompatibilitas terbuka, berpindah atau memakai berdampingan selalu mudah. CryptDrive memakai model uji coba gratis lalu lisensi sekali bayar di dalam aplikasi (tanpa langganan bulanan), sehingga tidak ada langganan yang bisa kedaluwarsa. Dan karena menangani format terbuka Vault Format 8 (<code>SIV_GCM</code>) tanpa konversi, seandainya pengembang hinatamaxxx pindah ke pulau terpencil sekalipun atau Anda berhenti memakai CryptDrive, Anda tetap dapat membuka brankas kapan saja dengan Cryptomator resmi.</p>
+      <p>Tidak — berkat kompatibilitas terbuka, berpindah atau memakai berdampingan selalu mudah. CryptDrive memakai model uji coba gratis lalu lisensi sekali bayar di dalam aplikasi (tanpa langganan bulanan), sehingga tidak ada langganan yang bisa kedaluwarsa. Dan karena menangani format terbuka Vault Format 8 (<code>SIV_GCM</code>) tanpa konversi, meskipun pengembangan CryptDrive berakhir di masa mendatang atau Anda beralih ke sistem operasi lain, Anda tetap dapat membuka brankas kapan saja dengan Cryptomator resmi.</p>
 
       <section class="cta-box">
         <h2>Coba versi uji coba gratis terlebih dahulu</h2>
@@ -1915,7 +2040,7 @@
       <p>ได้ครับ หากเป็นตู้นิรภัย Vault Format 8 (<code>SIV_GCM</code> ที่สร้างตั้งแต่ Cryptomator 1.7 ขึ้นไป) ฝั่ง CryptDrive จะตรวจจับการเปลี่ยนแปลงบน Google Drive ทุก 1 นาที และหากพบการแก้ไขไฟล์เดียวกันพร้อมกันจะเก็บไว้ทั้งสองฉบับโดยไม่เขียนทับ (โปรดระมัดระวังกฎการจัดการไฟล์ชนกันของฝั่ง Cryptomator หรือแอปซิงก์ที่ใช้ร่วมกันด้วย)</p>
 
       <h3>จะเสี่ยงเข้าถึงตู้นิรภัยไม่ได้หากหมดอายุรายเดือนหรือเปลี่ยนแอปไหม?</h3>
-      <p>ไม่ครับ เพราะคงความเข้ากันได้ตามมาตรฐานเปิด จึงย้ายหรือใช้ควบคู่ได้เสมอ CryptDrive ให้ทดลองใช้ฟรีก่อนซื้อขาดเวอร์ชันเต็มในแอป (ไม่มีรายเดือน) จึงไม่มีวันหมดอายุรายเดือน และเนื่องจากใช้รูปแบบเปิด Vault Format 8 (<code>SIV_GCM</code>) โดยไม่แปลงไฟล์ ต่อให้ผู้พัฒนา hinatamaxxx ย้ายไปอยู่เกาะร้างกลางทะเลใต้ หรือคุณเลิกใช้ CryptDrive เมื่อไร ก็ยังเปิดตู้นิรภัยด้วย Cryptomator ทางการได้เสมอ</p>
+      <p>ไม่ครับ เพราะคงความเข้ากันได้ตามมาตรฐานเปิด จึงย้ายหรือใช้ควบคู่ได้เสมอ CryptDrive ให้ทดลองใช้ฟรีก่อนซื้อขาดเวอร์ชันเต็มในแอป (ไม่มีรายเดือน) จึงไม่มีวันหมดอายุรายเดือน และเนื่องจากใช้รูปแบบเปิด Vault Format 8 (<code>SIV_GCM</code>) โดยไม่แปลงไฟล์ แม้ในอนาคตจะสิ้นสุดการพัฒนา CryptDrive หรือคุณย้ายไปใช้ระบบปฏิบัติการอื่น ก็ยังเปิดตู้นิรภัยด้วย Cryptomator ทางการได้เสมอ</p>
 
       <section class="cta-box">
         <h2>ลองสัมผัสด้วยเวอร์ชันทดลองใช้ฟรีก่อน</h2>
@@ -2052,7 +2177,7 @@
       <p>Có, miễn là kho Vault Format 8 (<code>SIV_GCM</code>, tạo từ Cryptomator 1.7 trở lên). CryptDrive kiểm tra thay đổi trên Google Drive mỗi phút một lần và nếu phát hiện chỉnh sửa đồng thời trên cùng tệp thì giữ lại cả hai phiên bản mà không ghi đè (hãy lưu ý thêm cơ chế xử lý xung đột của Cryptomator hoặc ứng dụng đồng bộ bạn dùng kèm).</p>
 
       <h3>Tôi có nguy cơ mất quyền truy cập kho nếu hết hạn thuê bao hoặc đổi ứng dụng không?</h3>
-      <p>Không — nhờ duy trì khả năng tương thích mở, việc chuyển đổi hay dùng song song luôn dễ dàng. CryptDrive cho dùng thử miễn phí rồi mua giấy phép đầy đủ một lần trong ứng dụng (không thuê bao), nên không bao giờ bị khóa do hết hạn hằng tháng. Hơn nữa vì dùng nguyên chuẩn mở Vault Format 8 (<code>SIV_GCM</code>) không chuyển đổi, ngay cả khi nhà phát triển hinatamaxxx chuyển ra đảo hoang sinh sống hay bạn ngừng dùng CryptDrive, bạn vẫn luôn mở lại được kho bằng Cryptomator chính thức.</p>
+      <p>Không — nhờ duy trì khả năng tương thích mở, việc chuyển đổi hay dùng song song luôn dễ dàng. CryptDrive cho dùng thử miễn phí rồi mua giấy phép đầy đủ một lần trong ứng dụng (không thuê bao), nên không bao giờ bị khóa do hết hạn hằng tháng. Hơn nữa vì dùng nguyên chuẩn mở Vault Format 8 (<code>SIV_GCM</code>) không chuyển đổi, ngay cả khi việc phát triển CryptDrive kết thúc trong tương lai hoặc bạn chuyển sang hệ điều hành khác, bạn vẫn luôn mở lại được kho bằng Cryptomator chính thức.</p>
 
       <section class="cta-box">
         <h2>Trải nghiệm trước với bản dùng thử miễn phí</h2>
@@ -2081,7 +2206,7 @@
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; hinatamaxxx · CryptDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx · CryptDrive</span>
     <div class="footer-links">
       <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
       <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
@@ -2096,6 +2221,8 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'cryptdrive-theme-mode';
   var LANG_KEY = 'cryptdrive-lang';
   var TITLES = {
@@ -2176,7 +2303,7 @@
       btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
     });
     var mt = document.getElementById('meta-theme-color');
-    if (mt) { mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5'); }
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
     var mc = document.getElementById('meta-color-scheme');
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
@@ -2213,6 +2340,15 @@
         if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
         window.history.replaceState(null, '', u.pathname + u.search + u.hash);
       } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) { footerCopy.textContent = (code === 'ja') ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 CryptDrive' : '\u00A9 hinatamaxxx \u00B7 CryptDrive'; }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
     }
   }
 

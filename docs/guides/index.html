@@ -3,18 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Google ドライブ暗号化の目的別ガイド7選｜CryptDrive</title>
+<title>Google ドライブ暗号化の目的別ガイド8選｜CryptDrive</title>
 <meta name="description" content="フォルダーにパスワードをかけたい、画面共有で私用フォルダーを隠したい、SSD の空きを増やしたい。Windows 11 での手順と暗号化ソフトの比較を目的別に紹介します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/guides/">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/CryptDrive/guides/?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/CryptDrive/guides/">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/CryptDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
-<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
-<meta property="og:title" content="Google ドライブ暗号化の目的別ガイド7選｜CryptDrive">
+<meta property="og:title" content="Google ドライブ暗号化の目的別ガイド8選｜CryptDrive">
 <meta property="og:description" content="フォルダーにパスワードをかけたい、画面共有で私用フォルダーを隠したい、SSD の空きを増やしたい。Windows 11 での手順と暗号化ソフトの比較を目的別に紹介します。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/guides/">
 <meta property="og:site_name" content="CryptDrive">
+<meta property="og:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
 <script>
 (function () {
   var root = document.documentElement;
@@ -28,7 +46,7 @@
   var mc = document.getElementById('meta-color-scheme');
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
-  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
 
   function normLang(raw) {
     if (!raw) { return null; }
@@ -76,8 +94,26 @@
       "name": "CryptDrive 活用ガイド・コラム一覧",
       "description": "フォルダーにパスワードをかけたい、画面共有で私用フォルダーを隠したい、SSD の空きを増やしたい。Windows 11 での手順と暗号化ソフトの比較を目的別に紹介します。",
       "url": "https://hinatamaxxx.github.io/CryptDrive/guides/",
-      "inLanguage": ["ja","en","zh-Hans","zh-Hant","ko","es","pt-BR","fr","de","id","th","vi"],
-      "about": {"@type":"SoftwareApplication","@id":"https://hinatamaxxx.github.io/CryptDrive/#app","name":"CryptDrive","sameAs":"https://apps.microsoft.com/detail/9PDQ866BBNL0"},
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
+      "about": {
+        "@type": "SoftwareApplication",
+        "@id": "https://hinatamaxxx.github.io/CryptDrive/#app",
+        "name": "CryptDrive",
+        "sameAs": "https://apps.microsoft.com/detail/9PDQ866BBNL0"
+      },
       "publisher": {
         "@type": "Organization",
         "name": "CryptDrive",
@@ -89,42 +125,48 @@
           {
             "@type": "ListItem",
             "position": 1,
+            "name": "Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11",
+            "url": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
             "name": "画面共有や離席時にプライベートフォルダーを非表示にする方法｜ロック 1 回で隠せる保管庫運用",
             "url": "https://hinatamaxxx.github.io/CryptDrive/guides/hide-private-folders-screen-share-shared-pc.html"
           },
           {
             "@type": "ListItem",
-            "position": 2,
+            "position": 3,
             "name": "生成 AI の出力画像や大量の動画・画像ファイルで埋まる SSD を解放する暗号化保管庫ワークフロー",
             "url": "https://hinatamaxxx.github.io/CryptDrive/guides/private-vault-for-creators-and-ai.html"
           },
           {
             "@type": "ListItem",
-            "position": 3,
+            "position": 4,
             "name": "見られたくない個人データやプライベートな趣味ファイルを Google ドライブに暗号化保存する方法｜ローカルストレージを空けながらファイル名も秘匿",
             "url": "https://hinatamaxxx.github.io/CryptDrive/guides/private-backup-for-sensitive-files.html"
           },
           {
             "@type": "ListItem",
-            "position": 4,
+            "position": 5,
             "name": "Windows 向け Google ドライブ暗号化ソフト比較｜CryptDrive・Cryptomator・VeraCrypt・OneDrive Vault",
             "url": "https://hinatamaxxx.github.io/CryptDrive/guides/cloud-encryption-software-comparison.html"
           },
           {
             "@type": "ListItem",
-            "position": 5,
+            "position": 6,
             "name": "Google ドライブを Windows 11 で暗号化する方法｜クライアント側暗号化の実践手順",
             "url": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html"
           },
           {
             "@type": "ListItem",
-            "position": 6,
+            "position": 7,
             "name": "Google ドライブのフォルダーにパスワードはかけられる？標準仕様と安全な解決策",
             "url": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-password-folder.html"
           },
           {
             "@type": "ListItem",
-            "position": 7,
+            "position": 8,
             "name": "Cryptomator の保管庫を WinFsp・同期アプリなしで使う方法｜Windows 標準 Cloud Files API 直結",
             "url": "https://hinatamaxxx.github.io/CryptDrive/guides/cryptomator-windows-without-winfsp.html"
           }
@@ -134,8 +176,18 @@
     {
       "@type": "BreadcrumbList",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "CryptDrive ホーム", "item": "https://hinatamaxxx.github.io/CryptDrive/" },
-        { "@type": "ListItem", "position": 2, "name": "活用ガイド一覧", "item": "https://hinatamaxxx.github.io/CryptDrive/guides/" }
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "CryptDrive ホーム",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "活用ガイド一覧",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/guides/"
+        }
       ]
     }
   ]
@@ -144,25 +196,35 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #faf9f5;
-    --bg-subtle: #efefe9;
+    --bg: #f8fafc;
+    --bg-subtle: #f1f5f9;
     --bg-elevated: #ffffff;
-    --bg-inset: #e6e7e4;
+    --bg-inset: #e2e8f0;
     --seg-selected: #ffffff;
-    --pill-edge: #0000001f;
+    --pill-edge: rgba(15, 23, 42, 0.12);
     --surface: var(--bg-elevated);
     --subtle: var(--bg-subtle);
-    --border: #cdd0d2;
-    --border-subtle: #dfe1df;
-    --border-strong: #969eaa;
-    --text: #142038;
-    --text-muted: #404d62;
+    --border: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #334155;
     --muted: var(--text-muted);
-    --accent: #214fd6;
-    --accent-hover: #143baf;
-    --accent-soft: rgba(33, 79, 214, 0.07);
-    --accent-border: rgba(33, 79, 214, 0.24);
-    --shadow-sm: 0 1px 2px rgba(27, 27, 25, 0.05);
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-soft: rgba(29, 78, 216, 0.065);
+    --accent-border: rgba(29, 78, 216, 0.22);
+    --text-subtle: #475569;
+    --btn-primary-bg: #1d4ed8;
+    --btn-primary-bg-hover: #1e40af;
+    --btn-primary-fg: #ffffff;
+    --shield: #047857;
+    --warn-bg: #fffbeb;
+    --warn-border: #d97706;
+    --warn-text: #92400e;
+    --danger: #b91c1c;
+    --danger-bg: #fef2f2;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --radius-sm: 6px;
     --radius-md: 8px;
     --text-heading: clamp(1.3rem, 2.3vw, 1.65rem);
@@ -175,49 +237,69 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #101727;
-      --bg-subtle: #172136;
-      --bg-elevated: #1b263c;
-      --bg-inset: #253148;
-      --seg-selected: #334361;
-      --pill-edge: #ffffff29;
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --bg-elevated: #151e31;
+      --bg-inset: #1e293b;
+      --seg-selected: #283650;
+      --pill-edge: rgba(255, 255, 255, 0.14);
       --surface: var(--bg-elevated);
       --subtle: var(--bg-subtle);
-      --border: #394760;
-      --border-subtle: rgba(255, 255, 255, 0.075);
-      --border-strong: rgba(255, 255, 255, 0.20);
-      --text: #f5f6fa;
-      --text-muted: #c7d1e3;
+      --border: #27354d;
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
       --muted: var(--text-muted);
-      --accent: #98bbff;
-      --accent-hover: #c3d8ff;
-      --accent-soft: rgba(152, 187, 255, 0.10);
-      --accent-border: rgba(152, 187, 255, 0.28);
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+      --accent: #7cb3ff;
+      --accent-hover: #a8ceff;
+      --accent-soft: rgba(124, 179, 255, 0.09);
+      --accent-border: rgba(124, 179, 255, 0.25);
+      --text-subtle: #94a3b8;
+      --btn-primary-bg: #2563eb;
+      --btn-primary-bg-hover: #1d4ed8;
+      --btn-primary-fg: #ffffff;
+      --shield: #34d399;
+      --warn-bg: #1c1710;
+      --warn-border: #f59e0b;
+      --warn-text: #fde68a;
+      --danger: #f87171;
+      --danger-bg: #2a1416;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
     }
   }
   :root:has(> head > meta[name="color-scheme"][content="dark"]),
   html[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #101727;
-    --bg-subtle: #172136;
-    --bg-elevated: #1b263c;
-    --bg-inset: #253148;
-    --seg-selected: #334361;
-    --pill-edge: #ffffff29;
+    --bg: #0b0f19;
+    --bg-subtle: #111827;
+    --bg-elevated: #151e31;
+    --bg-inset: #1e293b;
+    --seg-selected: #283650;
+    --pill-edge: rgba(255, 255, 255, 0.14);
     --surface: var(--bg-elevated);
     --subtle: var(--bg-subtle);
-    --border: #394760;
-    --border-subtle: rgba(255, 255, 255, 0.075);
-    --border-strong: rgba(255, 255, 255, 0.20);
-    --text: #f5f6fa;
-    --text-muted: #c7d1e3;
+    --border: #27354d;
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
     --muted: var(--text-muted);
-    --accent: #98bbff;
-    --accent-hover: #c3d8ff;
-    --accent-soft: rgba(152, 187, 255, 0.10);
-    --accent-border: rgba(152, 187, 255, 0.28);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --accent: #7cb3ff;
+    --accent-hover: #a8ceff;
+    --accent-soft: rgba(124, 179, 255, 0.09);
+    --accent-border: rgba(124, 179, 255, 0.25);
+    --text-subtle: #94a3b8;
+    --btn-primary-bg: #2563eb;
+    --btn-primary-bg-hover: #1d4ed8;
+    --btn-primary-fg: #ffffff;
+    --shield: #34d399;
+    --warn-bg: #1c1710;
+    --warn-border: #f59e0b;
+    --warn-text: #fde68a;
+    --danger: #f87171;
+    --danger-bg: #2a1416;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
   [data-pane] { display: none !important; }
@@ -249,6 +331,8 @@
   }
   a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
   a:hover { color: var(--accent-hover); text-decoration: underline; }
+  code { font-family: inherit; font-size: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: inherit; overflow-wrap: anywhere; }
+  pre code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-weight: 400; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .visually-hidden {
     position: absolute !important;
@@ -292,7 +376,7 @@
   }
 
   html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
-  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
   .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
@@ -453,19 +537,65 @@
     text-decoration: underline;
   }
 
-  .cta-box { margin-top: clamp(56px, 6.5vw, 88px); padding: clamp(22px, 4vw, 36px); background: var(--accent-soft); border-block: 2px solid var(--accent); }
+  .cta-box {
+    margin-top: clamp(56px, 6.5vw, 88px);
+    padding: clamp(22px, 4vw, 36px);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
   .cta-box h2 { margin: 0 0 10px; border: 0; padding: 0; font-size: var(--text-heading); line-height: 1.38; color: var(--text); }
   .cta-box p { margin: 0 0 16px; color: var(--text-muted); max-width: 64ch; }
   .cta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .store-badge-link { display: inline-flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; font-weight: 700; }
-  .store-badge-link:hover {
-    opacity: 0.9;
-    transform: translateY(-1px);
+  .store-badge-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+    font-weight: 700;
     text-decoration: none;
+  }
+  .store-badge-link > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 46px;
+    padding: 10px 20px;
+    border-radius: 10px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    font-weight: 700;
+    line-height: 1.25;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.22);
+    transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+  }
+  html[data-lang="ja"] .store-badge-link > span[data-pane="ja"],
+  html[data-lang="en"] .store-badge-link > span[data-pane="en"],
+  html[data-lang="zh-Hans"] .store-badge-link > span[data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] .store-badge-link > span[data-pane="zh-Hant"],
+  html[data-lang="ko"] .store-badge-link > span[data-pane="ko"],
+  html[data-lang="es"] .store-badge-link > span[data-pane="es"],
+  html[data-lang="pt-BR"] .store-badge-link > span[data-pane="pt-BR"],
+  html[data-lang="fr"] .store-badge-link > span[data-pane="fr"],
+  html[data-lang="de"] .store-badge-link > span[data-pane="de"],
+  html[data-lang="id"] .store-badge-link > span[data-pane="id"],
+  html[data-lang="th"] .store-badge-link > span[data-pane="th"],
+  html[data-lang="vi"] .store-badge-link > span[data-pane="vi"] { display: inline-flex !important; }
+  .store-badge-link:hover { text-decoration: none; }
+  .store-badge-link:hover > span {
+    background-color: var(--btn-primary-bg-hover);
+    transform: translateY(-1px);
   }
   .store-badge-link img {
     height: 46px;
     width: auto;
+    display: block;
+    transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .store-badge-link:hover img {
+    opacity: 0.92;
+    transform: translateY(-1px);
   }
 
   @media (max-width: 680px) {
@@ -476,9 +606,17 @@
   @media (prefers-reduced-motion: reduce) {
     .guide-card,
     .store-badge-link,
+    .store-badge-link > span,
+    .store-badge-link img,
     .site-nav a { transition: none; }
     .guide-card:hover,
-    .store-badge-link:hover { transform: none; }
+    .store-badge-link:hover,
+    .store-badge-link:hover > span,
+    .store-badge-link:hover img { transform: none; }
+  }
+  @media (forced-colors: active) {
+    .cta-box { border: 1px solid CanvasText; }
+    .store-badge-link > span { border: 2px solid ButtonText; }
   }
 </style>
 </head>
@@ -509,8 +647,8 @@
     </a>
     <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
       <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
-      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
       <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles" aria-current="page">活用ガイド</a>
       <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
       <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
@@ -557,6 +695,13 @@
       <p class="section-intro">画面共有前の映り込み防止、生成 AI 画像や大容量動画で埋まる内蔵 SSD の容量解放、プライベートな趣味ファイルや誰にも見られたくない個人データの暗号化保存まで、具体的な運用手順をまとめています。</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">SSD 消費 0 バイト・仮想 USB ドライブ</span>
+          <h3>Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11</h3>
+          <p>256GB・512GB ノート PC の SSD を削らずに大容量動画のシーク再生や写真・ZIP 閲覧を行える仮想 USB ドライブ（D:/Z:）モードの導入手順と、ドライバー不要の標準モードとの使い分けを解説します。</p>
+          <span class="guide-link">この記事を読む &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">画面共有・離席時対策</span>
           <h3>画面共有や離席時にプライベートフォルダーを非表示にする方法｜ロック 1 回で隠せる保管庫運用</h3>
@@ -588,7 +733,7 @@
         <a class="guide-card" href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">
           <span class="guide-meta">暗号化ソフト比較</span>
           <h3>Windows 向け Google ドライブ暗号化ソフト比較｜CryptDrive・Cryptomator・VeraCrypt・OneDrive Vault</h3>
-          <p>Windows で Google ドライブや私的フォルダーを暗号化する代表的な選択肢を、対応 OS・追加ドライバの有無・PC 容量への影響・スマホ併用まで客観的に比較します。</p>
+          <p>Windows で Google ドライブや私的フォルダーを暗号化する代表的な選択肢を、対応 OS・追加ドライバーの有無・PC 容量への影響・スマホ併用まで客観的に比較します。</p>
           <span class="guide-link">この記事を読む &rarr;</span>
         </a>
 
@@ -632,6 +777,13 @@
       <p class="section-intro">Step-by-step workflows covering screen-sharing privacy, freeing up an internal SSD filled with generative AI outputs and large media, and storing sensitive personal data and private hobby collections encrypted on Google Drive.</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0-Byte Local SSD · Virtual USB Drive</span>
+          <h3>How to Mount Encrypted Google Drive as a 0-Byte Local SSD Virtual USB Drive (D:/Z:) on Windows 11</h3>
+          <p>Save 256 GB / 512 GB laptop SSDs with real-time 32 KiB RAM decryption for smooth large video seeking and photo/archive browsing, plus how to choose between Virtual USB Drive mode and driver-free Standard mode.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">Screen Sharing &amp; Away-from-Desk Privacy</span>
           <h3>How to Hide Private Folders Before Screen Sharing or Stepping Away | One-Click Vault Locking</h3>
@@ -707,6 +859,13 @@
       <p class="section-intro">从屏幕共享前隐藏私密文件夹、为被 AI 生成图和大容量视频塞满的内置 SSD 释放空间，到将敏感个人数据与私密兴趣文件加密存入 Google 云端硬盘，均整理了具体操作步骤。</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 字节本机 SSD · 虚拟 USB 驱动器</span>
+          <h3>在 Windows 11 上将加密 Google 云端硬盘挂载为 0 字节本机 SSD 虚拟 USB 驱动器（D:/Z:）</h3>
+          <p>不占用 256 GB / 512 GB 笔记本 SSD 即可流畅拖动播放大视频与浏览照片/压缩包，详解虚拟 USB 驱动器模式与免驱动标准模式的选择与设置。</p>
+          <span class="guide-link">阅读全文 &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">屏幕共享与离席隐私防护</span>
           <h3>屏幕共享或离开电脑时隐藏私密文件夹的方法｜一键锁定隐藏的保险库管理</h3>
@@ -782,6 +941,13 @@
       <p class="section-intro">從螢幕分享前避免私密資料入鏡、為被生成式 AI 圖片與大容量影片塞滿的內建 SSD 釋放空間，到將敏感個人資料與私密興趣檔案加密存入 Google 雲端硬碟，皆提供具體操作步驟。</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 位元組本機 SSD · 虛擬 USB 磁碟機</span>
+          <h3>在 Windows 11 上將加密 Google 雲端硬碟掛載為 0 位元組本機 SSD 虛擬 USB 磁碟機（D:/Z:）</h3>
+          <p>免佔用 256 GB / 512 GB 筆電 SSD 即可流暢跳轉播放大影片與瀏覽照片／壓縮檔，詳解虛擬 USB 磁碟機模式與免驅動標準模式的選擇與設定。</p>
+          <span class="guide-link">閱讀全文 &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">螢幕分享與離席隱私防護</span>
           <h3>螢幕分享或離席時隱藏私密資料夾的方法｜一鍵鎖定隱藏的保管庫管理</h3>
@@ -857,6 +1023,13 @@
       <p class="section-intro">화면 공유 전 개인 폴더 노출 방지, 생성형 AI 이미지와 대용량 동영상으로 가득 찬 내장 SSD 공간 확보, 민감한 개인 데이터 및 프라이빗 취미 파일의 암호화 보관까지 구체적인 운영 절차를 정리했습니다.</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">로컬 SSD 0바이트 · 가상 USB 드라이브</span>
+          <h3>Windows 11에서 암호화된 Google 드라이브를 로컬 SSD 0바이트 가상 USB 드라이브(D:/Z:)로 마운트하는 방법</h3>
+          <p>256GB/512GB 노트북 SSD를 쓰지 않고 대용량 동영상 시크 재생과 사진·압축 파일 열람을 하는 방법, 그리고 드라이버 없는 표준 모드와의 선택 기준을 정리합니다.</p>
+          <span class="guide-link">가이드 읽기 &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">화면 공유 · 자리 비움 대책</span>
           <h3>화면 공유나 자리 비움 시 개인 폴더를 숨기는 방법 | 원클릭 잠금 보관함 운영</h3>
@@ -932,6 +1105,13 @@
       <p class="section-intro">Flujos paso a paso para evitar que aparezcan carpetas privadas al compartir pantalla, liberar un SSD interno lleno de imágenes de IA generativa y videos pesados, y guardar datos personales sensibles y archivos privados cifrados en Google Drive.</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">SSD local 0 bytes · Unidad USB virtual</span>
+          <h3>Cómo montar Google Drive cifrado como unidad USB virtual (D:/Z:) con 0 bytes en tu SSD en Windows 11</h3>
+          <p>Protege el SSD de portátiles de 256/512 GB con descifrado en RAM para videos grandes y aprende cuándo elegir el modo USB virtual frente al modo Estándar sin controladores.</p>
+          <span class="guide-link">Leer guía &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">Pantalla compartida y ausencias</span>
           <h3>Cómo ocultar carpetas privadas al compartir pantalla o ausentarte | Bóveda con bloqueo en 1 clic</h3>
@@ -1007,6 +1187,13 @@
       <p class="section-intro">Passos práticos para evitar exposição de pastas privadas ao compartilhar tela, liberar espaço no SSD interno cheio de imagens de IA generativa e vídeos grandes, e guardar dados pessoais sensíveis e arquivos privados criptografados no Google Drive.</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 bytes no SSD local · USB Virtual</span>
+          <h3>Como montar o Google Drive criptografado como unidade USB virtual (D:/Z:) usando 0 bytes do SSD no Windows 11</h3>
+          <p>Economize o SSD de notebooks de 256/512 GB com descriptografia em RAM para vídeos grandes e compare o modo Unidade USB Virtual com o modo Padrão sem drivers.</p>
+          <span class="guide-link">Ler guia &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">Compartilhamento de tela e ausências</span>
           <h3>Como ocultar pastas privadas ao compartilhar tela ou sair da mesa | Cofre com bloqueio em 1 clique</h3>
@@ -1082,6 +1269,13 @@
       <p class="section-intro">Des procédures concrètes pour masquer vos dossiers privés avant un partage d’écran, libérer un SSD interne rempli d’images IA et de vidéos volumineuses, et stocker vos données personnelles sensibles et fichiers privés chiffrés sur Google Drive.</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">SSD local 0 octet · Lecteur USB virtuel</span>
+          <h3>Monter Google Drive chiffré en lecteur USB virtuel (D:/Z:) avec 0 octet sur votre SSD sous Windows 11</h3>
+          <p>Préservez votre SSD 256/512 Go grâce au déchiffrement en RAM pour les grandes vidéos et choisissez entre Lecteur USB virtuel et mode Standard sans pilote.</p>
+          <span class="guide-link">Lire le guide &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">Partage d’écran et absence</span>
           <h3>Comment masquer des dossiers privés lors d’un partage d’écran ou d’une absence | Verrouillage du coffre en 1 clic</h3>
@@ -1157,6 +1351,13 @@
       <p class="section-intro">Konkrete Schritt-für-Schritt-Workflows: private Ordner vor Bildschirmfreigaben verbergen, eine durch KI-Bilder und große Videos gefüllte interne SSD entlasten sowie sensible persönliche Daten und private Hobby-Dateien verschlüsselt auf Google Drive archivieren.</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 Byte SSD · Virtuelles USB-Laufwerk</span>
+          <h3>Verschlüsseltes Google Drive unter Windows 11 als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD-Verbrauch einbinden</h3>
+          <p>Schonen Sie 256-/512-GB-Laptop-SSDs per RAM-Entschlüsselung für große Videos und vergleichen Sie Virtuelles USB-Laufwerk mit dem treiberfreien Standardmodus.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">Bildschirmfreigabe &amp; Arbeitsplatz-Schutz</span>
           <h3>Private Ordner bei Bildschirmfreigabe oder Abwesenheit ausblenden | Tresor-Workflow mit 1-Klick-Sperre</h3>
@@ -1232,6 +1433,13 @@
       <p class="section-intro">Alur kerja langkah demi langkah untuk menjaga privasi saat berbagi layar, membebaskan SSD internal yang penuh gambar AI generatif dan video besar, serta menyimpan data pribadi sensitif dan file hobi pribadi secara terenkripsi di Google Drive.</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 Byte SSD Lokal · Drive USB Virtual</span>
+          <h3>Cara Mount Google Drive Terenkripsi sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD di Windows 11</h3>
+          <p>Hemat SSD laptop 256/512 GB dengan dekripsi RAM untuk video besar, serta panduan memilih antara mode Drive USB Virtual dan mode Standar tanpa driver.</p>
+          <span class="guide-link">Baca panduan &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">Berbagi Layar &amp; Saat Meninggalkan PC</span>
           <h3>Cara Menyembunyikan Folder Pribadi Saat Berbagi Layar atau Meninggalkan PC | Kunci Brankas 1 Klik</h3>
@@ -1307,6 +1515,13 @@
       <p class="section-intro">ขั้นตอนใช้งานจริงตั้งแต่การซ่อนโฟลเดอร์ส่วนตัวก่อนแชร์หน้าจอ การคืนพื้นที่ SSD ภายในที่เต็มด้วยภาพจาก AI และวิดีโอขนาดใหญ่ ไปจนถึงการเก็บข้อมูลส่วนตัวที่สำคัญและไฟล์งานอดิเรกส่วนตัวแบบเข้ารหัสบน Google Drive</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">SSD ในเครื่อง 0 ไบต์ · ไดรฟ์ USB เสมือน</span>
+          <h3>วิธีเมาท์ Google Drive แบบเข้ารหัสเป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์บน Windows 11</h3>
+          <p>ประหยัดพื้นที่ SSD โน้ตบุ๊ก 256/512 GB ด้วยการถอดรหัสบน RAM สำหรับวิดีโอขนาดใหญ่ พร้อมวิธีเลือกใช้ระหว่างโหมดไดรฟ์ USB เสมือนและโหมดมาตรฐานไม่ลงไดรเวอร์</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">แชร์หน้าจอและการลุกจากโต๊ะ</span>
           <h3>วิธีซ่อนโฟลเดอร์ส่วนตัวเมื่อแชร์หน้าจอหรือลุกจากโต๊ะ | ล็อกตู้นิรภัยในคลิกเดียว</h3>
@@ -1382,6 +1597,13 @@
       <p class="section-intro">Quy trình từng bước giúp ẩn thư mục riêng tư trước khi chia sẻ màn hình, giải phóng ổ SSD gắn trong đầy ảnh AI tạo sinh và video dung lượng lớn, cũng như lưu trữ dữ liệu cá nhân nhạy cảm và tệp sở thích riêng tư được mã hóa trên Google Drive.</p>
 
       <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 byte SSD cục bộ · Ổ USB ảo</span>
+          <h3>Cách gắn Google Drive mã hóa thành ổ USB ảo (D:/Z:) tốn 0 byte SSD trên Windows 11</h3>
+          <p>Tiết kiệm SSD laptop 256/512 GB nhờ giải mã trên RAM cho video lớn, cùng hướng dẫn chọn giữa chế độ Ổ USB ảo và chế độ Tiêu chuẩn không cần driver.</p>
+          <span class="guide-link">Đọc hướng dẫn &rarr;</span>
+        </a>
+
         <a class="guide-card" href="./hide-private-folders-screen-share-shared-pc.html" data-nav-page="./hide-private-folders-screen-share-shared-pc.html">
           <span class="guide-meta">Chia sẻ màn hình &amp; Khi rời bàn làm việc</span>
           <h3>Cách ẩn thư mục riêng tư khi chia sẻ màn hình hoặc rời máy | Khóa kho lưu trữ chỉ với 1 lần nhấn</h3>
@@ -1492,7 +1714,7 @@
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; hinatamaxxx · CryptDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx · CryptDrive</span>
     <div class="footer-links">
       <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
       <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
@@ -1507,10 +1729,12 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'cryptdrive-theme-mode';
   var LANG_KEY = 'cryptdrive-lang';
   var TITLES = {
-    ja: 'Google ドライブ暗号化の目的別ガイド7選｜CryptDrive',
+    ja: 'Google ドライブ暗号化の目的別ガイド8選｜CryptDrive',
     en: 'CryptDrive Guides & Articles | Encrypt Google Drive Safely on Windows',
     'zh-Hans': 'CryptDrive 使用指南与专栏一览｜在 Windows 上安全加密 Google 云端硬盘',
     'zh-Hant': 'CryptDrive 活用指南與專欄一覽｜在 Windows 上安全加密 Google 雲端硬碟',
@@ -1586,7 +1810,7 @@
       btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
     });
     var mt = document.getElementById('meta-theme-color');
-    if (mt) { mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5'); }
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
     var mc = document.getElementById('meta-color-scheme');
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
@@ -1623,6 +1847,15 @@
         if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
         window.history.replaceState(null, '', u.pathname + u.search + u.hash);
       } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) { footerCopy.textContent = (code === 'ja') ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 CryptDrive' : '\u00A9 hinatamaxxx \u00B7 CryptDrive'; }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
     }
   }
   each('[data-set-theme]', function (btn) {

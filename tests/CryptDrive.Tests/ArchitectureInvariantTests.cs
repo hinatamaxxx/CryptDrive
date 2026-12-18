@@ -687,4 +687,28 @@ public sealed class ArchitectureInvariantTests
         Assert.Equal("hinatamaxxx", info.CompanyName);
         Assert.Contains("hinatamaxxx", info.LegalCopyright);
     }
+
+    [Fact]
+    public void NativeVaultBackend_overrides_versioned_and_safe_empty_directory_IVaultBackend_methods()
+    {
+        var map = typeof(CryptDrive.Vault.NativeVaultBackend).GetInterfaceMap(typeof(CryptDrive.Vault.IVaultBackend));
+        void AssertImplementedOnBackend(string methodName, Type[] parameterTypes)
+        {
+            var ifaceMethod = typeof(CryptDrive.Vault.IVaultBackend).GetMethod(methodName, parameterTypes);
+            Assert.NotNull(ifaceMethod);
+            var index = Array.IndexOf(map.InterfaceMethods, ifaceMethod);
+            Assert.True(index >= 0, $"Interface method {methodName} not found in map.");
+            Assert.Equal(typeof(CryptDrive.Vault.NativeVaultBackend), map.TargetMethods[index].DeclaringType);
+        }
+
+        AssertImplementedOnBackend(
+            nameof(CryptDrive.Vault.IVaultBackend.DeleteEmptyDirectoryAsync),
+            [typeof(string), typeof(CancellationToken)]);
+        AssertImplementedOnBackend(
+            nameof(CryptDrive.Vault.IVaultBackend.OpenReadAsync),
+            [typeof(string), typeof(long), typeof(string), typeof(CancellationToken)]);
+        AssertImplementedOnBackend(
+            nameof(CryptDrive.Vault.IVaultBackend.PutVersionAsync),
+            [typeof(string), typeof(Stream), typeof(CryptDrive.Vault.VaultEntry), typeof(DateTime?), typeof(CancellationToken)]);
+    }
 }

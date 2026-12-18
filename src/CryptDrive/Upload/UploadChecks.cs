@@ -26,10 +26,21 @@ internal static class UploadChecks
     {
         provenOutside = false;
         if (sources.Count == 0) return (Loc.T("送るものがありません"), Loc.T("送るファイルやフォルダーを選んでください。"));
-        var syncProfiles = profiles
-            .Where(profile => profile.ExplorerSync && profile.SyncFolder.Length > 0)
-            .Select(profile => (Profile: profile, FinalPath: Directory.Exists(profile.SyncFolder) ? CryptDrive.Windows.FileHandles.FinalPathOf(profile.SyncFolder, directory: true) : null))
-            .ToArray();
+        var vaultRoots = new List<(VaultProfile Profile, string RootPath, string? FinalPath)>();
+        foreach (var profile in profiles)
+        {
+            if (profile.ExplorerSync && profile.SyncFolder.Length > 0)
+            {
+                vaultRoots.Add((profile, profile.SyncFolder,
+                    Directory.Exists(profile.SyncFolder) ? CryptDrive.Windows.FileHandles.FinalPathOf(profile.SyncFolder, directory: true) : null));
+            }
+            if (CryptDrive.Windows.DokanUsbDriveProvider.MountedLetterFor(profile.Id) is { } usbLetter)
+            {
+                var usbRoot = $"{char.ToUpperInvariant(usbLetter)}:\\";
+                vaultRoots.Add((profile, usbRoot,
+                    Directory.Exists(usbRoot) ? CryptDrive.Windows.FileHandles.FinalPathOf(usbRoot, directory: true) : null));
+            }
+        }
         var finalSources = new string?[sources.Count];
         for (var i = 0; i < sources.Count; i++)
         {
@@ -40,12 +51,12 @@ internal static class UploadChecks
             var isDirectory = Directory.Exists(given);
             if (IsDriveRoot(given))
                 return (Loc.T("ドライブ全体は送れません"), Loc.T("ドライブ全体ではなく、中のファイルやフォルダーを選んでください。"));
-            if (syncProfiles.FirstOrDefault(entry => Inside(source, entry.Profile.SyncFolder)) is { Profile: not null } inside)
+            if (vaultRoots.FirstOrDefault(entry => Inside(source, entry.RootPath)) is { Profile: not null } inside)
                 return InsideVault(source, inside.Profile);
             // A folder that holds a vault's Explorer folder (the user's profile, say) would send the vault into itself
             // again: every file of it downloaded and uploaded once more.
-            if (isDirectory && syncProfiles.FirstOrDefault(entry => Inside(Path.GetFullPath(entry.Profile.SyncFolder).TrimEnd('\\'), Path.GetFullPath(source))) is { Profile: not null } held)
-                return HoldsVault(source, held.Profile);
+            if (isDirectory && vaultRoots.FirstOrDefault(entry => Inside(entry.RootPath, source)) is { Profile: not null } held)
+                return HoldsVault(source, held.Profile, held.RootPath);
             // Resolve junctions, symbolic links, and subst drives to their canonical target path (P1-4).
             var finalSource = CryptDrive.Windows.FileHandles.FinalPathOf(given, isDirectory);
             finalSources[i] = finalSource;
@@ -53,28 +64,28 @@ internal static class UploadChecks
             {
                 if (IsDriveRoot(finalSource))
                     return (Loc.T("ドライブ全体は送れません"), Loc.T("ドライブ全体ではなく、中のファイルやフォルダーを選んでください。"));
-                if (syncProfiles.FirstOrDefault(entry =>
-                        Inside(finalSource, entry.Profile.SyncFolder)
+                if (vaultRoots.FirstOrDefault(entry =>
+                        Inside(finalSource, entry.RootPath)
                         || (entry.FinalPath is not null && Inside(finalSource, entry.FinalPath))) is { Profile: not null } insideTarget)
                     return InsideVault(source, insideTarget.Profile);
-                if (isDirectory && syncProfiles.FirstOrDefault(entry =>
-                        Inside(Path.GetFullPath(entry.Profile.SyncFolder).TrimEnd('\\'), finalSource)
+                if (isDirectory && vaultRoots.FirstOrDefault(entry =>
+                        Inside(entry.RootPath, finalSource)
                         || (entry.FinalPath is not null && Inside(entry.FinalPath, finalSource))) is { Profile: not null } heldTarget)
-                    return HoldsVault(source, heldTarget.Profile);
+                    return HoldsVault(source, heldTarget.Profile, heldTarget.RootPath);
             }
         }
         // By what they are: each vault's folder that is there, read once (following links so junctions cannot bypass).
         var proven = true;
-        var folders = new List<(VaultProfile Vault, CryptDrive.Windows.FileIdentity Identity, HashSet<CryptDrive.Windows.FileIdentity> Above)>();
-        foreach (var (profile, finalProfilePath) in syncProfiles)
+        var folders = new List<(VaultProfile Vault, string RootPath, CryptDrive.Windows.FileIdentity Identity, HashSet<CryptDrive.Windows.FileIdentity> Above)>();
+        foreach (var (profile, rootPath, finalProfilePath) in vaultRoots)
         {
             // (a folder that is not there holds nothing)
-            if (!Directory.Exists(profile.SyncFolder)) continue;
-            if (Identity(profile.SyncFolder, directory: true) is not { } identity) { proven = false; continue; }
-            var above = AncestorIdentities(profile.SyncFolder);
-            if (finalProfilePath is not null && !string.Equals(finalProfilePath, Path.GetFullPath(profile.SyncFolder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            if (!Directory.Exists(rootPath)) continue;
+            if (Identity(rootPath, directory: true) is not { } identity) { proven = false; continue; }
+            var above = AncestorIdentities(rootPath);
+            if (finalProfilePath is not null && !string.Equals(finalProfilePath, Path.GetFullPath(rootPath).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                 above.UnionWith(AncestorIdentities(finalProfilePath));
-            folders.Add((profile, identity, above));
+            folders.Add((profile, rootPath, identity, above));
         }
         if (folders.Count == 0)
         {
@@ -115,7 +126,7 @@ internal static class UploadChecks
                 if (folders.FirstOrDefault(folder => folder.Identity == identity) is { Vault: not null } found) return InsideVault(displaySource, found.Vault);
                 // (a folder sent that is a folder above a vault's: it would hold the vault)
                 if (path == start && folders.FirstOrDefault(folder => folder.Above.Contains(identity)) is { Vault: not null } holder)
-                    return HoldsVault(displaySource, holder.Vault);
+                    return HoldsVault(displaySource, holder.Vault, holder.RootPath);
             }
             return null;
         }
@@ -124,8 +135,8 @@ internal static class UploadChecks
     private static (string Title, string Message) InsideVault(string source, VaultProfile vault) =>
         (Loc.T("すでに保管庫の中にあります"), Loc.F("{0} は保管庫「{1}」の中にあります。保管庫内で移動するときは、CryptDrive エクスプローラーで切り取って貼り付けるか、ドラッグしてください。", source, vault.Name));
 
-    private static (string Title, string Message) HoldsVault(string source, VaultProfile vault) =>
-        (Loc.T("保管庫のフォルダーを含むフォルダーは送れません"), Loc.F("{0} には保管庫「{1}」のフォルダー（{2}）が含まれています。中身が重複してアップロードされるため送信できません。必要なファイルやフォルダーだけを選んでください。", source, vault.Name, vault.SyncFolder));
+    private static (string Title, string Message) HoldsVault(string source, VaultProfile vault, string rootPath) =>
+        (Loc.T("保管庫のフォルダーを含むフォルダーは送れません"), Loc.F("{0} には保管庫「{1}」のフォルダー（{2}）が含まれています。中身が重複してアップロードされるため送信できません。必要なファイルやフォルダーだけを選んでください。", source, vault.Name, rootPath));
 
     /// <summary>The identities of the folders above <paramref name="folder"/> (those that could be read).</summary>
     private static HashSet<CryptDrive.Windows.FileIdentity> AncestorIdentities(string folder)

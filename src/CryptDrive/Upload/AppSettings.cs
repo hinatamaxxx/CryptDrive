@@ -126,7 +126,7 @@ public sealed record AppSettings
         try { return LoadStrict(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"Could not read settings.json: {error.Message}");
+            Console.Error.WriteLine($"Could not read settings.json: {Windows.AppLog.Describe(error)}");
             return (LastRead.TryGetValue(SettingsPath, out var last) ? last : new AppSettings()) with { Unread = true };
         }
     }
@@ -152,7 +152,7 @@ public sealed record AppSettings
         try { read = JsonSerializer.Deserialize<AppSettings>(text) ?? new(); }
         catch (JsonException error)
         {
-            Console.Error.WriteLine($"Could not read settings.json: {error.Message}");
+            Console.Error.WriteLine($"Could not read settings.json: {Windows.AppLog.Describe(error)}");
             if (text.Trim().Length > 0) KeepBroken(path);
             return new();
         }
@@ -187,7 +187,7 @@ public sealed record AppSettings
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
             {
-                Console.Error.WriteLine($"Could not save settings.json: {error.Message}");
+                Console.Error.WriteLine($"Could not save settings.json: {Windows.AppLog.Describe(error)}");
             }
         }
         LastRead[path] = normalized;
@@ -237,7 +237,7 @@ public sealed record AppSettings
             catch (DirectoryNotFoundException) { return null; }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException && attempt < 4)
             {
-                Console.Error.WriteLine($"settings.json is busy, reading it again: {error.Message}");
+                Console.Error.WriteLine($"settings.json is busy, reading it again: {Windows.AppLog.Describe(error)}");
                 Thread.Sleep(50 * (attempt + 1));
             }
         }
@@ -292,12 +292,12 @@ public sealed record AppSettings
         {
             var copy = Path.Combine(Path.GetDirectoryName(path)!, $"settings.broken-{DateTime.Now:yyyyMMdd-HHmmss}.json");
             if (!File.Exists(copy)) File.Copy(path, copy);
-            Console.Error.WriteLine($"The settings that could not be read were kept as {copy}.");
+            Console.Error.WriteLine($"The settings that could not be read were kept as {Windows.AppLog.Redacted(copy)}.");
             return copy;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"Could not keep the unreadable settings: {error.Message}");
+            Console.Error.WriteLine($"Could not keep the unreadable settings: {Windows.AppLog.Describe(error)}");
             return null;
         }
     }
@@ -373,7 +373,7 @@ public sealed record AppSettings
         finally
         {
             try { if (File.Exists(temp)) File.Delete(temp); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not remove {Path.GetFileName(temp)}: {error.Message}"); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not remove {Path.GetFileName(temp)}: {Windows.AppLog.Describe(error)}"); }
         }
     }
 }

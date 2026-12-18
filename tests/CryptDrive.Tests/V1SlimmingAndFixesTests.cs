@@ -427,6 +427,285 @@ public sealed class V1SlimmingAndFixesTests : IDisposable
         Assert.Equal(expected, NativeVaultBackend.SourceModifiedUtc(hashed));
     }
 
+    // ---------------------------------------------------------------- 5. Modal Owner Fallback & Single-Pass Upload Preflight
+
+    [Fact]
+    public void Dialogs_Create_with_hidden_owner_falls_back_to_visible_window_and_shows_in_taskbar_when_none_visible()
+    {
+        WindowPagesTests.OnSta(() =>
+        {
+            var hiddenOwner = new Window { Width = 200, Height = 120, ShowInTaskbar = false, ShowActivated = false };
+            var visibleFallback = new Window
+            {
+                Width = 300,
+                Height = 200,
+                Left = -20000,
+                Top = -20000,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                Opacity = 0
+            };
+            Window? dlgWithFallback = null;
+            Window? dlgWithoutFallback = null;
+            visibleFallback.Show();
+            try
+            {
+                // Hidden owner + visible app window -> falls back to visibleFallback so modal is never stranded behind it.
+                Dialogs.CandidateOwnersForTesting = [hiddenOwner, visibleFallback];
+                dlgWithFallback = Dialogs.Create(hiddenOwner, "フォールバック確認", 360);
+                Assert.Same(visibleFallback, dlgWithFallback.Owner);
+                Assert.False(dlgWithFallback.ShowInTaskbar);
+                Assert.Equal(WindowStartupLocation.CenterOwner, dlgWithFallback.WindowStartupLocation);
+
+                // Hidden owner + no visible windows at all -> ownerless modal gets ShowInTaskbar = true so it stays reachable.
+                Dialogs.CandidateOwnersForTesting = [hiddenOwner];
+                dlgWithoutFallback = Dialogs.Create(hiddenOwner, "オーナーなし確認", 360);
+                Assert.Null(dlgWithoutFallback.Owner);
+                Assert.True(dlgWithoutFallback.ShowInTaskbar);
+                Assert.Equal(WindowStartupLocation.CenterScreen, dlgWithoutFallback.WindowStartupLocation);
+            }
+            finally
+            {
+                Dialogs.CandidateOwnersForTesting = null;
+                dlgWithFallback?.Close();
+                dlgWithoutFallback?.Close();
+                visibleFallback.Close();
+                hiddenOwner.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Upload_with_resolveConflicts_lists_each_existing_folder_once_and_prompts_leaf_conflicts()
+    {
+        await using var innerFs = OpenVault("upload-single-pass");
+        await innerFs.CreateFolderAsync("Root/A/Sub1");
+        await innerFs.CreateFolderAsync("Root/B/Sub2");
+        var seed = Path.Combine(_root, "seed-single.txt");
+        File.WriteAllText(seed, "old-bytes");
+        await innerFs.WriteAsync("Root/A/Sub1/dup.txt", new LocalTransferSource(seed, requireReceipt: false), CancellationToken.None);
+
+        var localRoot = Directory.CreateDirectory(Path.Combine(_root, "src-single", "Root")).FullName;
+        Directory.CreateDirectory(Path.Combine(localRoot, "A", "Sub1"));
+        Directory.CreateDirectory(Path.Combine(localRoot, "B", "Sub2"));
+        Directory.CreateDirectory(Path.Combine(localRoot, "C"));
+        File.WriteAllText(Path.Combine(localRoot, "A", "Sub1", "dup.txt"), "new-bytes");
+        File.WriteAllText(Path.Combine(localRoot, "A", "Sub1", "added1.txt"), "one");
+        File.WriteAllText(Path.Combine(localRoot, "B", "Sub2", "added2.txt"), "two");
+        File.WriteAllText(Path.Combine(localRoot, "C", "brandnew.txt"), "three");
+
+        var countingFs = new CountingListFileSystem(innerFs);
+        IReadOnlyList<string>? reportedConflicts = null;
+        var rootCListedDuringPreflight = -1;
+        var acceptedCalls = 0;
+
+        var (dispatcher, stop) = DispatcherThread();
+        try
+        {
+            var queue = new TransferQueue(dispatcher);
+            var job = queue.Upload(
+                countingFs,
+                [new LocalTransferSource(localRoot, requireReceipt: false)],
+                "",
+                ExistingFilePolicy.Skip,
+                conflictingNames: null,
+                deleteSources: false,
+                resolveConflicts: (conflicts, _) =>
+                {
+                    reportedConflicts = conflicts.ToList();
+                    rootCListedDuringPreflight = countingFs.ListCounts.GetValueOrDefault("Root/C");
+                    return Task.FromResult<ExistingFilePolicy?>(ExistingFilePolicy.Overwrite);
+                },
+                onAccepted: () => Interlocked.Increment(ref acceptedCalls));
+
+            await Finished(job);
+            Assert.Equal(TransferState.Completed, job.State);
+            Assert.Equal(["Root/A/Sub1/dup.txt"], reportedConflicts);
+            Assert.Equal(1, acceptedCalls);
+
+            // Each existing directory in the overlapping tree must be listed EXACTLY ONCE across preflight + CollectAsync.
+            foreach (var folder in new[] { "", "Root", "Root/A", "Root/A/Sub1", "Root/B", "Root/B/Sub2" })
+                Assert.Equal(1, countingFs.ListCounts.GetValueOrDefault(folder));
+            // Brand-new folder Root/C does not exist remotely during preflight (0 preflight listings; at most 1 after creation).
+            Assert.Equal(0, rootCListedDuringPreflight);
+            Assert.True(countingFs.ListCounts.GetValueOrDefault("Root/C") <= 1);
+
+            await using var read = await innerFs.OpenReadAsync("Root/A/Sub1/dup.txt");
+            using var reader = new StreamReader(read);
+            Assert.Equal("new-bytes", await reader.ReadToEndAsync());
+            Assert.NotNull(await innerFs.FindAsync("Root/A/Sub1/added1.txt"));
+            Assert.NotNull(await innerFs.FindAsync("Root/B/Sub2/added2.txt"));
+            Assert.NotNull(await innerFs.FindAsync("Root/C/brandnew.txt"));
+        }
+        finally { stop(); }
+    }
+
+    [Fact]
+    public async Task Upload_cancels_cleanly_when_resolveConflicts_returns_null_or_canceled_during_preflight()
+    {
+        await using var innerFs = OpenVault("upload-preflight-cancel");
+        await innerFs.CreateFolderAsync("Docs/Sub");
+        var seed = Path.Combine(_root, "seed-cancel.txt");
+        File.WriteAllText(seed, "keep-me");
+        await innerFs.WriteAsync("Docs/Sub/dup.txt", new LocalTransferSource(seed, requireReceipt: false), CancellationToken.None);
+
+        var localDocs = Directory.CreateDirectory(Path.Combine(_root, "src-cancel", "Docs")).FullName;
+        Directory.CreateDirectory(Path.Combine(localDocs, "Sub"));
+        File.WriteAllText(Path.Combine(localDocs, "Sub", "dup.txt"), "overwrite-attempt");
+        File.WriteAllText(Path.Combine(localDocs, "Sub", "extra.txt"), "should-not-upload");
+
+        var (dispatcher, stop) = DispatcherThread();
+        try
+        {
+            var queue = new TransferQueue(dispatcher);
+
+            // 1) User cancels the conflict dialog (resolveConflicts returns null) -> TransferState.Canceled, never Failed.
+            var acceptedOnDecline = 0;
+            var declined = await Finished(queue.Upload(
+                innerFs,
+                [new LocalTransferSource(localDocs, requireReceipt: false)],
+                "",
+                ExistingFilePolicy.Skip,
+                conflictingNames: null,
+                deleteSources: false,
+                resolveConflicts: (_, _) => Task.FromResult<ExistingFilePolicy?>(null),
+                onAccepted: () => Interlocked.Increment(ref acceptedOnDecline)));
+            Assert.Equal(TransferState.Canceled, declined.State);
+            Assert.Equal(0, acceptedOnDecline);
+            Assert.Null(await innerFs.FindAsync("Docs/Sub/extra.txt"));
+
+            // 2) User clicks Cancel on TransferStatusWindow mid-preflight -> cancels promptly without error or prompt.
+            var enteredPreflight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var slowFs = new CountingListFileSystem(innerFs, async (folder, ct) =>
+            {
+                if (folder == "Docs")
+                {
+                    enteredPreflight.TrySetResult();
+                    await Task.Delay(TimeSpan.FromSeconds(30), ct);
+                }
+            });
+            var resolveCalled = 0;
+            var acceptedOnCancel = 0;
+            var canceled = queue.Upload(
+                slowFs,
+                [new LocalTransferSource(localDocs, requireReceipt: false)],
+                "",
+                ExistingFilePolicy.Skip,
+                conflictingNames: null,
+                deleteSources: false,
+                resolveConflicts: (_, _) =>
+                {
+                    Interlocked.Increment(ref resolveCalled);
+                    return Task.FromResult<ExistingFilePolicy?>(ExistingFilePolicy.Overwrite);
+                },
+                onAccepted: () => Interlocked.Increment(ref acceptedOnCancel));
+
+            await enteredPreflight.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            canceled.Cancel();
+            await Finished(canceled);
+            Assert.Equal(TransferState.Canceled, canceled.State);
+            Assert.Equal(0, resolveCalled);
+            Assert.Equal(0, acceptedOnCancel);
+        }
+        finally { stop(); }
+    }
+
+    [Fact]
+    public async Task AskConflict_closes_immediately_and_cancels_upload_when_token_is_canceled()
+    {
+        await using var fs = OpenVault("askconflict-cancel");
+        var seed = Path.Combine(_root, "seed-conflict.txt");
+        File.WriteAllText(seed, "existing");
+        await fs.WriteAsync("same.txt", new LocalTransferSource(seed, requireReceipt: false), CancellationToken.None);
+
+        var incoming = Path.Combine(_root, "same.txt");
+        File.WriteAllText(incoming, "incoming");
+
+        var (dispatcher, stop) = DispatcherThread();
+        try
+        {
+            var dialogOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var dialogClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var queue = new TransferQueue(dispatcher);
+
+            var job = queue.Upload(
+                fs,
+                [new LocalTransferSource(incoming, requireReceipt: false)],
+                "",
+                ExistingFilePolicy.Skip,
+                conflictingNames: null,
+                deleteSources: false,
+                resolveConflicts: async (conflicts, ct) =>
+                {
+                    try
+                    {
+                        return await dispatcher.InvokeAsync(() =>
+                        {
+                            Dialogs.ShowForTesting = window =>
+                            {
+                                var frame = new System.Windows.Threading.DispatcherFrame();
+                                window.Closed += (_, _) =>
+                                {
+                                    dialogClosed.TrySetResult();
+                                    frame.Continue = false;
+                                };
+                                window.Show();
+                                dialogOpened.TrySetResult();
+                                System.Windows.Threading.Dispatcher.PushFrame(frame);
+                            };
+                            try
+                            {
+                                return Dialogs.AskConflict(null, conflicts, "Vault", upload: true, cancellationToken: ct);
+                            }
+                            finally
+                            {
+                                Dialogs.ShowForTesting = null;
+                            }
+                        }, System.Windows.Threading.DispatcherPriority.Normal, ct).Task;
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        return null;
+                    }
+                });
+
+            await dialogOpened.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            job.Cancel();
+            await dialogClosed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Finished(job);
+            Assert.Equal(TransferState.Canceled, job.State);
+        }
+        finally { stop(); }
+    }
+
+    private sealed class CountingListFileSystem(IVaultFileSystem inner, Func<string, CancellationToken, Task>? beforeList = null) : IVaultFileSystem
+    {
+        public System.Collections.Concurrent.ConcurrentDictionary<string, int> ListCounts { get; } = new(StringComparer.Ordinal);
+        public string FsId => inner.FsId;
+        public string DisplayName => inner.DisplayName;
+        public event Action<string>? Changed { add => inner.Changed += value; remove => inner.Changed -= value; }
+        public async Task<IReadOnlyList<VaultFsItem>> ListAsync(string folder, CancellationToken cancellationToken = default)
+        {
+            var normalized = NativeVault.Normalize(folder);
+            ListCounts.AddOrUpdate(normalized, 1, (_, count) => count + 1);
+            if (beforeList is not null) await beforeList(normalized, cancellationToken);
+            return await inner.ListAsync(folder, cancellationToken);
+        }
+        public Task<VaultFsItem?> FindAsync(string path, CancellationToken cancellationToken = default) => inner.FindAsync(path, cancellationToken);
+        public Task CreateFolderAsync(string path, CancellationToken cancellationToken = default) => inner.CreateFolderAsync(path, cancellationToken);
+        public Task DeleteAsync(string path, CancellationToken cancellationToken = default) => inner.DeleteAsync(path, cancellationToken);
+        public Task MoveAsync(string from, string to, CancellationToken cancellationToken = default) => inner.MoveAsync(from, to, cancellationToken);
+        public Task CopyAsync(string from, string to, CancellationToken cancellationToken = default) => inner.CopyAsync(from, to, cancellationToken);
+        public Task<Stream> OpenReadAsync(string path, CancellationToken cancellationToken = default) => inner.OpenReadAsync(path, cancellationToken);
+        public Task WriteAsync(string path, ITransferSource source, CancellationToken cancellationToken = default, Action<long>? progress = null) => inner.WriteAsync(path, source, cancellationToken, progress);
+        public Task<DirectoryKey?> DirectoryKeyAsync(string folder, CancellationToken cancellationToken = default) => inner.DirectoryKeyAsync(folder, cancellationToken);
+        public Task<DirectoryKey?> CreateFolderInAsync(string path, DirectoryKey? into, CancellationToken cancellationToken = default) => inner.CreateFolderInAsync(path, into, cancellationToken);
+        public Task<VaultFsItem?> WriteConfirmedAsync(string path, ITransferSource source, DirectoryKey? into, CancellationToken cancellationToken = default, Action<long>? progress = null) => inner.WriteConfirmedAsync(path, source, into, cancellationToken, progress);
+        public Task<VaultFsItem?> WriteConfirmedCreateOnlyAsync(string path, ITransferSource source, DirectoryKey? into, CancellationToken cancellationToken = default, Action<long>? progress = null) => inner.WriteConfirmedCreateOnlyAsync(path, source, into, cancellationToken, progress);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }

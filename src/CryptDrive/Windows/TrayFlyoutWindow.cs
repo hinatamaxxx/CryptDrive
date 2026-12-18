@@ -420,24 +420,48 @@ public sealed class TrayFlyoutWindow : Window
     /// selected; otherwise a file in its program and a folder in Windows Explorer. When it is gone, its folder opens (or a
     /// message says it is not there).
     /// </summary>
-    internal static void OpenOnPc(string path, bool select)
+    internal static ProcessStartInfo? ResolveOpenOnPcStartInfo(string path, bool select)
     {
-        try
+        var isFile = File.Exists(path);
+        var there = isFile || Directory.Exists(path);
+        if (there && select)
+            // (by its full path; the path one argument of its own, never put together into a command line)
+            return SystemPrograms.Explorer("/select,", path);
+        if (there)
         {
-            var there = File.Exists(path) || Directory.Exists(path);
-            if (there && select)
-                // (by its full path; the path one argument of its own, never put together into a command line)
-                Process.Start(SystemPrograms.Explorer("/select,", path));
-            else if (there)
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            else if (Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder))
-                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
-            else Dialogs.Message(null, Loc.T("見つかりません"), Loc.F("「{0}」が見つかりません。移動または削除された可能性があります。", path));
+            if (isFile && SystemPrograms.IsInternetShortcutPath(path))
+                return SystemPrograms.TryReadSafeHttpsShortcut(path, out var httpsUrl)
+                    ? new ProcessStartInfo(httpsUrl) { UseShellExecute = true }
+                    : SystemPrograms.Explorer("/select,", path);
+            return new ProcessStartInfo(path) { UseShellExecute = true };
         }
-        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        if (Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder))
+            return new ProcessStartInfo(folder) { UseShellExecute = true };
+        return null;
+    }
+
+    internal static void OpenOnPc(string path, bool select = false) => _ = OpenOnPcAsync(path, select);
+
+    private static async Task OpenOnPcAsync(string path, bool select)
+    {
+        var (found, errorMessage) = await Task.Run(() =>
         {
-            Dialogs.Message(null, Loc.T("開けませんでした"), error.Message);
-        }
+            try
+            {
+                var startInfo = ResolveOpenOnPcStartInfo(path, select);
+                if (startInfo is null) return (Found: false, ErrorMessage: (string?)null);
+                Process.Start(startInfo);
+                return (Found: true, ErrorMessage: (string?)null);
+            }
+            catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                return (Found: true, ErrorMessage: error.Message);
+            }
+        });
+        if (!found)
+            Dialogs.Message(null, Loc.T("見つかりません"), Loc.F("「{0}」が見つかりません。移動または削除された可能性があります。", path));
+        else if (errorMessage is not null)
+            Dialogs.Message(null, Loc.T("開けませんでした"), errorMessage);
     }
 
     /// <summary>

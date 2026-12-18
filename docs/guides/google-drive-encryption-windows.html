@@ -6,15 +6,33 @@
 <title>Windows 11 で Google ドライブに暗号化して保存する手順</title>
 <meta name="description" content="ファイル名と中身を Windows 11 の PC で暗号化してから Google ドライブへ。初回の API 設定、保管庫の作成、エクスプローラーへの統合まで順に解説します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/CryptDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
-<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="Windows 11 で Google ドライブに暗号化して保存する手順">
 <meta property="og:description" content="ファイル名と中身を Windows 11 の PC で暗号化してから Google ドライブへ。初回の API 設定、保管庫の作成、エクスプローラーへの統合まで順に解説します。">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html">
 <meta property="og:site_name" content="CryptDrive">
+<meta property="og:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
 <script>
 (function () {
   var root = document.documentElement;
@@ -28,7 +46,7 @@
   var mc = document.getElementById('meta-color-scheme');
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
-  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
 
   function normLang(raw) {
     if (!raw) { return null; }
@@ -76,19 +94,60 @@
       "headline": "Windows 11 で Google ドライブに暗号化して保存する手順",
       "description": "ファイル名と中身を Windows 11 の PC で暗号化してから Google ドライブへ。初回の API 設定、保管庫の作成、エクスプローラーへの統合まで順に解説します。",
       "datePublished": "2026-12-05",
-      "dateModified": "2026-12-12",
-      "inLanguage": ["ja","en","zh-Hans","zh-Hant","ko","es","pt-BR","fr","de","id","th","vi"],
-      "about": {"@type":"SoftwareApplication","@id":"https://hinatamaxxx.github.io/CryptDrive/#app","name":"CryptDrive","sameAs":"https://apps.microsoft.com/detail/9PDQ866BBNL0"},
-      "author": { "@type": "Person", "name": "hinatamaxxx", "url": "https://github.com/hinatamaxxx" },
-      "publisher": { "@type": "Organization", "name": "CryptDrive", "url": "https://hinatamaxxx.github.io/CryptDrive/" },
+      "dateModified": "2026-12-17",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
+      "about": {
+        "@type": "SoftwareApplication",
+        "@id": "https://hinatamaxxx.github.io/CryptDrive/#app",
+        "name": "CryptDrive",
+        "sameAs": "https://apps.microsoft.com/detail/9PDQ866BBNL0"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "hinatamaxxx",
+        "url": "https://github.com/hinatamaxxx"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "CryptDrive",
+        "url": "https://hinatamaxxx.github.io/CryptDrive/"
+      },
       "mainEntityOfPage": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html"
     },
     {
       "@type": "BreadcrumbList",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "CryptDrive ホーム", "item": "https://hinatamaxxx.github.io/CryptDrive/" },
-        { "@type": "ListItem", "position": 2, "name": "活用ガイド一覧", "item": "https://hinatamaxxx.github.io/CryptDrive/guides/" },
-        { "@type": "ListItem", "position": 3, "name": "Google ドライブを Windows 11 で暗号化する方法", "item": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html" }
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "CryptDrive ホーム",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "活用ガイド一覧",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Google ドライブを Windows 11 で暗号化する方法",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-encryption-windows.html"
+        }
       ]
     },
     {
@@ -96,26 +155,26 @@
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "Googleドライブはもともと暗号化されているのに、なぜ別の暗号化が必要なのですか？",
+          "name": "Google ドライブはもともと暗号化されているのに、なぜ別の暗号化が必要なのですか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Googleドライブ標準の暗号化は、暗号鍵をGoogle側が管理しています。クラウド上に平文のファイル名や中身を残さず、パスワードを知っているあなた以外は中身もファイル名も見られない状態を作るには、自分のPCで暗号化してから送るクライアント側暗号化が有効です。なお、Cryptomator Vault Format 8 互換（scrypt＋AES-256）はパスワードで保護した鍵ファイル（masterkey.cryptomator）を Google ドライブ上に置く方式のため、第三者に対する機密性はパスワード強度に依存します。Googleアカウントのパスキー・2段階認証保護と、単語を並べた長いパスフレーズ等の強力なパスワードを併用してください（弱いパスワードで作った保管庫は変更だけでは不十分なため、新しい保管庫を作って移してください）。"
+            "text": "Google ドライブ標準の暗号化は、暗号鍵を Google 側が管理しています。クラウド上に平文のファイル名や中身を残さず、パスワードを知っているあなた以外は中身もファイル名も見られない状態を作るには、自分の PC で暗号化してから送るクライアント側暗号化が有効です。なお、Cryptomator Vault Format 8 互換（scrypt＋AES-256）はパスワードで保護した鍵ファイル（masterkey.cryptomator）を Google ドライブ上に置く方式のため、第三者に対する機密性はパスワード強度に依存します。Google アカウントのパスキー・2 段階認証保護と、単語を並べた長いパスフレーズ等の強力なパスワードを併用してください（弱いパスワードで作った保管庫は変更だけでは不十分なため、新しい保管庫を作って移してください）。"
           }
         },
         {
           "@type": "Question",
-          "name": "暗号化するとPCのSSD容量をたくさん消費しませんか？",
+          "name": "暗号化すると PC の SSD 容量をたくさん消費しませんか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "同期アプリで全ファイルをPCに落とす方式では容量を消費します。一方、Windows標準のCloud Files APIと直接アップロードに対応するアプリを使えば、アップロード時にローカルストレージへ一時コピーを作らず直接暗号化送信でき、ファイルは開いたときだけ取得されるためPCの空き容量をほとんど減らしません。"
+            "text": "同期アプリで全ファイルを PC に落とす方式では容量を消費します。一方、Windows 標準の Cloud Files API と直接アップロードに対応するアプリを使えば、アップロード時にローカルストレージへ一時コピーを作らず直接暗号化送信でき、ファイルは開いたときだけ取得されるため PC の空き容量をほとんど減らしません。"
           }
         },
         {
           "@type": "Question",
-          "name": "パスワードを忘れたらGoogleに問い合わせて復旧できますか？",
+          "name": "パスワードを忘れたら Google に問い合わせて復旧できますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "復旧できません。パスワードはPCの外に出ず、保管庫の鍵もパスワードで保護した鍵ファイル（masterkey.cryptomator）として保管されるため、パスワードなしではGoogleにもアプリ開発者にも解錠できません。保管庫の作成時に表示される回復キーを必ず紙やパスワード管理アプリに控えてください。"
+            "text": "復旧できません。パスワードは PC の外に出ず、保管庫の鍵もパスワードで保護した鍵ファイル（masterkey.cryptomator）として保管されるため、パスワードなしでは Google にもアプリ開発者にも解錠できません。保管庫の作成時に表示される回復キーを必ず紙やパスワード管理アプリに控えてください。"
           }
         },
         {
@@ -131,7 +190,7 @@
           "name": "ロックすると PC 上の表示はどうなりますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "ロックは 1 クリックで即時完了し、メモリ上の保管庫鍵バイト列がゼロ消去されて Windows エクスプローラーのナビゲーション ウィンドウの項目とクラウド専用プレースホルダーが非表示になります（転送中の場合「転送中のためロックできません」や他アプリでファイルを開いている場合はロックを安全にブロックし、使用中のファイルは排他アクセスチェック（FileShare.None）で検知して Windows Restart Manager で使用中のアプリ名を表示します。自動解錠キーはオフにするか保管庫・アカウントを削除するまで保持されます）。なお、開いたファイルや常時保持したファイルはロック後も復号状態で %USERPROFILE%\\CryptDrive に残るため、右クリック「空き領域を増やす」で解放するか、離席時は Win+L で画面ロックしてください。"
+            "text": "ロックは 1 クリックで即時完了し、メモリ上の保管庫鍵バイト列がゼロ消去されて Windows エクスプローラーのナビゲーション ウィンドウの項目とクラウド専用プレースホルダーが非表示になります（転送中の場合「転送中のためロックできません」や他アプリでファイルを開いている場合はロックを安全にブロックし、使用中のファイルは排他アクセスチェック FileShare.None で検知して Windows Restart Manager で使用中のアプリ名を表示します。自動解錠キーはオフにするか保管庫・アカウントを削除するまで保持されます）。なお、開いたファイルや常時保持したファイルはロック後も復号状態で %USERPROFILE%\\CryptDrive に残るため、右クリック「空き領域を増やす」で解放するか、離席時は Win+L で画面ロックしてください。"
           }
         }
       ]
@@ -142,28 +201,35 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #faf9f5;
-    --bg-subtle: #efefe9;
+    --bg: #f8fafc;
+    --bg-subtle: #f1f5f9;
     --bg-elevated: #ffffff;
-    --bg-inset: #e6e7e4;
+    --bg-inset: #e2e8f0;
     --seg-selected: #ffffff;
-    --pill-edge: #0000001f;
+    --pill-edge: rgba(15, 23, 42, 0.12);
     --surface: var(--bg-elevated);
     --subtle: var(--bg-subtle);
-    --border: #cdd0d2;
-    --border-subtle: #dfe1df;
-    --border-strong: #969eaa;
-    --text: #142038;
-    --text-muted: #404d62;
+    --border: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #334155;
     --muted: var(--text-muted);
-    --accent: #214fd6;
-    --accent-hover: #143baf;
-    --accent-soft: rgba(33, 79, 214, 0.07);
-    --accent-border: rgba(33, 79, 214, 0.24);
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-soft: rgba(29, 78, 216, 0.065);
+    --accent-border: rgba(29, 78, 216, 0.22);
     --warn-bg: #fffbeb;
-    --warn-border: #b45309;
-    --warn-text: #78350f;
-    --shadow-sm: 0 1px 2px rgba(27, 27, 25, 0.05);
+    --warn-border: #d97706;
+    --warn-text: #92400e;
+    --text-subtle: #475569;
+    --btn-primary-bg: #1d4ed8;
+    --btn-primary-bg-hover: #1e40af;
+    --btn-primary-fg: #ffffff;
+    --shield: #047857;
+    --danger: #b91c1c;
+    --danger-bg: #fef2f2;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --radius-sm: 6px;
     --text-heading: clamp(1.3rem, 2.3vw, 1.65rem);
     --text-body: 1rem;
@@ -175,55 +241,69 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #101727;
-      --bg-subtle: #172136;
-      --bg-elevated: #1b263c;
-      --bg-inset: #253148;
-      --seg-selected: #334361;
-      --pill-edge: #ffffff29;
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --bg-elevated: #151e31;
+      --bg-inset: #1e293b;
+      --seg-selected: #283650;
+      --pill-edge: rgba(255, 255, 255, 0.14);
       --surface: var(--bg-elevated);
       --subtle: var(--bg-subtle);
-      --border: #394760;
-      --border-subtle: rgba(255, 255, 255, 0.075);
-      --border-strong: rgba(255, 255, 255, 0.20);
-      --text: #f5f6fa;
-      --text-muted: #c7d1e3;
+      --border: #27354d;
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
       --muted: var(--text-muted);
-      --accent: #98bbff;
-      --accent-hover: #c3d8ff;
-      --accent-soft: rgba(152, 187, 255, 0.10);
-      --accent-border: rgba(152, 187, 255, 0.28);
-      --warn-bg: #221b0e;
+      --accent: #7cb3ff;
+      --accent-hover: #a8ceff;
+      --accent-soft: rgba(124, 179, 255, 0.09);
+      --accent-border: rgba(124, 179, 255, 0.25);
+      --warn-bg: #1c1710;
       --warn-border: #f59e0b;
       --warn-text: #fde68a;
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+      --text-subtle: #94a3b8;
+      --btn-primary-bg: #2563eb;
+      --btn-primary-bg-hover: #1d4ed8;
+      --btn-primary-fg: #ffffff;
+      --shield: #34d399;
+      --danger: #f87171;
+      --danger-bg: #2a1416;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
     }
   }
   :root:has(> head > meta[name="color-scheme"][content="dark"]),
   html[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #101727;
-    --bg-subtle: #172136;
-    --bg-elevated: #1b263c;
-    --bg-inset: #253148;
-    --seg-selected: #334361;
-    --pill-edge: #ffffff29;
+    --bg: #0b0f19;
+    --bg-subtle: #111827;
+    --bg-elevated: #151e31;
+    --bg-inset: #1e293b;
+    --seg-selected: #283650;
+    --pill-edge: rgba(255, 255, 255, 0.14);
     --surface: var(--bg-elevated);
     --subtle: var(--bg-subtle);
-    --border: #394760;
-    --border-subtle: rgba(255, 255, 255, 0.075);
-    --border-strong: rgba(255, 255, 255, 0.20);
-    --text: #f5f6fa;
-    --text-muted: #c7d1e3;
+    --border: #27354d;
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
     --muted: var(--text-muted);
-    --accent: #98bbff;
-    --accent-hover: #c3d8ff;
-    --accent-soft: rgba(152, 187, 255, 0.10);
-    --accent-border: rgba(152, 187, 255, 0.28);
-    --warn-bg: #221b0e;
+    --accent: #7cb3ff;
+    --accent-hover: #a8ceff;
+    --accent-soft: rgba(124, 179, 255, 0.09);
+    --accent-border: rgba(124, 179, 255, 0.25);
+    --warn-bg: #1c1710;
     --warn-border: #f59e0b;
     --warn-text: #fde68a;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --text-subtle: #94a3b8;
+    --btn-primary-bg: #2563eb;
+    --btn-primary-bg-hover: #1d4ed8;
+    --btn-primary-fg: #ffffff;
+    --shield: #34d399;
+    --danger: #f87171;
+    --danger-bg: #2a1416;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
   [data-pane] { display: none !important; }
@@ -253,7 +333,7 @@
   .icon { display: inline-block; width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; vertical-align: middle; }
 
   html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
-  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
   .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
@@ -326,7 +406,7 @@
   h1::before { content: "CryptDrive  /  GUIDES"; display: block; margin-bottom: 16px; color: var(--accent); font: 700 13px/1.5 ui-monospace, Consolas, monospace; letter-spacing: .065em; }
   h1 { margin: 0 0 14px; font-size: clamp(1.65rem, 3.6vw, 2.8rem); line-height: 1.34; letter-spacing: -0.02em; color: var(--text); }
   .meta { font-size: var(--text-sm); color: var(--muted); margin-bottom: 24px; }
-  .tldr { background: var(--bg-elevated); border-left: 5px solid #ffbf40; padding: 22px; margin: 32px 0; }
+  .tldr { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 10px; padding: 22px; margin: 32px 0; }
   .tldr strong { display: block; margin-bottom: 8px; font-size: var(--text-body); color: var(--accent); }
   .tldr ul { margin: 0; padding-left: 20px; }
   .tldr li { margin-bottom: 6px; font-size: var(--text-body); }
@@ -336,7 +416,8 @@
   ul, ol { margin: 0 0 16px; padding-left: 22px; color: var(--muted); }
   li { margin-bottom: 8px; }
   li strong, p strong { color: var(--text); }
-  code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: var(--text-sm); background: var(--subtle); border: 1px solid var(--border); padding: 1px 6px; border-radius: 4px; color: var(--text); }
+  code { font-family: inherit; font-size: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: inherit; overflow-wrap: anywhere; }
+  pre code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-weight: 400; }
 
   .table-wrap { overflow-x: auto; margin: 16px 0 22px; border: 1px solid var(--border); border-radius: 10px; }
   table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); min-width: 560px; }
@@ -344,17 +425,58 @@
   th { background: var(--subtle); color: var(--text); font-weight: 700; }
   tr:last-child td { border-bottom: 0; }
 
-  .warn { background: var(--warn-bg); border-left: 3px solid var(--warn-border); border-radius: 0 8px 8px 0; padding: 16px 20px; margin: 20px 0; color: var(--warn-text); font-size: var(--text-body); }
+  .warn { background: var(--warn-bg); border: 1px solid var(--border); border: 1px solid color-mix(in oklab, var(--warn-border) 38%, var(--border)); border-radius: 10px; padding: 16px 20px; margin: 20px 0; color: var(--warn-text); font-size: var(--text-body); }
   .warn strong { color: var(--warn-text); }
   .warn ul { color: var(--warn-text); margin-bottom: 0; }
 
-  .cta-box { margin-top: clamp(56px, 6.5vw, 88px); padding: clamp(22px, 4vw, 36px); background: var(--accent-soft); border-block: 2px solid var(--accent); }
+  .cta-box {
+    margin-top: clamp(56px, 6.5vw, 88px);
+    padding: clamp(22px, 4vw, 36px);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
   .cta-box h2 { margin: 0 0 10px; border: 0; padding: 0; font-size: var(--text-heading); line-height: 1.38; color: var(--text); }
   .cta-box p { margin: 0 0 16px; color: var(--text-muted); max-width: 64ch; }
   .cta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .store-badge-link { display: inline-flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; font-weight: 700; }
-  .store-badge-link:hover { opacity: 0.9; transform: translateY(-1px); text-decoration: none; }
-  .store-badge-link img { height: 46px; width: auto; }
+  .store-badge-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .store-badge-link > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 46px;
+    padding: 10px 20px;
+    border-radius: 10px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    font-weight: 700;
+    line-height: 1.25;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.22);
+    transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .store-badge-link:hover { text-decoration: none; }
+  .store-badge-link:hover > span {
+    background-color: var(--btn-primary-bg-hover);
+    transform: translateY(-1px);
+  }
+  .store-badge-link img {
+    height: 46px;
+    width: auto;
+    display: block;
+    transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .store-badge-link:hover img {
+    opacity: 0.92;
+    transform: translateY(-1px);
+  }
 
   .related { margin-top: 28px; }
   .related h2 { font-size: var(--text-heading); }
@@ -364,8 +486,16 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .store-badge-link,
+    .store-badge-link > span,
+    .store-badge-link img,
     .site-nav a { transition: none; }
-    .store-badge-link:hover { transform: none; }
+    .store-badge-link:hover,
+    .store-badge-link:hover > span,
+    .store-badge-link:hover img { transform: none; }
+  }
+  @media (forced-colors: active) {
+    .cta-box { border: 1px solid CanvasText; }
+    .store-badge-link > span { border: 2px solid ButtonText; }
   }
 </style>
 </head>
@@ -396,8 +526,8 @@
     </a>
     <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
       <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
-      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
       <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles">活用ガイド</a>
       <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
       <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
@@ -496,7 +626,7 @@
       <p>Windows でクラウド暗号化を始めた人の多くが、運用途中で次の 3 点に悩まされます。</p>
       <ol>
         <li><strong>内蔵 SSD の空き容量と寿命（書き込み量）が削られる：</strong>Windows の Google ドライブ アプリと暗号化ソフトを組み合わせると、外付け HDD や NAS から大容量バックアップを送る場合でも一度ローカルキャッシュ（内蔵 SSD）へ一時書き込みが発生し、容量も SSD の寿命も消耗します。</li>
-        <li><strong>同期履歴が <code>.c9r</code> だらけ＆仮想ドライブで同期状態が見えない：</strong>同期アプリの履歴には意味不明な暗号ファイル名しか残らず、仮想ドライブ上では裏の同期完了やローカル保持状態が見えません。さらに WinFsp 等の外部カーネルドライバは管理者権限が必要で、会社の PC に入れにくい・スリープ復帰後に不調になるという悩みも起きがちです。</li>
+        <li><strong>同期履歴が <code>.c9r</code> だらけ＆仮想ドライブで同期状態が見えない：</strong>同期アプリの履歴には意味不明な暗号ファイル名しか残らず、仮想ドライブ上では裏の同期完了やローカル保持状態が見えません。さらに WinFsp 等の外部カーネルドライバーは管理者権限が必要で、会社の PC に入れにくい・スリープ復帰後に不調になるという悩みも起きがちです。</li>
         <li><strong>フォルダー整理や検索に時間がかかる：</strong>保管庫内のファイル移動でダウンロードと再アップロードが走ったり、数万ファイルの検索が重くなったりすることがあります。</li>
       </ol>
       <p>これらを避けるカギは、<strong>Windows 11（64 ビット）標準の Cloud Files API（OneDrive と同じ仕組み）</strong>と、<strong>Google Drive API への直接通信</strong>を組み合わせることです。</p>
@@ -505,10 +635,10 @@
       <p>ここでは、Cryptomator Vault Format 8 互換で WinFsp・管理者権限不要の Windows アプリ「CryptDrive」を例に、Google ドライブを暗号化する手順を紹介します。</p>
 
       <h3>ステップ 1：初回のみ Google ドライブ API を設定する</h3>
-      <p>ご自身の Google Cloud プロジェクトで「デスクトップ アプリ」用の JSON キーを 1 つ作ります（無料・約 5〜10 分）。<a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google ドライブ API 設定ガイド</a> の手順に沿って進めるほか、Chrome 拡張機能の <a href="https://chromewebstore.google.com/detail/muse-from-meta/jnakhhjmpmoohbjgfccbccfoifnmbdjd" target="_blank" rel="noopener noreferrer">Muse</a> にプロンプトをコピペするだけで設定できます。</p>
+      <p>ご自身の Google Cloud プロジェクトで「デスクトップ アプリ」用の OAuth 接続キー（JSON）を 1 つ作ります（無料：手動で約 5〜10 分、Chrome 拡張 Muse の自動操作で約 9〜10 分）。<a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google ドライブ API 設定ガイド</a> の手順に沿って進めるほか、Chrome 拡張機能の <a href="https://chromewebstore.google.com/detail/muse-from-meta/jnakhhjmpmoohbjgfccbccfoifnmbdjd" target="_blank" rel="noopener noreferrer">Muse</a> にプロンプトをコピペするだけで設定できます。</p>
 
       <h3>ステップ 2：Microsoft Store からアプリを無料ダウンロードして試す</h3>
-      <p>Microsoft Store から CryptDrive（Windows 11 向け・本体ダウンロード無料）をインストールします。カーネルドライバや管理者権限は不要なため、会社の PC にも導入しやすい設計です。初回ウィザードの「設定せずにデモ保管庫を試す」からキーも Google ログインもなしでネット経由の本物 <code>.c9r</code> 閲覧専用「デモ保管庫」を体験でき、自分の保管庫を使うときは購入前に OAuth 接続キーを簡易確認し（完了まで購入ボタンはロック）、買い切り製品版ライセンス購入後に Google ログインします。</p>
+      <p>Microsoft Store から CryptDrive（Windows 11 向け・本体ダウンロード無料）をインストールします。カーネルドライバーや管理者権限は不要なため、会社の PC にも導入しやすい設計です。初回ウィザードの「設定せずにデモ保管庫を試す」からキーも Google ログインもなしでネット経由の本物 <code>.c9r</code> 閲覧専用「デモ保管庫」を体験でき、自分の保管庫を使うときは購入前に OAuth 接続キー（JSON）を簡易確認し（完了まで購入ボタンはロック）、買い切り製品版ライセンス購入後に Google ログインします。</p>
 
       <h3>ステップ 3：暗号化保管庫を作り、回復キーを控える</h3>
       <p>Google ドライブを接続したら「保管庫を新規作成」を押し、<strong>「① 名前 → ② 保存先 → ③ パスワード」</strong>の 3 ステップで設定します（新規作成時は <strong>8 文字以上が必須</strong>ですが、オフライン総当たりに備えて単語を並べた長いパスフレーズやパスワード管理アプリのランダム文字列を強く推奨します）。保管庫は 1 つだけ作り、その中を D ドライブのようにフォルダー分けするのが最も管理しやすい運用です。</p>
@@ -547,7 +677,7 @@
 
       <div class="cta-box">
         <h2>まずは体験版で触ってみよう</h2>
-        <p>Microsoft Store から無料体験版をダウンロードし、初回ウィザードの「設定せずにデモ保管庫を試す」を押せば、キーも Google ログインもなしでパスワード <code>demo</code> の閲覧専用「デモ保管庫」を開けます。本物の <code>.c9r</code> ファイルを復号して『暗号化よもやま話』を読んでみてください。自分の保管庫を使うときは購入前に OAuth 接続キーを簡易確認し、アプリ内で買い切り製品版を購入後に Google ログインして利用します。</p>
+        <p>Microsoft Store から無料体験版をダウンロードし、初回ウィザードの「設定せずにデモ保管庫を試す」を押せば、キーも Google ログインもなしでパスワード <code>demo</code> の閲覧専用「デモ保管庫」を開けます。本物の <code>.c9r</code> ファイルを復号して『暗号化よもやま話』を読んでみてください。自分の保管庫を使うときは購入前に OAuth 接続キー（JSON）を簡易確認し、アプリ内で買い切り製品版を購入後に Google ログインして利用します。</p>
         <div class="cta-row">
           <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
             <span>無料でダウンロード（体験版）</span>
@@ -560,6 +690,7 @@
         <h2>あわせて読みたいガイド</h2>
         <ul>
           <li><a href="./index.html" data-nav-page="./index.html">CryptDrive 活用ガイド・コラム一覧へ戻る</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11</a></li>
           <li><a href="./google-drive-password-folder.html" data-nav-page="./google-drive-password-folder.html">Google ドライブのフォルダーにパスワードはかけられる？標準仕様と安全な解決策</a></li>
           <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">Cryptomator の保管庫を WinFsp・同期アプリなしで使う方法｜Windows 標準 Cloud Files API 直結</a></li>
           <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Windows 向け Google ドライブ暗号化ソフト比較｜CryptDrive・Cryptomator・VeraCrypt・OneDrive Vault</a></li>
@@ -2123,7 +2254,7 @@
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; hinatamaxxx · CryptDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx · CryptDrive</span>
     <div class="footer-links">
       <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
       <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
@@ -2138,6 +2269,8 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'cryptdrive-theme-mode';
   var LANG_KEY = 'cryptdrive-lang';
   var TITLES = {
@@ -2219,7 +2352,7 @@
       btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
     });
     var mt = document.getElementById('meta-theme-color');
-    if (mt) { mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5'); }
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
     var mc = document.getElementById('meta-color-scheme');
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
@@ -2256,6 +2389,15 @@
         if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
         window.history.replaceState(null, '', u.pathname + u.search + u.hash);
       } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) { footerCopy.textContent = (code === 'ja') ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 CryptDrive' : '\u00A9 hinatamaxxx \u00B7 CryptDrive'; }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
     }
   }
 

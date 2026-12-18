@@ -274,14 +274,14 @@ public sealed class GoogleAuth
     public static void DiscardPendingClient()
     {
         try { GoogleAccounts.Current.ClientFileTransaction(DiscardPendingClientCore); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not delete the staged Google client: {error.Message}"); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not delete the staged Google client: {Windows.AppLog.Describe(error)}"); }
     }
 
     /// <summary>Deletes the staged client file only (never the intent of a promotion under way: the store settles that).</summary>
     private static void DiscardPendingClientCore()
     {
         try { if (File.Exists(PendingClientFile)) File.Delete(PendingClientFile); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not delete the staged Google client: {error.Message}"); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not delete the staged Google client: {Windows.AppLog.Describe(error)}"); }
     }
 
     private static void WriteClient(string path, string clientId, string clientSecret, string? project)
@@ -340,7 +340,7 @@ public sealed class GoogleAuth
         }
         catch (Exception error) when (error is IOException or CryptographicException or JsonException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Console.Error.WriteLine($"Could not read the Google sign-in: {error.Message}");
+            Console.Error.WriteLine($"Could not read the Google sign-in: {Windows.AppLog.Describe(error)}");
         }
         return auth;
     }

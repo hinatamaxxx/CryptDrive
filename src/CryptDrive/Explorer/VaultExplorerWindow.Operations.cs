@@ -50,7 +50,7 @@ public sealed partial class VaultExplorerWindow
                 BeginRename(created);
             }
         }
-        catch (Exception error) when (IsExpected(error)) { Dialogs.Message(this, Loc.T("フォルダーを作成できませんでした"), error.Message); }
+        catch (Exception error) when (IsExpected(error)) { ShowExpectedError(location.FsId, lockCount, Loc.T("フォルダーを作成できませんでした"), error); }
     }
 
     /// <summary>Starts changing a name in place: the name without its extension is selected, as Explorer does.</summary>
@@ -220,11 +220,23 @@ public sealed partial class VaultExplorerWindow
         finally { _renamingPaths.Remove((request.FsId, from)); }
     }
 
-    private int LockCount(string fsId) => _lockCounts.GetValueOrDefault(fsId);
+    private LockToken LockCount(string fsId) =>
+        new(_lockCounts.GetValueOrDefault(fsId), NativeUnlock.Epoch(VaultOf(fsId)?.Id ?? fsId));
 
-    private bool StillUnlocked(string fsId, int lockCount) =>
-        !_closed && _lockCounts.GetValueOrDefault(fsId) == lockCount && _fileSystems.ContainsKey(fsId)
+    private bool StillUnlocked(string fsId, LockToken lockCount) =>
+        !_closed && LockCount(fsId) == lockCount && _fileSystems.ContainsKey(fsId)
         && (VaultOf(fsId) is not { } vault || NativeUnlock.HasKeyInMemory(vault.Id));
+
+    /// <summary>
+    /// Shows an operation failure dialog unless the explorer window was already closed or the vault was intentionally
+    /// locked while the operation was awaiting, and strips raw .NET <see cref="ObjectDisposedException"/> suffixes.
+    /// </summary>
+    private void ShowExpectedError(string fsId, LockToken lockCount, string title, Exception error)
+    {
+        if (_closed || !StillUnlocked(fsId, lockCount)) return;
+        var message = error is ObjectDisposedException ? Loc.T("保管庫はロックされました。") : error.Message;
+        Dialogs.Message(this, title, message);
+    }
 
     private async Task DeleteSelectionAsync()
     {
@@ -742,6 +754,22 @@ public sealed partial class VaultExplorerWindow
                 AddExplorerPlaces(data, files, ids, CopyEffect);
             }
         }
+        else if (VaultOf(location.FsId) is { } usbVault && TryResolveMountedUsbPlaces(usbVault, paths) is { } usbFiles)
+        {
+            var verified = await Task.Run(() =>
+            {
+                foreach (var usbPath in usbFiles)
+                    if (!File.Exists(usbPath) && !Directory.Exists(usbPath)) return false;
+                return true;
+            });
+            if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount)) return;
+            if (verified)
+            {
+                var ids = await Task.Run(() => ShellIdList(usbFiles));
+                if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount)) return;
+                AddExplorerPlaces(data, usbFiles, ids, CopyEffect);
+            }
+        }
         // (a cut or copy started since is the one the clipboard is for)
         if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount)) return;
         try { Clipboard.SetDataObject(data, copy: true); }
@@ -1074,9 +1102,10 @@ public sealed partial class VaultExplorerWindow
             Dialogs.Message(this, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(sourceInUse));
             return null;
         }
+        var lockCount = LockCount(request.FsId);
         List<VaultFsItem> existing;
         try { existing = (await fileSystem.ListAsync(request.Destination)).ToList(); }
-        catch (Exception error) when (IsExpected(error)) { Dialogs.Message(this, Loc.T("移動できませんでした"), error.Message); return null; }
+        catch (Exception error) when (IsExpected(error)) { ShowExpectedError(request.FsId, lockCount, Loc.T("移動できませんでした"), error); return null; }
         // (whether each item is a folder: from the listing shown when it is there, else asked once)
         var shownFolders = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var item in _pane.Items) shownFolders.TryAdd(item.Path, item.IsDirectory);
@@ -1096,8 +1125,8 @@ public sealed partial class VaultExplorerWindow
             }
             conflicts = await FindVaultItemConflictsAsync(fileSystem, probe, taken);
         }
-        catch (Exception error) when (IsExpected(error)) { Dialogs.Message(this, Loc.T("移動できませんでした"), error.Message); return null; }
-        var lockCount = LockCount(request.FsId);
+        catch (Exception error) when (IsExpected(error)) { ShowExpectedError(request.FsId, lockCount, Loc.T("移動できませんでした"), error); return null; }
+        if (!StillUnlocked(request.FsId, lockCount)) return null;
         var policy = ExistingFilePolicy.Skip;
         if (conflicts.Count > 0)
         {
@@ -1272,9 +1301,10 @@ public sealed partial class VaultExplorerWindow
             return null;
         }
         if (request.Paths.Count == 0) return null;
+        var lockCount = LockCount(request.FsId);
         List<VaultFsItem> existing;
         try { existing = (await fileSystem.ListAsync(request.Destination)).ToList(); }
-        catch (Exception error) when (IsExpected(error)) { Dialogs.Message(this, Loc.T("コピーできませんでした"), error.Message); return null; }
+        catch (Exception error) when (IsExpected(error)) { ShowExpectedError(request.FsId, lockCount, Loc.T("コピーできませんでした"), error); return null; }
         // (whether each item is a folder is known from the listing shown when it is there; else asked once)
         var shown = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var item in _pane.Items) shown.TryAdd(item.Path, item.IsDirectory);
@@ -1293,8 +1323,8 @@ public sealed partial class VaultExplorerWindow
             }
             conflicts = await FindVaultItemConflictsAsync(fileSystem, crossFolder, taken);
         }
-        catch (Exception error) when (IsExpected(error)) { Dialogs.Message(this, Loc.T("コピーできませんでした"), error.Message); return null; }
-        var lockCount = LockCount(request.FsId);
+        catch (Exception error) when (IsExpected(error)) { ShowExpectedError(request.FsId, lockCount, Loc.T("コピーできませんでした"), error); return null; }
+        if (!StillUnlocked(request.FsId, lockCount)) return null;
         var policy = ExistingFilePolicy.Skip;
         if (conflicts.Count > 0)
         {
@@ -1361,46 +1391,18 @@ public sealed partial class VaultExplorerWindow
     }
 
     /// <summary>
-    /// Explorer-identical conflict scan for uploading local items into a vault folder: matching folders are never
-    /// conflicts by themselves (empty or disjoint destination folders return zero conflicts); only colliding leaf files
-    /// and file&lt;-&gt;folder type mismatches are reported.
+    /// Explorer-identical conflict scan for uploading local items into a vault folder: delegates directly to
+    /// <see cref="TransferQueue.ScanUploadConflictsAsync"/> so there is a single production conflict scanner.
     /// </summary>
-    internal static async Task<List<string>> FindLocalUploadConflictsAsync(
+    internal static Task<List<string>> FindLocalUploadConflictsAsync(
         IVaultFileSystem fileSystem, IReadOnlyList<string> localPaths, string destination,
-        IReadOnlyCollection<string> localOnly, CancellationToken token = default)
-    {
-        var conflicts = new List<string>();
-        var existing = ByName(await fileSystem.ListAsync(destination, token));
-        async Task InspectAsync(string localPath, string relative, Dictionary<string, VaultFsItem> targetEntries, int depth)
-        {
-            token.ThrowIfCancellationRequested();
-            var name = NormalizeNfc(Path.GetFileName(localPath.TrimEnd('\\')));
-            if (string.IsNullOrEmpty(name) || !targetEntries.TryGetValue(name, out var there)) return;
-            var isDir = Directory.Exists(localPath);
-            if (!isDir || !there.IsDirectory)
-            {
-                conflicts.Add(relative);
-                return;
-            }
-            if (depth >= Vault.NativeVault.MaxDepth) return;
-            var dstChildren = await fileSystem.ListAsync(there.Path, token);
-            if (dstChildren.Count == 0) return;
-            var dstByName = ByName(dstChildren);
-            foreach (var child in new DirectoryInfo(localPath).EnumerateFileSystemInfos())
-            {
-                if (child.LinkTarget is not null) continue;
-                var childName = NormalizeNfc(child.Name);
-                if (child is DirectoryInfo && localOnly.Contains(childName, StringComparer.OrdinalIgnoreCase)) continue;
-                await InspectAsync(child.FullName, relative + "/" + childName, dstByName, depth + 1);
-            }
-        }
-        foreach (var path in localPaths)
-        {
-            var name = NormalizeNfc(Path.GetFileName(path.TrimEnd('\\')));
-            if (!string.IsNullOrEmpty(name)) await InspectAsync(path, name, existing, 0);
-        }
-        return conflicts;
-    }
+        IReadOnlyCollection<string> localOnly, CancellationToken token = default) =>
+        TransferQueue.ScanUploadConflictsAsync(
+            fileSystem,
+            localPaths.Select(path => (ITransferSource)new LocalTransferSource(path, requireReceipt: false)).ToList(),
+            destination,
+            localOnly,
+            token: token);
 
     /// <summary>
     /// Explorer-identical conflict scan for moving/copying vault items into a destination folder: matching folders
@@ -1789,10 +1791,10 @@ public sealed partial class VaultExplorerWindow
     /// Each dropped file's vault (its id, null when it is in no vault's Windows Explorer folder) and its path in it: worked
     /// out once a drag (<see cref="_draggedFiles"/>), so each DragOver only compares strings (F-7).
     /// </summary>
-    internal static IReadOnlyList<(string? VaultId, string Path)> ClassifyFiles(IReadOnlyList<string> files, IEnumerable<VaultProfile> vaults)
+    internal static IReadOnlyList<(string? VaultId, string Path)> ClassifyFiles(IReadOnlyList<string> files, IEnumerable<VaultProfile> vaults, Func<string, bool>? hasActiveExplorerProvider = null)
     {
         var vaultList = vaults as IReadOnlyCollection<VaultProfile> ?? vaults.ToList();
-        return files.Select(file => VaultCatalog.ExplorerFolderOf(vaultList, file) is { } found ? ((string?)found.Vault.Id, found.Destination) : (null, "")).ToList();
+        return files.Select(file => VaultCatalog.ExplorerFolderOf(vaultList, file, hasActiveExplorerProvider) is { } found ? ((string?)found.Vault.Id, found.Destination) : (null, "")).ToList();
     }
 
     /// <summary><see cref="FileDropEffect(IReadOnlyList{string}, ExplorerLocation, IEnumerable{VaultProfile}, DragDropKeyStates)"/> of files already classified.</summary>
@@ -1850,7 +1852,7 @@ public sealed partial class VaultExplorerWindow
         if (IsDemoVault(destination.FsId)) { RequestDemoUpgrade(); return null; }
         if (paths.Count == 0 || await FileSystemAsync(destination.FsId) is not { } fileSystem) return null;
         destination = destination with { Path = NormalizeNfc(destination.Path) };
-        var inVault = paths.Select(path => (Path: path, Vault: VaultCatalog.ExplorerFolderOf(_settings.Vaults, path))).ToList();
+        var inVault = paths.Select(path => (Path: path, Vault: VaultCatalog.ExplorerFolderOf(_settings.Vaults, path, id => _host.ProviderFor(id) is not null))).ToList();
         if (inVault.Any(item => item.Vault is { } found && found.Vault.Id != destination.FsId))
         {
             Dialogs.Message(this, Loc.T("別の保管庫へは移動できません"), Loc.T("異なる保管庫の間では移動できません。別の保管庫へ移す場合は、一度PCに保存してからアップロードしてください。"));
@@ -1882,63 +1884,96 @@ public sealed partial class VaultExplorerWindow
         if (!UploadChecks.ConfirmPinnedDestination(this, vault, destination.Path)) return job;
         if (!StillUnlocked(destination.FsId, lockCount)) return job;
         var localOnly = VaultCatalog.LocalOnlyFolders(vault);
-        List<string> conflicts;
-        try
-        {
-            conflicts = await FindLocalUploadConflictsAsync(fileSystem, local, destination.Path, localOnly);
-        }
-        catch (Exception error) when (IsExpected(error)) { Dialogs.Message(this, Loc.T("保管庫を確認できませんでした"), error.Message); return job; }
-        var policy = ExistingFilePolicy.Skip;
-        if (conflicts.Count > 0)
-        {
-            var destinationName = destination.Path.Length == 0 ? vault.Name : VaultPaths.Name(destination.Path);
-            if (Dialogs.AskConflict(this, conflicts, destinationName, upload: true) is not { } chosen) return job;
-            if (!StillUnlocked(destination.FsId, lockCount)) return job;
-            policy = chosen;
-            if (policy == ExistingFilePolicy.Overwrite &&
-                await FindTargetFilesInUseAsync(destination.FsId, conflicts.Select(rel => VaultPaths.Combine(destination.Path, rel))) is { } uploadTargetInUse)
-            {
-                Dialogs.Message(this, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(uploadTargetInUse));
-                return job;
-            }
-        }
-        var conflictsSet = conflicts.ToHashSet(StringComparer.OrdinalIgnoreCase);
         Google.GoogleAccountSession? quotaAccount = VaultPaths.IsGoogleDrive(vault.EncryptedFolder)
             && VaultAccounts.Resolve(vault, Google.GoogleAccounts.Current.Sessions) is VaultAccount.Bound bound
             ? bound.Session : null;
-        if (quotaAccount is not null && DriveSpace.Last(quotaAccount.Key) is { Limit: > 0 })
-        {
-            var knownTopCipher = local.Where(File.Exists)
-                .Where(path => !(policy == ExistingFilePolicy.Skip && conflictsSet.Contains(NormalizeNfc(Path.GetFileName(path)))))
-                .Sum(path =>
-                {
-                    try { return FreeSpaceChecks.CiphertextSize(new FileInfo(path).Length); }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { return 0L; }
-                });
-            var insufficient = await DriveSpace.InsufficientSpaceAsync(quotaAccount, knownTopCipher);
-            if (!StillUnlocked(destination.FsId, lockCount)) return job;
-            if (insufficient is { } availDrive)
-            {
-                Dialogs.Message(this, Loc.T("Google ドライブの空き容量が不足しています"),
-                    Loc.F("アップロード先の Google ドライブの空き容量が不足しています（必要: 約 {0}、空き: {1}）。Google ドライブの空き容量を増やしてからやり直してください。",
-                        FileSizes.Short(knownTopCipher), FileSizes.Short(availDrive)));
-                return job;
-            }
-        }
         // Normal copy/drop uses pure FileStream (requireReceipt: false) so every Windows filesystem works without Win32
         // handle checks. Cut on NTFS collects Contract E receipts; cut on exFAT/FAT32/SMB (provenOutside == false)
         // still uploads via FileStream with Opened == null so sources are safely preserved and reported in KeptSources.
         var sources = local.Select(path => (ITransferSource)new LocalTransferSource(path, requireReceipt: move && provenOutside)).ToList();
         // The upload has the vault opened for it alone (closed when it ends): closing this window does not stop it,
         // and its listener is detached once the transfer finishes so _listening never leaks across transfers (P1-11c).
-        if (await TransferFileSystemAsync(destination.FsId, listen: true) is not { } transferFs) return job;
-        var upload = _host.Queue.Upload(transferFs, sources, destination.Path, policy, conflictsSet, deleteSources: move,
-            localOnly: localOnly, owned: transferFs, destinationKey: key, provenOutside: provenOutside, quotaAccount: quotaAccount);
+        NativeVaultFileSystem? transferFs;
+        try { transferFs = await TransferFileSystemAsync(destination.FsId, listen: true); }
+        catch (Exception error) when (IsExpected(error))
+        {
+            ShowExpectedError(destination.FsId, lockCount, Loc.T("保管庫を確認できませんでした"), error);
+            return job;
+        }
+        if (transferFs is null) return job;
+        var dispatcher = Dispatcher;
+        var destinationPath = destination.Path;
+        var destinationName = destinationPath.Length == 0 ? vault.Name : VaultPaths.Name(destinationPath);
+        async Task<ExistingFilePolicy?> ResolveUploadConflictsAsync(IReadOnlyList<string> conflicts, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (dispatcher.HasShutdownStarted || !NativeUnlock.HasKeyInMemory(vault.Id)) return null;
+            ExistingFilePolicy? chosen;
+            try
+            {
+                chosen = await dispatcher.InvokeAsync(() =>
+                {
+                    if (ct.IsCancellationRequested || !NativeUnlock.HasKeyInMemory(vault.Id)) return (ExistingFilePolicy?)null;
+                    Window? promptOwner = NativeTransferProgress.Window is { IsVisible: true } transferWindow
+                        ? transferWindow
+                        : (!_closed && IsVisible ? this : null);
+                    return Dialogs.AskConflict(promptOwner, conflicts, destinationName, upload: true, cancellationToken: ct);
+                }, System.Windows.Threading.DispatcherPriority.Normal, ct).Task;
+            }
+            catch (TaskCanceledException) when (ct.IsCancellationRequested || dispatcher.HasShutdownStarted)
+            {
+                return null;
+            }
+            if (chosen is null || ct.IsCancellationRequested || !NativeUnlock.HasKeyInMemory(vault.Id)) return null;
+            if (chosen == ExistingFilePolicy.Overwrite)
+            {
+                var targets = conflicts.Select(rel => VaultPaths.Combine(destinationPath, rel)).Distinct(StringComparer.Ordinal).ToList();
+                var uploadTargetInUse = await Task.Run(() =>
+                {
+                    foreach (var target in targets)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (VaultFilesInUse.FindInVaultTarget(vault, target) is { } open) return open;
+                    }
+                    return (FileInUseInfo?)null;
+                }, ct);
+                if (ct.IsCancellationRequested || dispatcher.HasShutdownStarted || !NativeUnlock.HasKeyInMemory(vault.Id)) return null;
+                if (uploadTargetInUse is { } blockedInUse)
+                {
+                    try
+                    {
+                        await dispatcher.InvokeAsync(() =>
+                        {
+                            if (ct.IsCancellationRequested || !NativeUnlock.HasKeyInMemory(vault.Id)) return;
+                            Window? promptOwner = NativeTransferProgress.Window is { IsVisible: true } transferWindow
+                                ? transferWindow
+                                : (!_closed && IsVisible ? this : null);
+                            Dialogs.Message(promptOwner, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(blockedInUse));
+                        }, System.Windows.Threading.DispatcherPriority.Normal, ct).Task;
+                    }
+                    catch (TaskCanceledException) when (ct.IsCancellationRequested || dispatcher.HasShutdownStarted) { }
+                    return null;
+                }
+            }
+            return chosen;
+        }
+        // As after pasting cut files in Explorer: once conflicts are accepted, the cut is taken off the clipboard so it
+        // is not pasted a second time. (Only a paste: a Shift-drop leaves the clipboard untouched.)
+        Action? onAccepted = move && pastedSequence is { } pasted
+            ? () =>
+            {
+                if (dispatcher.HasShutdownStarted) return;
+                try { _ = dispatcher.BeginInvoke(() => TakeCutOffClipboard(pasted, ours: false)); }
+                catch (TaskCanceledException) when (dispatcher.HasShutdownStarted) { }
+            }
+            : null;
+        // Start the transfer and show TransferStatusWindow immediately (0s delay, "コピーの準備中…") while conflict
+        // preflight and folder listing run in one parallelized pass inside the job.
+        var upload = _host.Queue.Upload(transferFs, sources, destinationPath, ExistingFilePolicy.Skip, conflictingNames: null, deleteSources: move,
+            localOnly: localOnly, owned: transferFs, destinationKey: key, provenOutside: provenOutside, quotaAccount: quotaAccount,
+            resolveConflicts: ResolveUploadConflictsAsync, onAccepted: onAccepted);
         _ = upload.Finished.ContinueWith(_ => StopListening(transferFs), TaskScheduler.Default);
-        _host.ShowTransfer(upload, new TransferPlaces(Path.GetDirectoryName(local[0]) ?? local[0], VaultPlace(vault, destination.Path)));
-        // As after pasting cut files in Explorer: they are not pasted a second time. (Only a paste: a Shift-drop of files
-        // leaves the clipboard, which had nothing to do with it, as it is.)
-        if (move && pastedSequence is { } pasted) TakeCutOffClipboard(pasted, ours: false);
+        _host.ShowTransfer(upload, new TransferPlaces(Path.GetDirectoryName(local[0]) ?? local[0], VaultPlace(vault, destinationPath)));
         return job;
     }
 
@@ -1994,16 +2029,47 @@ public sealed partial class VaultExplorerWindow
         await OpenWithDefaultAppAsync(row, new ExplorerLocation(_pane.FsId, row.Path));
     }
 
-    /// <summary>
-    /// Opens a file in Windows' program for it, from the vault's Windows Explorer folder (it is the same file, and changes
-    /// made to it go back into the vault): its placeholder is made first when Windows Explorer has not shown its folder yet
-    /// (names only, <see cref="ExplorerPlacesAsync"/>), and Windows fetches its data as the program reads it. Only when the
-    /// vault is not connected to Windows Explorer is it decrypted into a read-only copy in this user's temporary folder,
-    /// removed when the explorer closes.
-    /// </summary>
+    internal static List<string>? TryResolveMountedUsbPlaces(VaultProfile? vault, IReadOnlyList<string> relativeVaultPaths)
+    {
+        if (vault is not { UsbDriveMount: true }
+            || !CryptDrive.Windows.DokanUsbDriveProvider.IsDriverInstalled
+            || CryptDrive.Windows.DokanUsbDriveProvider.MountedLetterFor(vault.Id) is null
+            || relativeVaultPaths.Count == 0)
+            return null;
+        var places = new List<string>(relativeVaultPaths.Count);
+        foreach (var path in relativeVaultPaths)
+        {
+            if (TryResolveMountedUsbFilePath(vault, path) is not { } usbPath) return null;
+            places.Add(usbPath);
+        }
+        return places;
+    }
+
+    internal static string? TryResolveMountedUsbFilePath(VaultProfile? vault, string relativeVaultPath)
+    {
+        if (vault is not { UsbDriveMount: true }
+            || !CryptDrive.Windows.DokanUsbDriveProvider.IsDriverInstalled
+            || CryptDrive.Windows.DokanUsbDriveProvider.MountedLetterFor(vault.Id) is not { } usbLetter)
+            return null;
+        var rel = relativeVaultPath.Replace('/', '\\').TrimStart('\\');
+        if (rel.Length == 0) return null;
+        var parts = rel.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Any(part => part is "." or "..")) return null;
+        var usbRoot = $"{char.ToUpperInvariant(usbLetter)}:\\";
+        return Path.Combine(usbRoot, string.Join('\\', parts));
+    }
+
     /// <summary>Files currently being prepared or downloaded to open via <see cref="OpenWithDefaultAppAsync"/> (prevents double-click races before the first await).</summary>
     private readonly HashSet<string> _openingTargets = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Opens a file in Windows' program for it: when the vault is mounted as a Virtual USB Drive (<c>D:..Z:</c>),
+    /// launches <c>&lt;DriveLetter&gt;:\&lt;path&gt;</c> directly without extracting a temporary copy; when connected to
+    /// Windows Explorer (Cloud Files), creates its placeholder if needed (<see cref="ExplorerPlacesAsync"/>) and opens
+    /// it from the sync folder so changes go back into the vault. Only when the vault is neither mounted as a Virtual
+    /// USB Drive nor connected to Windows Explorer is it decrypted into a read-only copy in this user's temporary
+    /// folder, removed when the explorer closes.
+    /// </summary>
     private async Task OpenWithDefaultAppAsync(ExplorerRow row, ExplorerLocation location)
     {
         var openKey = $"{location.FsId}:{location.Path}";
@@ -2021,6 +2087,13 @@ public sealed partial class VaultExplorerWindow
         try
         {
             var parentFolder = VaultPaths.Parent(location.Path);
+            if (TryResolveMountedUsbFilePath(VaultOf(location.FsId), location.Path) is { } usbFile
+                && await Task.Run(() => File.Exists(usbFile)))
+            {
+                if (_closed || !StillUnlocked(location.FsId, lockCount)) return;
+                await LaunchOpenedFileAsync(usbFile, location.FsId, lockCount);
+                return;
+            }
             if (VaultOf(location.FsId) is { ExplorerSync: true, SyncFolder.Length: > 0 } vault && _host.ProviderFor(vault.Id) is { } provider && Directory.Exists(vault.SyncFolder))
             {
                 var places = await ExplorerPlacesAsync(vault.SyncFolder, parentFolder, [location.Path], provider.RefreshDirectoryAsync);
@@ -2030,7 +2103,7 @@ public sealed partial class VaultExplorerWindow
                     var localState = ExplorerRow.ReadLocalState(synced, isDirectory: false);
                     if (localState is LocalState.Available or LocalState.AlwaysAvailable)
                     {
-                        StartFile(synced);
+                        await LaunchOpenedFileAsync(synced, location.FsId, lockCount);
                         return;
                     }
                     if (row.Item.Size > 0 && FreeSpaceChecks.TryGetAvailableFreeSpace(synced) is { } syncFree && row.Item.Size > syncFree)
@@ -2089,7 +2162,7 @@ public sealed partial class VaultExplorerWindow
                         if (_closed || !StillUnlocked(location.FsId, lockCount)) return;
                         _localStates[synced] = ExplorerRow.ReadLocalState(synced, isDirectory: false);
                         if (_pane.FsId == location.FsId) Render(_pane);
-                        if (hydrateJob.OpenWhenDone) StartFile(synced);
+                        if (hydrateJob.OpenWhenDone) await LaunchOpenedFileAsync(synced, location.FsId, lockCount);
                     }
                     return;
                 }
@@ -2097,8 +2170,8 @@ public sealed partial class VaultExplorerWindow
             var isDemo = IsDemoVault(location.FsId);
             if (isDemo && DemoVault.IsDownloaded(location.Path) && DemoVault.TryGetCachedExtract(_windowId, location.Path) is { } cachedFile)
             {
-                StartFile(cachedFile);
-                _status.Text = Loc.F("「{0}」を閲覧専用（デモ）で開きました。", row.Name);
+                if (await LaunchOpenedFileAsync(cachedFile, location.FsId, lockCount))
+                    _status.Text = Loc.F("「{0}」を閲覧専用（デモ）で開きました。", row.Name);
                 return;
             }
             IVaultFileSystem? transferFs = await TransferFileSystemAsync(location.FsId);
@@ -2139,8 +2212,8 @@ public sealed partial class VaultExplorerWindow
                         ReadLocalStates(_pane);
                         UpdateStatus();
                     }
-                    StartFile(localExtract);
-                    _status.Text = Loc.F("「{0}」を閲覧専用（デモ）で開きました。", row.Name);
+                    if (await LaunchOpenedFileAsync(localExtract, location.FsId, lockCount))
+                        _status.Text = Loc.F("「{0}」を閲覧専用（デモ）で開きました。", row.Name);
                     return;
                 }
                 catch (Exception error) when (IsExpected(error))
@@ -2257,14 +2330,14 @@ public sealed partial class VaultExplorerWindow
                     }
                     if (fallbackJob.OpenWhenDone)
                     {
-                        StartFile(extractedFile);
-                        _status.Text = Loc.F("「{0}」を閲覧専用（デモ）で開きました。", row.Name);
+                        if (await LaunchOpenedFileAsync(extractedFile, location.FsId, lockCount))
+                            _status.Text = Loc.F("「{0}」を閲覧専用（デモ）で開きました。", row.Name);
                     }
                 }
                 else if (fallbackJob.OpenWhenDone)
                 {
-                    StartFile(extractedFile);
-                    _status.Text = Loc.F("「{0}」を読み取り専用で開きました。変更を保管庫に残すには、PCへ保存して編集してからアップロードしてください。", row.Name);
+                    if (await LaunchOpenedFileAsync(extractedFile, location.FsId, lockCount))
+                        _status.Text = Loc.F("「{0}」を読み取り専用で開きました。変更を保管庫に残すには、PCへ保存して編集してからアップロードしてください。", row.Name);
                 }
                 else
                 {
@@ -2282,12 +2355,43 @@ public sealed partial class VaultExplorerWindow
         }
     }
 
+    internal Action? BeforeResolveLaunchTargetForTesting { get; set; }
+
+    private async Task<bool> LaunchOpenedFileAsync(string filePath, string fsId, LockToken lockCount)
+    {
+        var target = await Task.Run(() =>
+        {
+            BeforeResolveLaunchTargetForTesting?.Invoke();
+            return SystemPrograms.TryResolveSafeLaunchTarget(filePath, out var resolved) ? resolved : null;
+        });
+        if (_closed || !StillUnlocked(fsId, lockCount)) return false;
+        if (target is null)
+        {
+            var message = SystemPrograms.IsInternetShortcutPath(filePath)
+                ? Loc.T("安全のため、インターネット ショートカット（.url）は有効な https:// リンクのみ開けます。")
+                : Loc.T("開けませんでした。");
+            Dialogs.Message(this, Loc.T("ファイルを開けませんでした"), message);
+            return false;
+        }
+        StartFile(target);
+        return true;
+    }
+
     private void Start(string file)
     {
-        try { Process.Start(new ProcessStartInfo(file) { UseShellExecute = true }); }
+        if (!SystemPrograms.TryResolveSafeLaunchTarget(file, out var target))
+        {
+            var message = SystemPrograms.IsInternetShortcutPath(file)
+                ? Loc.T("安全のため、インターネット ショートカット（.url）は有効な https:// リンクのみ開けます。")
+                : Loc.T("開けませんでした。");
+            Dialogs.Message(_closed ? null : this, Loc.T("ファイルを開けませんでした"), message);
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            Dialogs.Message(_closed ? null : this, Loc.T("開けませんでした"), error.Message);
+            var message = string.IsNullOrWhiteSpace(error.Message) ? Loc.T("開けませんでした。") : error.Message;
+            Dialogs.Message(_closed ? null : this, Loc.T("ファイルを開けませんでした"), message);
         }
     }
 
@@ -2296,6 +2400,9 @@ public sealed partial class VaultExplorerWindow
     /// place). A folder Windows Explorer has not shown yet (deep down, or just made here) may have no placeholder on this
     /// PC yet, so the way down is made first (<see cref="PrepareExplorerFolderAsync"/>).
     /// </summary>
+    internal static bool UsesVirtualUsbForOpen(VaultProfile vault, bool hasExplorerProvider) =>
+        CryptDrive.Windows.TrayApplication.EffectivelyUsesVirtualUsb(vault, hasExplorerProvider);
+
     private async Task OpenInWindowsExplorerAsync()
     {
         if (IsDemoVault(_pane.FsId)) { RequestDemoUpgrade(); return; }
@@ -2303,6 +2410,34 @@ public sealed partial class VaultExplorerWindow
         var lockCount = LockCount(fsId);
         if (VaultOf(fsId) is not { } vault) return;
         var path = _pane.Path;
+        if (UsesVirtualUsbForOpen(vault, _host.ProviderFor(vault.Id) is not null))
+        {
+            if (CryptDrive.Windows.DokanUsbDriveProvider.MountedLetterFor(vault.Id) is not { } usbLetter)
+            {
+                Dialogs.Message(this, Loc.T("まだ開けません"), Loc.T("Google ドライブに接続しています。数秒お待ちください…"));
+                return;
+            }
+            var usbRoot = $"{char.ToUpperInvariant(usbLetter)}:\\";
+            var sub = path.Replace('/', '\\').Trim('\\');
+            var target = sub.Length == 0 ? usbRoot : Path.Combine(usbRoot, sub);
+            var (rootReady, openFolder) = await Task.Run(() =>
+            {
+                if (!Directory.Exists(usbRoot)) return (false, usbRoot);
+                return (true, Directory.Exists(target) ? target : usbRoot);
+            });
+            if (_closed || !StillUnlocked(fsId, lockCount)) return;
+            if (!rootReady)
+            {
+                Dialogs.Message(this, Loc.T("まだ開けません"), Loc.T("Google ドライブに接続しています。数秒お待ちください…"));
+                return;
+            }
+            try { AppIcon.OpenInExplorer(usbRoot, AppIcon.RelativeInside(usbRoot, openFolder)); }
+            catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+            {
+                Dialogs.Message(this, Loc.T("開けませんでした"), error.Message);
+            }
+            return;
+        }
         if (vault.SyncFolder.Length == 0 || _host.ProviderFor(vault.Id) is not { } provider || !Directory.Exists(vault.SyncFolder))
         {
             // (only for the few seconds after unlocking, while Google Drive is being connected)
@@ -2433,13 +2568,13 @@ public sealed partial class VaultExplorerWindow
             // nothing happens). Nothing is deleted here for a drop made elsewhere, whatever DoDragDrop answers. Dropped in
             // an explorer window, the vault's own format is read first (moved, with Ctrl copied, both on the cloud's side),
             // as before.
-            var places = ExplorerPlacesNow(_pane.FsId, rows);
-            if (places is null)
+            var dragPlaces = ExplorerPlacesNow(_pane.FsId, rows);
+            if (dragPlaces is not var (places, isVirtualUsb))
             {
                 DragDrop.DoDragDrop(_list, data, DragDropEffects.Move | DragDropEffects.Copy);
                 return;
             }
-            AddExplorerPlaces(data, places, preferredEffect: null);
+            AddDragExplorerPlaces(data, places, isVirtualUsb);
             _dragFeedback = DragDropEffects.None;
             _dragModifiers = _feedbackModifiers = ModifiersOf(Keyboard.Modifiers);
             _list.GiveFeedback += OutsideFeedback;
@@ -2648,7 +2783,7 @@ public sealed partial class VaultExplorerWindow
             if (_draggedFiles is not { } known || !ReferenceEquals(known.Data, e.Data))
             {
                 var files = DroppedFiles(e.Data);
-                _draggedFiles = known = (e.Data, files, ClassifyFiles(files, _settings.Vaults));
+                _draggedFiles = known = (e.Data, files, ClassifyFiles(files, _settings.Vaults, id => _host.ProviderFor(id) is not null));
             }
             effect = FileDropEffect(known.Classified, where, e.KeyStates);
         }
@@ -2678,17 +2813,34 @@ public sealed partial class VaultExplorerWindow
     /// starts, on the window's thread, F-7): the drag carries the vault's own format only, as before (dropped in Windows
     /// Explorer, nothing happens).
     /// </summary>
-    private IReadOnlyList<string>? ExplorerPlacesNow(string fsId, IReadOnlyList<ExplorerRow> rows)
+    /// <summary>
+    /// Attaches drag-out shell paths to <paramref name="data"/>: virtual USB drives carry <c>CF_HDROP</c> only
+    /// (<c>ids: null</c>) so starting a drag never invokes synchronous <c>ILCreateFromPathW</c> / network I/O on the UI thread.
+    /// </summary>
+    internal static void AddDragExplorerPlaces(DataObject data, IReadOnlyList<string> places, bool isVirtualUsb)
     {
-        if (rows.Count > MaxDragPlaces || ExplorerFolderFor(fsId) is not var (vault, _)) return null;
-        var places = new List<string>(rows.Count);
-        foreach (var row in rows)
+        if (isVirtualUsb) AddExplorerPlaces(data, places, ids: null, preferredEffect: null);
+        else AddExplorerPlaces(data, places, preferredEffect: null);
+    }
+
+    private (IReadOnlyList<string> Places, bool IsVirtualUsb)? ExplorerPlacesNow(string fsId, IReadOnlyList<ExplorerRow> rows)
+    {
+        if (rows.Count == 0 || rows.Count > MaxDragPlaces) return null;
+        if (ExplorerFolderFor(fsId) is var (vault, _))
         {
-            if (row.IsGhost || LocalPlace(vault, row.Path) is not { } place || !_localStates.ContainsKey(place)) return null;
-            if (row.IsDirectory ? !Directory.Exists(place) : !File.Exists(place)) return null;
-            places.Add(place);
+            var places = new List<string>(rows.Count);
+            foreach (var row in rows)
+            {
+                if (row.IsGhost || LocalPlace(vault, row.Path) is not { } place || !_localStates.ContainsKey(place)) return null;
+                if (row.IsDirectory ? !Directory.Exists(place) : !File.Exists(place)) return null;
+                places.Add(place);
+            }
+            return (places, false);
         }
-        return places;
+        if (VaultOf(fsId) is { } usbVault && rows.All(row => !row.IsGhost)
+            && TryResolveMountedUsbPlaces(usbVault, rows.Select(row => row.Path).ToList()) is { } usbPlaces)
+            return (usbPlaces, true);
+        return null;
     }
 
     /// <summary>The most items a drag hands Windows as places of the vault's Windows Explorer folder.</summary>

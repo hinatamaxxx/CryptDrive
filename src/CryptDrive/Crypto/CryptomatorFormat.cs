@@ -340,6 +340,8 @@ public sealed class CryptomatorFormat : IDisposable
             await ciphertext.WriteAsync(WriteHeader(headerNonce, contentKey), cancellationToken);
             using var gcm = new AesGcm(contentKey, TagSize);
             var output = new byte[ChunkSize + ChunkOverhead];
+            var aad = new byte[8 + NonceSize];
+            headerNonce.CopyTo(aad.AsSpan(8));
             for (long chunk = 0; ; chunk++)
             {
                 // Locked meanwhile: the rest of the file is not written (it stays incomplete, and the upload fails).
@@ -347,7 +349,8 @@ public sealed class CryptomatorFormat : IDisposable
                 var read = await cleartext.ReadAtLeastAsync(plain, plain.Length, throwOnEndOfStream: false, cancellationToken);
                 if (read == 0) break;
                 RandomNumberGenerator.Fill(output.AsSpan(0, NonceSize));
-                gcm.Encrypt(output.AsSpan(0, NonceSize), plain.AsSpan(0, read), output.AsSpan(NonceSize, read), output.AsSpan(NonceSize + read, TagSize), ChunkAad(chunk, headerNonce));
+                BinaryPrimitives.WriteInt64BigEndian(aad, chunk);
+                gcm.Encrypt(output.AsSpan(0, NonceSize), plain.AsSpan(0, read), output.AsSpan(NonceSize, read), output.AsSpan(NonceSize + read, TagSize), aad);
                 await ciphertext.WriteAsync(output.AsMemory(0, read + ChunkOverhead), cancellationToken);
                 if (read < plain.Length) break;
             }

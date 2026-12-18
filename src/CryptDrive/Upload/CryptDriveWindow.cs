@@ -50,9 +50,9 @@ public sealed partial class CryptDriveWindow : Window
     /// decoded them (WPF's Window.Icon reads the decoder's other sizes), so a window on another STA thread gets that
     /// thread's own copy and never touches a decoder of another thread.
     /// </summary>
-    public static ImageSource? AppIconImage => CachedIcon("CryptDrive.ico");
+    public static ImageSource? AppIconImage => CachedIcon(VaultCatalog.IsDevMode ? "CryptDrive-dev.ico" : "CryptDrive.ico");
     /// <summary>CryptDrive's explorer's own icon (a folder with CryptDrive's badge): its window and taskbar button. One per UI thread, as <see cref="AppIconImage"/>.</summary>
-    public static ImageSource? ExplorerIconImage => CachedIcon("CryptDrive-explorer.ico");
+    public static ImageSource? ExplorerIconImage => CachedIcon(VaultCatalog.IsDevMode ? "CryptDrive-explorer-dev.ico" : "CryptDrive-explorer.ico");
     [ThreadStatic] private static Dictionary<string, ImageSource?>? _icons;
 
     private static ImageSource? CachedIcon(string file)
@@ -143,13 +143,16 @@ public sealed partial class CryptDriveWindow : Window
     /// Whether files are moving: a transfer of the queue, or files of a vault's Explorer folder being sent (an update
     /// waits, and switching accounts or signing out is refused, until they are done).
     /// </summary>
-    public bool Busy => _queue.Jobs.Any(job => job.IsActive) || ExplorerUploads() > 0;
+    public bool Busy => _queue.Jobs.Any(job => job.IsActive) || ExplorerUploads() > 0
+        || DokanUsbDriveProvider.AnyTransferring;
 
     /// <summary>Whether any non-paused transfer is currently moving bytes (keeps the PC awake while bytes are moving).</summary>
-    public bool HasRunningUnpausedTransfers => _queue.Jobs.Any(job => job.IsActive && !job.IsPaused) || AnyProviderActivelyMovingData();
+    public bool HasRunningUnpausedTransfers => _queue.Jobs.Any(job => job.IsActive && !job.IsPaused) || AnyProviderActivelyMovingData()
+        || DokanUsbDriveProvider.AnyTransferring;
 
     /// <summary>Whether any unfinished transfer exists, including paused jobs (warns before OS shutdown/restart).</summary>
-    public bool HasUnfinishedTransfers => _queue.Jobs.Any(job => job.IsActive) || AnyProviderActivelyMovingData();
+    public bool HasUnfinishedTransfers => _queue.Jobs.Any(job => job.IsActive) || AnyProviderActivelyMovingData()
+        || DokanUsbDriveProvider.AnyTransferring;
 
     private bool AnyProviderActivelyMovingData()
     {
@@ -258,6 +261,14 @@ public sealed partial class CryptDriveWindow : Window
         Action appThemeChanged = () => Dispatcher.BeginInvoke(Refresh);
         AppTheme.Changed += appThemeChanged;
         Closed += (_, _) => AppTheme.Changed -= appThemeChanged;
+        // Virtual USB drive mounted or unmounted: the vault card and settings sheet update immediately.
+        Action mountedDrivesChanged = () => Dispatcher.BeginInvoke(Refresh);
+        DokanUsbDriveProvider.MountedDrivesChanged += mountedDrivesChanged;
+        Closed += (_, _) => DokanUsbDriveProvider.MountedDrivesChanged -= mountedDrivesChanged;
+        // Google Drive folder trashed/deleted/restored: update the vault card immediately.
+        Action cloudStatusChanged = () => Dispatcher.BeginInvoke(Refresh);
+        VaultCloudStatus.Changed += cloudStatusChanged;
+        Closed += (_, _) => VaultCloudStatus.Changed -= cloudStatusChanged;
         // Durable add-on license verified, purchased, or revoked: close demo explorers on unlock, or lock real vaults on revocation.
         Action licenseChanged = () => Dispatcher.BeginInvoke(() =>
         {
@@ -307,12 +318,15 @@ public sealed partial class CryptDriveWindow : Window
         _activityTimer.Start();
         Closed += (_, _) =>
         {
+            _closed = true;
             _activityTimer.Stop();
             _powerGuard.Dispose();
         };
         Refresh();
         UpdateActivity();
     }
+
+    private bool _closed;
 
     internal void ReleaseTransferProtections() => _powerGuard.Release();
 
@@ -482,19 +496,32 @@ public sealed partial class CryptDriveWindow : Window
     /// it under the vault's own "☁ vault" entry (<see cref="AppIcon.OpenInExplorer"/> takes the root and the path inside
     /// it). The folder inside is left out (the root itself opens) until it is on disk.
     /// </summary>
-    public ExplorerTarget? ExplorerFolderOf(TransferJob job) => ExplorerTargetOf(job, AppSettings.Load().Vaults);
+    public ExplorerTarget? ExplorerFolderOf(TransferJob job) => ExplorerTargetOf(job, AppSettings.Load().Vaults, id => _providerFor(id) is not null);
 
     /// <inheritdoc cref="ExplorerFolderOf"/>
-    internal static ExplorerTarget? ExplorerTargetOf(TransferJob job, IEnumerable<VaultProfile> vaults)
+    internal static ExplorerTarget? ExplorerTargetOf(TransferJob job, IEnumerable<VaultProfile> vaults, Func<string, bool>? hasActiveExplorerProvider = null)
     {
         if (job.Kind == TransferKind.Download && !job.HasOpenWhenDoneOption)
             return job.Destination.Length > 0 && Directory.Exists(job.Destination) ? new ExplorerTarget(job.Destination, "", true) : null;
-        if (vaults.FirstOrDefault(vault => vault.Id == job.VaultId) is not { ExplorerSync: true, SyncFolder.Length: > 0 } vault
-            || !Directory.Exists(vault.SyncFolder)) return null;
+        var targetVault = vaults.FirstOrDefault(vault => vault.Id == job.VaultId);
+        if (targetVault is null) return null;
         var relative = job.Destination.Replace('/', Path.DirectorySeparatorChar).Trim(Path.DirectorySeparatorChar);
-        return relative.Length > 0 && Directory.Exists(Path.Combine(vault.SyncFolder, relative))
-            ? new ExplorerTarget(vault.SyncFolder, relative, false)
-            : new ExplorerTarget(vault.SyncFolder, "", false);
+        if (CryptDrive.Windows.DokanUsbDriveProvider.MountedLetterFor(targetVault.Id) is { } usbLetter)
+        {
+            var usbRoot = $"{char.ToUpperInvariant(usbLetter)}:\\";
+            if (Directory.Exists(usbRoot))
+            {
+                return relative.Length > 0 && Directory.Exists(Path.Combine(usbRoot, relative))
+                    ? new ExplorerTarget(usbRoot, relative, false)
+                    : new ExplorerTarget(usbRoot, "", false);
+            }
+        }
+        if (CryptDrive.Windows.TrayApplication.EffectivelyUsesVirtualUsb(targetVault, hasActiveExplorerProvider?.Invoke(targetVault.Id) == true))
+            return null;
+        if (!targetVault.ExplorerSync || targetVault.SyncFolder.Length == 0 || !Directory.Exists(targetVault.SyncFolder)) return null;
+        return relative.Length > 0 && Directory.Exists(Path.Combine(targetVault.SyncFolder, relative))
+            ? new ExplorerTarget(targetVault.SyncFolder, relative, false)
+            : new ExplorerTarget(targetVault.SyncFolder, "", false);
     }
 
     /// <summary>Shows the window as it is (the page it was on) and brings it to the front.</summary>
@@ -545,11 +572,12 @@ public sealed partial class CryptDriveWindow : Window
     /// </summary>
     public void BringForwardFromBrowser()
     {
+        TrayApplication.SetSandboxOAuthActive(false);
         if (!IsVisible && _activeSetupWizardDialog is not { IsVisible: true }) Show(Page.Account);
         else if (IsVisible) ShowAndActivate();
-        ComeToFront(this);
+        if (IsVisible) ComeToFront(this);
         var front = TopmostBrowserReturnTarget();
-        if (!ReferenceEquals(front, this)) ComeToFront(front);
+        if (!ReferenceEquals(front, this) && front.IsVisible) ComeToFront(front);
     }
 
     /// <summary>Whether the OS foreground window currently belongs to this CryptDrive process.</summary>
@@ -574,17 +602,31 @@ public sealed partial class CryptDriveWindow : Window
     /// </summary>
     internal static void ComeToFront(Window window)
     {
+        if (!window.IsVisible) return;
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (Dialogs.ShowForTesting is not null)
+        {
+            window.Activate();
+            return;
+        }
         var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) return;
+        var liftedTopmost = !window.Topmost;
         try
         {
+            if (!IsWindowVisible(handle)) ShowWindow(handle, SW_SHOWNORMAL);
             if (IsIconic(handle)) ShowWindow(handle, SW_RESTORE);
+            if (liftedTopmost) window.Topmost = true;
             SetForegroundWindow(handle);
+            BringWindowToTop(handle);
         }
         catch (Exception error) when (error is EntryPointNotFoundException or DllNotFoundException) { }
-        window.Activate();
-        window.Topmost = true;
-        window.Topmost = false;
+        finally
+        {
+            window.Activate();
+            if (liftedTopmost) window.Topmost = false;
+            window.Focus();
+        }
     }
 
     private const int SW_SHOWNORMAL = 1;
@@ -597,6 +639,10 @@ public sealed partial class CryptDriveWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool BringWindowToTop(IntPtr hwnd);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
@@ -990,7 +1036,7 @@ public sealed partial class CryptDriveWindow : Window
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"Could not record the vaults' Google account: {error.Message}");
+            Console.Error.WriteLine($"Could not record the vaults' Google account: {AppLog.Describe(error)}");
         }
     }
 
@@ -1014,7 +1060,7 @@ public sealed partial class CryptDriveWindow : Window
         try { AppSettings.Update(change); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"Could not save settings.json: {error.Message}");
+            Console.Error.WriteLine($"Could not save settings.json: {AppLog.Describe(error)}");
             Dialogs.Message(DialogOwner, Loc.T("設定できませんでした"), error.Message);
             return false;
         }
@@ -1361,16 +1407,30 @@ public sealed partial class CryptDriveWindow : Window
                 .Replace("__ON__", System.Security.SecurityElement.Escape(Loc.T("オン"))));
             _toggleLanguage = Loc.EffectiveLanguage;
         }
+        var current = on;
         var toggle = new System.Windows.Controls.Primitives.ToggleButton { IsChecked = on, Template = _toggleTemplate, Focusable = true };
-        toggle.Click += (_, _) =>
+        var handling = false;
+        void HandleToggle()
         {
-            // The button has turned itself over already: it is put back, so it does not show "オン" while the password or a
-            // confirmation is still being asked (or when that was canceled or failed). What was saved shows when the page is
-            // built again (Save and Refresh build it with the state now in effect).
-            var wanted = toggle.IsChecked == true;
-            toggle.IsChecked = on;
-            changed(wanted);
-        };
+            if (handling) return;
+            handling = true;
+            try
+            {
+                // The button has turned itself over already: it is put back, so it does not show "オン" while the password or a
+                // confirmation is still being asked (or when that was canceled or failed). What was saved shows when the page is
+                // built again (Save and Refresh build it with the state now in effect), or when changed updates IsChecked directly.
+                var wanted = toggle.IsChecked == true;
+                toggle.IsChecked = current;
+                changed(wanted);
+                current = toggle.IsChecked == true;
+            }
+            finally
+            {
+                handling = false;
+            }
+        }
+        toggle.Checked += (_, _) => HandleToggle();
+        toggle.Unchecked += (_, _) => HandleToggle();
         return toggle;
     }
 
@@ -1582,8 +1642,9 @@ public sealed partial class CryptDriveWindow : Window
     internal static T ConfigureEnabled<T>(T element, bool enabled, string? disabledReason, string? enabledTooltip = null) where T : FrameworkElement
     {
         element.IsEnabled = enabled;
-        // (a local value: the switch's own "disabled" look does not dim it a second time)
-        element.Opacity = enabled ? 1.0 : DisabledOpacity;
+        // Fluent's DefaultComboBoxTemplate already dims disabled ComboBoxes via ComboBox*Disabled brushes;
+        // applying DisabledOpacity on top would double-dim it in dark mode.
+        element.Opacity = (enabled || element is ComboBox) ? 1.0 : DisabledOpacity;
         if (element is Control control and (Button or MenuItem))
         {
             if (enabled) control.ClearValue(Control.ForegroundProperty);
@@ -1896,13 +1957,53 @@ public sealed partial class CryptDriveWindow : Window
         if (!StoreLicense.IsLicensed) { Show(Page.Vaults); return; }
         _settings = AppSettings.Load();
         var folder = ActivityLog.ParentOf(path);
-        if (_settings.Vaults.FirstOrDefault(vault => vault.Id == vaultId) is { ExplorerSync: true, SyncFolder.Length: > 0 } vault
+        var matchedVault = _settings.Vaults.FirstOrDefault(v => v.Id == vaultId);
+        var initialUnlocked = matchedVault is not null && NativeUnlock.HasKeyInMemory(matchedVault.Id);
+        var epoch = matchedVault is not null ? NativeUnlock.Epoch(matchedVault.Id) : 0L;
+        bool Aborted() => _closed || Dispatcher.HasShutdownStarted
+            || (initialUnlocked && matchedVault is not null
+                && (!NativeUnlock.HasKeyInMemory(matchedVault.Id) || NativeUnlock.Epoch(matchedVault.Id) != epoch));
+        if (initialUnlocked && matchedVault is not null
+            && (ResolveMountedUsbFilePathForTesting ?? Explorer.VaultExplorerWindow.TryResolveMountedUsbFilePath)(matchedVault, path) is { } usbFile)
+        {
+            var usbResolved = await Task.Run(() =>
+            {
+                BeforeResolveUsbFileForTesting?.Invoke();
+                return File.Exists(usbFile)
+                    ? (Exists: true, Target: SystemPrograms.TryResolveSafeLaunchTarget(usbFile, out var target) ? target : null)
+                    : (Exists: false, Target: (string?)null);
+            });
+            if (Aborted()) return;
+            if (usbResolved.Exists)
+            {
+                if (usbResolved.Target is null)
+                {
+                    var message = SystemPrograms.IsInternetShortcutPath(usbFile)
+                        ? Loc.T("安全のため、インターネット ショートカット（.url）は有効な https:// リンクのみ開けます。")
+                        : Loc.T("開けませんでした。");
+                    Dialogs.Message(null, Loc.T("ファイルを開けませんでした"), message);
+                    return;
+                }
+                try
+                {
+                    (StartFileForTesting ?? (place => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(place) { UseShellExecute = true })))(usbResolved.Target);
+                    return;
+                }
+                catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    if (Aborted()) return;
+                    var message = string.IsNullOrWhiteSpace(error.Message) ? Loc.T("開けませんでした。") : error.Message;
+                    Dialogs.Message(null, Loc.T("ファイルを開けませんでした"), message);
+                    return;
+                }
+            }
+        }
+        if (initialUnlocked && matchedVault is { ExplorerSync: true, SyncFolder.Length: > 0 } vault
             && _providerFor(vault.Id) is { } provider && Directory.Exists(vault.SyncFolder)
             && NativeUnlock.HasKeyInMemory(vault.Id))
         {
-            var epoch = NativeUnlock.Epoch(vault.Id);
             var places = await Explorer.VaultExplorerWindow.ExplorerPlacesAsync(vault.SyncFolder, folder, [path], provider.RefreshDirectoryAsync);
-            if (!NativeUnlock.HasKeyInMemory(vault.Id) || NativeUnlock.Epoch(vault.Id) != epoch) return;
+            if (Aborted()) return;
             if (places is [var file] && File.Exists(file))
             {
                 try
@@ -1960,24 +2061,44 @@ public sealed partial class CryptDriveWindow : Window
                             Path.GetDirectoryName(file)!));
                         UpdateActivity();
                         await hydrateJob.Finished;
+                        if (Aborted()) return;
                         if (hydrateJob.State != TransferState.Completed || !hydrateJob.OpenWhenDone) return;
                     }
-                    if (!NativeUnlock.HasKeyInMemory(vault.Id) || NativeUnlock.Epoch(vault.Id) != epoch) return;
-                    (StartFileForTesting ?? (place => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(place) { UseShellExecute = true })))(file);
+                    if (Aborted()) return;
+                    var launchTarget = await Task.Run(() => SystemPrograms.TryResolveSafeLaunchTarget(file, out var target) ? target : null);
+                    if (Aborted()) return;
+                    if (launchTarget is null)
+                    {
+                        var message = SystemPrograms.IsInternetShortcutPath(file)
+                            ? Loc.T("安全のため、インターネット ショートカット（.url）は有効な https:// リンクのみ開けます。")
+                            : Loc.T("開けませんでした。");
+                        Dialogs.Message(null, Loc.T("ファイルを開けませんでした"), message);
+                        return;
+                    }
+                    (StartFileForTesting ?? (place => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(place) { UseShellExecute = true })))(launchTarget);
                     return;
                 }
                 catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
                 {
-                    Dialogs.Message(null, Loc.T("開けませんでした"), error.Message);
+                    if (Aborted()) return;
+                    var message = string.IsNullOrWhiteSpace(error.Message) ? Loc.T("開けませんでした。") : error.Message;
+                    Dialogs.Message(null, Loc.T("ファイルを開けませんでした"), message);
                     return;
                 }
             }
         }
+        if (Aborted()) return;
         OpenExplorer(vaultId, folder, selectItemPath: path);
     }
 
     /// <summary>The tests' stand-in for starting a file in its program (null in the app).</summary>
     internal Action<string>? StartFileForTesting { get; set; }
+
+    /// <summary>The tests' stand-in for resolving a mounted Virtual USB file path (null in the app).</summary>
+    internal Func<VaultProfile, string, string?>? ResolveMountedUsbFilePathForTesting { get; set; }
+
+    /// <summary>The tests' hook run inside the background USB existence check (null in the app).</summary>
+    internal Action? BeforeResolveUsbFileForTesting { get; set; }
 
     /// <summary>
     /// The tests' stand-in for showing a new explorer window (nothing is shown on screen; activating it is
@@ -2115,8 +2236,12 @@ public sealed partial class CryptDriveWindow : Window
         else if (job.State == TransferState.Completed) Notify?.Invoke("CryptDrive", Loc.F("{0}：完了しました", job.NotifiedTitle ?? job.Title));
         else if (job.State == TransferState.Failed) Notify?.Invoke("CryptDrive", Loc.F("{0}：できませんでした", job.NotifiedTitle ?? job.Title));
         // The Explorer folder shows what arrived without waiting for the next look at Google Drive.
-        if (job.State != TransferState.Waiting && job.Kind == TransferKind.Upload && _providerFor(job.VaultId) is { } provider)
-            _ = RefreshDirectorySafelyAsync(provider, job.Destination);
+        if (job.State != TransferState.Waiting && job.Kind == TransferKind.Upload)
+        {
+            CryptDrive.Windows.DokanUsbDriveProvider.InvalidateVaultCache(job.VaultId);
+            if (_providerFor(job.VaultId) is { } provider)
+                _ = RefreshDirectorySafelyAsync(provider, job.Destination);
+        }
         // A failure shows in the transfer window when the job is there; otherwise here, when this window is open.
         // (one shown in Windows' transfer window says its failure itself)
         if (job.State == TransferState.Failed && IsVisible && !CryptDrive.Windows.NativeTransferProgress.Shows(job)) Dialogs.Message(this, Loc.T("転送できませんでした"), job.Detail);

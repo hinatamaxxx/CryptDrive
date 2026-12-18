@@ -7,7 +7,8 @@ namespace CryptDrive.Upload;
 /// </summary>
 public sealed record TransferProgress(string? CurrentFile, long BytesDone, long BytesTotal, double BytesPerSecond, TimeSpan? Remaining, int ItemsDone, int ItemsTotal)
 {
-    public double Percent => BytesTotal <= 0 ? 0 : Math.Clamp(BytesDone * 100.0 / BytesTotal, 0, 100);
+    public double Percent => BytesTotal > 0 ? Math.Clamp(BytesDone * 100.0 / BytesTotal, 0, 100)
+        : ItemsTotal > 0 ? Math.Clamp(ItemsDone * 100.0 / ItemsTotal, 0, 100) : 0;
     public long BytesLeft => Math.Max(0, BytesTotal - BytesDone);
     public int ItemsLeft => Math.Max(0, ItemsTotal - ItemsDone);
 }

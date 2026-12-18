@@ -87,8 +87,11 @@ public sealed partial class VaultExplorerWindow : Window
     internal const double ColumnHeaderHeight = 28, StatusBarHeight = 26;
     private const string ItemsFormat = "CryptDrive.VaultItems";
 
+    private readonly record struct LockToken(int Local, long Epoch);
+
     private readonly ExplorerHost _host;
     private readonly Dictionary<string, IVaultFileSystem> _fileSystems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _fileSystemEpochs = new(StringComparer.Ordinal);
     /// <summary>How often each vault was locked while this window is open: a vault opened for a look that began before a lock is not kept.</summary>
     private readonly Dictionary<string, int> _lockCounts = new(StringComparer.Ordinal);
     /// <summary>Names this window among the explorer's windows (its read-only copies of opened files are kept under it).</summary>
@@ -102,7 +105,7 @@ public sealed partial class VaultExplorerWindow : Window
     /// window follows, so a tab that was in the folder, or below it, is in it still (its path, its "戻る" and "進む").
     /// </summary>
     private static event Action<string, string, string>? FolderMoved;
-    private readonly Dictionary<string, Task<IVaultFileSystem?>> _opening = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string FsId, LockToken Token), Task<IVaultFileSystem?>> _opening = new();
     private readonly List<ExplorerPane> _tabs = [];
     private ExplorerPane _pane;
     private static AppSettings EffectiveSettings(AppSettings loaded) =>
@@ -208,6 +211,8 @@ public sealed partial class VaultExplorerWindow : Window
     private readonly DispatcherTimer _taskbarTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly Dictionary<string, DispatcherTimer> _reloads = new(StringComparer.Ordinal);
     private TextBlock? _searchPlaceholder;
+    private TextBlock? _searchMagnifier;
+    private Button? _searchClearButton;
     private Button? _createButton;
     private Button? _settingsButton;
 
@@ -217,7 +222,7 @@ public sealed partial class VaultExplorerWindow : Window
         StartFile = Start;
         Title = Loc.T("CryptDrive エクスプローラー");
         // (an icon of its own: a window's icon is read on the thread that shows it)
-        Icon = CryptDriveWindow.LoadAppIcon("CryptDrive-explorer.ico");
+        Icon = CryptDriveWindow.ExplorerIconImage;
         // A taskbar button of its own (the folder with CryptDrive's badge), beside the settings' (not stacked with it).
         WindowIdentity.Use(this, WindowIdentity.Explorer);
         // (the transfers' progress shows on this button, also while the transfer window is closed: UpdateTaskbarProgress)
@@ -268,6 +273,7 @@ public sealed partial class VaultExplorerWindow : Window
             if (!Windows.StoreLicense.IsLicensed && ShowsVault(DemoVault.VaultId))
             {
                 _lockCounts[DemoVault.VaultId] = _lockCounts.GetValueOrDefault(DemoVault.VaultId) + 1;
+                _fileSystemEpochs.Remove(DemoVault.VaultId);
                 if (_fileSystems.Remove(DemoVault.VaultId, out var oldFs))
                     await CloseAfterTransfersAsync(DemoVault.VaultId, oldFs);
                 ForgetListings(DemoVault.VaultId);
@@ -362,6 +368,7 @@ public sealed partial class VaultExplorerWindow : Window
             // rather than joining a list that is being gone through.
             var open = _fileSystems.Values.ToArray();
             _fileSystems.Clear();
+            _fileSystemEpochs.Clear();
             try
             {
                 // (a move or copy started here goes on in the transfer window, as Windows Explorer's does: the vaults it
@@ -603,7 +610,7 @@ public sealed partial class VaultExplorerWindow : Window
     }
 
     /// <summary>For the tests: the places a drag of <paramref name="rows"/> would carry for Windows Explorer now (null: none).</summary>
-    internal IReadOnlyList<string>? DragPlacesForTesting(IReadOnlyList<ExplorerRow> rows) => ExplorerPlacesNow(_pane.FsId, rows);
+    internal IReadOnlyList<string>? DragPlacesForTesting(IReadOnlyList<ExplorerRow> rows) => ExplorerPlacesNow(_pane.FsId, rows)?.Places;
 
     /// <summary>For the tests: Ctrl + the mouse wheel over the list (up: larger icons).</summary>
     internal void ZoomForTesting(bool larger) => Zoom(larger);
@@ -1089,11 +1096,41 @@ public sealed partial class VaultExplorerWindow : Window
             IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
         };
         search.Children.Add(placeholder);
-        search.Children.Add(new TextBlock { Text = "", FontFamily = CryptDriveWindow.IconFont, FontSize = 12, Opacity = 0.75, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        var magnifier = new TextBlock { Text = "\uE721", FontFamily = CryptDriveWindow.IconFont, FontSize = 12, Opacity = 0.75, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        search.Children.Add(magnifier);
+        var clearButton = new Button
+        {
+            Content = new TextBlock { Text = "\uE711", FontFamily = CryptDriveWindow.IconFont, FontSize = 10, Opacity = 0.85, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center },
+            Width = 26,
+            Height = 24,
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 0, 3, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Focusable = false,
+            Cursor = Cursors.Arrow,
+            ToolTip = Loc.T("検索をクリア")
+        };
+        clearButton.Resources["ButtonBackgroundPointerOver"] = TryFindResource("SubtleFillColorSecondaryBrush") ?? Brushes.Transparent;
+        clearButton.Resources["ButtonBackgroundPressed"] = TryFindResource("SubtleFillColorTertiaryBrush") ?? Brushes.Transparent;
+        clearButton.Resources["ButtonBorderBrushPointerOver"] = Brushes.Transparent;
+        clearButton.Resources["ButtonBorderBrushPressed"] = Brushes.Transparent;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(clearButton, "SearchClearButton");
+        System.Windows.Automation.AutomationProperties.SetName(clearButton, Loc.T("検索をクリア"));
+        clearButton.Click += (_, _) =>
+        {
+            _search.Text = "";
+            _search.Focus();
+        };
+        search.Children.Add(clearButton);
         // (followed by the one handler of the search box, WireAddress: this row is built again for another language or look)
         _searchPlaceholder = placeholder;
+        _searchMagnifier = magnifier;
+        _searchClearButton = clearButton;
         _searchBox = search;
-        placeholder.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+        UpdateSearchBoxVisuals();
         Grid.SetColumn(search, 2);
         row.Children.Add(search);
         return row;
@@ -1955,39 +1992,54 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>The vault's file system, opened with its key; null when it is locked (or cannot be used now).</summary>
     private async Task<IVaultFileSystem?> FileSystemAsync(string fsId)
     {
-        if (_fileSystems.TryGetValue(fsId, out var open)) return open;
-        if (_opening.TryGetValue(fsId, out var pending)) return await pending;
-        var task = OpenFileSystemAsync(fsId);
-        _opening[fsId] = task;
+        if (_fileSystems.TryGetValue(fsId, out var open))
+        {
+            if (!_fileSystemEpochs.TryGetValue(fsId, out var openEpoch) || openEpoch == NativeUnlock.Epoch(VaultOf(fsId)?.Id ?? fsId))
+                return open;
+            _lockCounts[fsId] = _lockCounts.GetValueOrDefault(fsId) + 1;
+            _fileSystemEpochs.Remove(fsId);
+            _fileSystems.Remove(fsId);
+            _ = CloseAfterTransfersAsync(fsId, open);
+        }
+        var locks = LockCount(fsId);
+        var openKey = (fsId, locks);
+        if (_opening.TryGetValue(openKey, out var pending)) return await pending;
+        var task = OpenFileSystemAsync(fsId, locks);
+        _opening[openKey] = task;
         try { return await task; }
-        finally { _opening.Remove(fsId); }
+        finally
+        {
+            if (_opening.TryGetValue(openKey, out var current) && ReferenceEquals(current, task))
+                _opening.Remove(openKey);
+        }
     }
 
-    private async Task<IVaultFileSystem?> OpenFileSystemAsync(string fsId)
+    private async Task<IVaultFileSystem?> OpenFileSystemAsync(string fsId, LockToken locks)
     {
-        var locks = _lockCounts.GetValueOrDefault(fsId);
         if (await NewFileSystemAsync(fsId) is not { } fileSystem) return null;
         // Opened with a copy of the vault's key, which took a moment (the key is checked against the vault). The window
         // may have been closed meanwhile, or the vault locked (or locked and unlocked again): then this copy of the key
         // is nobody's, and is wiped here instead of staying in a window that will never close it.
-        if (_closed || _lockCounts.GetValueOrDefault(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
+        if (_closed || LockCount(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
         {
             StopListening(fileSystem);
             await fileSystem.DisposeAsync();
             return null;
         }
+        _fileSystemEpochs.Remove(fsId);
         if (_fileSystems.Remove(fsId, out var before))
         {
             if (before is NativeVaultFileSystem replaced) StopListening(replaced);
             await before.DisposeAsync();
         }
-        if (_closed || _lockCounts.GetValueOrDefault(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
+        if (_closed || LockCount(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
         {
             StopListening(fileSystem);
             await fileSystem.DisposeAsync();
             return null;
         }
         _fileSystems[fsId] = fileSystem;
+        _fileSystemEpochs[fsId] = locks.Epoch;
         return fileSystem;
     }
 
@@ -2043,9 +2095,9 @@ public sealed partial class VaultExplorerWindow : Window
     /// </summary>
     private async Task<NativeVaultFileSystem?> TransferFileSystemAsync(string fsId, bool listen = false)
     {
-        var locks = _lockCounts.GetValueOrDefault(fsId);
+        var locks = LockCount(fsId);
         if (await NewFileSystemAsync(fsId, listen) is not { } fileSystem) return null;
-        if (_lockCounts.GetValueOrDefault(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
+        if (LockCount(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
         {
             if (listen) StopListening(fileSystem);
             await fileSystem.DisposeAsync();
@@ -2110,7 +2162,11 @@ public sealed partial class VaultExplorerWindow : Window
     internal NativeVaultFileSystem? FileSystemForTesting(string vaultId) => _fileSystems.GetValueOrDefault(vaultId) as NativeVaultFileSystem;
 
     /// <summary>For the tests: injects a test file system (e.g. a gated stub) for a vault.</summary>
-    internal void SetFileSystemForTesting(string vaultId, IVaultFileSystem fileSystem) => _fileSystems[vaultId] = fileSystem;
+    internal void SetFileSystemForTesting(string vaultId, IVaultFileSystem fileSystem)
+    {
+        _fileSystems[vaultId] = fileSystem;
+        _fileSystemEpochs[vaultId] = NativeUnlock.Epoch(vaultId);
+    }
 
     /// <summary>For the tests: triggers DeleteSelectionAsync on the current selection.</summary>
     internal Task DeleteSelectionForTestingAsync() => DeleteSelectionAsync();
@@ -2132,9 +2188,11 @@ public sealed partial class VaultExplorerWindow : Window
         if (VaultOf(vaultId) is not { } vault) return;
         // (whether its key is in memory: asked without a request, on the window's thread)
         var locked = !NativeUnlock.HasKeyInMemory(vaultId);
-        if (locked)
+        var staleSession = !locked && _fileSystemEpochs.TryGetValue(vaultId, out var fsEpoch) && NativeUnlock.Epoch(vaultId) != fsEpoch;
+        if (locked || staleSession)
         {
             _lockCounts[vaultId] = _lockCounts.GetValueOrDefault(vaultId) + 1;
+            _fileSystemEpochs.Remove(vaultId);
             if (_fileSystems.Remove(vaultId, out var fileSystem)) _ = CloseAfterTransfersAsync(vaultId, fileSystem);
             ForgetClipboardOf(vaultId);
             ClearClipboardItems(vaultId);
@@ -2220,8 +2278,10 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>
     /// Reads what changed elsewhere in the vaults this window alone uses (another PC, Google Drive's website): the
     /// folders that changed are listed again here. A vault whose Windows Explorer folder is connected is read by that
-    /// connection (which tells this window through the vault's shared storage); reading it here too would take the
-    /// changes from it.
+    /// connection, and a vault mounted as a Virtual USB drive is polled every 15s by
+    /// <see cref="Windows.DokanUsbDriveProvider"/> (which updates both Windows Explorer via <c>SHCNE_UPDATEDIR</c> and
+    /// this window through the vault's shared <c>RemoteDirectoryChanged</c>); reading it here too would take the changes
+    /// from it.
     /// </summary>
     private async Task ReadChangesAsync()
     {
@@ -2231,7 +2291,7 @@ public sealed partial class VaultExplorerWindow : Window
         {
             foreach (var (fsId, fileSystem) in _fileSystems.ToArray())
             {
-                if (fileSystem is not NativeVaultFileSystem native || _host.ProviderFor(fsId) is not null) continue;
+                if (fileSystem is not NativeVaultFileSystem native || _host.ProviderFor(fsId) is not null || Windows.DokanUsbDriveProvider.MountedLetterFor(fsId) is not null) continue;
                 IReadOnlyCollection<string>? changed;
                 try { changed = await Task.Run(() => native.Vault.ChangedDirectoriesAsync()); }
                 catch (Exception error) when (error is IOException or HttpRequestException or OperationCanceledException or ObjectDisposedException or UnauthorizedAccessException or InvalidOperationException) { continue; }
@@ -2318,6 +2378,7 @@ public sealed partial class VaultExplorerWindow : Window
         {
             var id = gone.Id;
             _lockCounts[id] = _lockCounts.GetValueOrDefault(id) + 1;
+            _fileSystemEpochs.Remove(id);
             if (_fileSystems.Remove(id, out var fileSystem)) _ = CloseAfterTransfersAsync(id, fileSystem);
             ForgetListings(id);
             ClearOptimisticState(id);
@@ -2438,7 +2499,7 @@ public sealed partial class VaultExplorerWindow : Window
         pane.LoadCancel = cancel;
         var location = pane.Location;
         // (a listing that ends after its vault was locked, even locked and unlocked again, is not drawn: Opus 2)
-        var lockGeneration = _lockCounts.GetValueOrDefault(location.FsId);
+        var lockGeneration = LockCount(location.FsId);
         var current = ReferenceEquals(pane, _pane);
         // (the tree's looking around waits until the folder the user went to is listed: it never takes the connections first)
         var loaded = current ? _paneLoaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) : null;
@@ -2473,6 +2534,7 @@ public sealed partial class VaultExplorerWindow : Window
             {
                 if (await DemoVault.RefreshManifestAsync(cancel.Token))
                 {
+                    _fileSystemEpochs.Remove(DemoVault.VaultId);
                     if (_fileSystems.Remove(DemoVault.VaultId, out var oldFs))
                         await CloseAfterTransfersAsync(DemoVault.VaultId, oldFs);
                     ForgetListings(DemoVault.VaultId);
@@ -2496,13 +2558,13 @@ public sealed partial class VaultExplorerWindow : Window
             // ("最新の情報に更新" also has the search read the folder again)
             if (fresh) fileSystem.InvalidateSearch(location.Path);
             var (listed, key) = await ListVerifiedAsync(fileSystem, location, pane.KeyFor(location), cancel.Token);
-            if (cancel.IsCancellationRequested || pane.Location != location || _lockCounts.GetValueOrDefault(location.FsId) != lockGeneration) return;
+            if (cancel.IsCancellationRequested || pane.Location != location || LockCount(location.FsId) != lockGeneration) return;
             // Another directory has the path now (renamed or deleted, and another made under the name, here or elsewhere):
             // nothing of it is the tab's folder. The tab goes to the folder above it, and says why (contract A).
             if (listed is null)
             {
                 redraw = false;
-                LeaveReplacedFolder(pane, location);
+                LeaveReplacedFolder(pane, location, replaced: key is not null);
                 return;
             }
             var items = listed
@@ -2574,7 +2636,7 @@ public sealed partial class VaultExplorerWindow : Window
     /// The pane's folder is no longer at its path (another directory has it): what was shown, selected and searched of it
     /// is dropped, and the pane shows the folder above it, which is listed and checked in turn (up to the vault's top).
     /// </summary>
-    private void LeaveReplacedFolder(ExplorerPane pane, ExplorerLocation location)
+    private void LeaveReplacedFolder(ExplorerPane pane, ExplorerLocation location, bool replaced = true)
     {
         _listings.Remove(location);
         _listingKeys.Remove(location);
@@ -2590,7 +2652,9 @@ public sealed partial class VaultExplorerWindow : Window
         {
             _list.SelectedItems.Clear();
             _search.Text = "";
-            ShowAttention(parent, Loc.F("フォルダー「{0}」は別のフォルダーに置き換わったため、その上のフォルダーを表示しています。", Vault.VaultStorage.Name(location.Path)));
+            ShowAttention(parent, replaced
+                ? Loc.F("フォルダー「{0}」は別のフォルダーに置き換わったため、その上のフォルダーを表示しています。", Vault.VaultStorage.Name(location.Path))
+                : Loc.T("このフォルダーが見つかりません。移動または削除された可能性があります。"));
         }
         BuildTabs();
         _ = LoadAsync(pane);
@@ -2628,8 +2692,11 @@ public sealed partial class VaultExplorerWindow : Window
             Dialogs.Message(this, title, Loc.F("フォルダー「{0}」を確認できませんでした。最新の情報に更新してからもう一度お試しください。", folderName));
             return (false, null);
         }
-        Dialogs.Message(this, title, Loc.F("フォルダー「{0}」は別のフォルダーに置き換わりました。最新の情報に更新してからもう一度お試しください。", folderName));
-        LeaveReplacedFolder(pane, destination);
+        var replaced = now is not null;
+        Dialogs.Message(this, title, replaced
+            ? Loc.F("フォルダー「{0}」は別のフォルダーに置き換わりました。最新の情報に更新してからもう一度お試しください。", folderName)
+            : Loc.T("このフォルダーが見つかりません。移動または削除された可能性があります。"));
+        LeaveReplacedFolder(pane, destination, replaced: replaced);
         return (false, null);
     }
 
@@ -2650,10 +2717,12 @@ public sealed partial class VaultExplorerWindow : Window
     {
         if (targetTab is not null && where == targetTab.Location) return await StillTheFolderAsync(targetTab, where);
         if (targetTab is null && where == _pane.Location) return await StillTheFolderAsync(_pane, where);
+        var lockCount = LockCount(where.FsId);
         if (await FileSystemAsync(where.FsId) is not { } fileSystem) return (false, null);
         try
         {
             var key = await fileSystem.DirectoryKeyAsync(where.Path);
+            if (!StillUnlocked(where.FsId, lockCount)) return (false, null);
             if (key is null && await fileSystem.DirectoryKeyAsync("") is not null)
             {
                 var folderName = where.Path.Length == 0 ? RootName(where.FsId) : Vault.VaultStorage.Name(where.Path);
@@ -2663,7 +2732,7 @@ public sealed partial class VaultExplorerWindow : Window
             }
             return (true, key);
         }
-        catch (Exception error) when (IsExpected(error)) { Dialogs.Message(this, Loc.T("貼り付けできませんでした"), error.Message); return (false, null); }
+        catch (Exception error) when (IsExpected(error)) { ShowExpectedError(where.FsId, lockCount, Loc.T("貼り付けできませんでした"), error); return (false, null); }
     }
 
     /// <summary>The pane's items are the listing of <paramref name="location"/> now.</summary>
@@ -2795,10 +2864,11 @@ public sealed partial class VaultExplorerWindow : Window
         var extensions = _settings.ExplorerFileExtensions;
         var cutPaths = _cut is { } cut && cut.FsId == pane.FsId ? cut.Paths.ToHashSet(StringComparer.Ordinal) : null;
         var vault = pane.ShowsSearch ? VaultOf(pane.FsId) : null;
+        var hasActiveExplorerProvider = vault is not null && _host.ProviderFor(vault.Id) is not null;
         return item => new ExplorerRow(item, showExtension: extensions)
         {
             IsCut = cutPaths?.Contains(item.Path) == true,
-            FolderTip = vault is null ? null : RealPath(vault, Vault.VaultStorage.Parent(item.Path))
+            FolderTip = vault is null ? null : RealPath(vault, Vault.VaultStorage.Parent(item.Path), hasActiveExplorerProvider)
         };
     }
 
@@ -2873,6 +2943,7 @@ public sealed partial class VaultExplorerWindow : Window
 
     private async Task SearchAsync(ExplorerPane pane, ExplorerLocation location, string query, CancellationToken token)
     {
+        var lockGeneration = LockCount(location.FsId);
         try
         {
             await Task.Delay(SearchDelay, token);
@@ -2883,7 +2954,7 @@ public sealed partial class VaultExplorerWindow : Window
                 Render(pane);
                 return;
             }
-            if (token.IsCancellationRequested) return;
+            if (token.IsCancellationRequested || LockCount(location.FsId) != lockGeneration) return;
             var watch = System.Diagnostics.Stopwatch.StartNew();
             pane.ShowHidden = _settings.ExplorerHiddenItems;
             var make = RowMaker(pane);
@@ -2893,7 +2964,7 @@ public sealed partial class VaultExplorerWindow : Window
                 var sorted = pane.Sorted(found.Where(item => Vault.NativeVault.IsSafeName(item.Name)), alreadyFiltered: true).ToList();
                 return (sorted, RowsOf(sorted, make));
             }, token);
-            if (token.IsCancellationRequested || pane.Location != location || pane.Query != query) return;
+            if (token.IsCancellationRequested || pane.Location != location || pane.Query != query || LockCount(location.FsId) != lockGeneration) return;
             if (_renamingPaths.Count > 0)
             {
                 items = items
@@ -2956,7 +3027,7 @@ public sealed partial class VaultExplorerWindow : Window
             return;
         }
         if (VaultOf(fsId) is not { SyncFolder.Length: > 0 } vault) return;
-        var lockGeneration = _lockCounts.GetValueOrDefault(fsId);
+        var lockGeneration = LockCount(fsId);
         // (many search results: the first ones only; a read made stale by the next one stops where it is)
         var rows = pane.Rows.Where(row => !row.IsGhost).Take(pane.ShowsSearch ? MaxSearchStates : int.MaxValue)
             .Select(row => (Row: row, Place: LocalPlace(vault, row.Path)!)).ToList();
@@ -2975,7 +3046,7 @@ public sealed partial class VaultExplorerWindow : Window
                 }
                 return done;
             });
-            if (_closed || _lockCounts.GetValueOrDefault(fsId) != lockGeneration || VaultOf(fsId) is null || !NativeUnlock.HasKeyInMemory(fsId)) return;
+            if (_closed || LockCount(fsId) != lockGeneration || VaultOf(fsId) is null || !NativeUnlock.HasKeyInMemory(fsId)) return;
             for (var index = 0; index < states.Count; index++)
             {
                 _localStates[rows[index].Place] = states[index];
@@ -2993,15 +3064,23 @@ public sealed partial class VaultExplorerWindow : Window
     /// Windows Explorer folder (C:\Users\…\CryptDrive\保管庫\…), so it can be pasted into any program; the vault's
     /// name and the path in it for a vault that has no such folder.
     /// </summary>
-    internal static string RealPath(VaultProfile vault, string path)
+    internal static string RealPath(VaultProfile vault, string path, bool hasActiveExplorerProvider = false)
     {
         var relative = path.Replace('/', '\\');
+        if (CryptDrive.Windows.TrayApplication.EffectivelyUsesVirtualUsb(vault, hasActiveExplorerProvider))
+        {
+            if (CryptDrive.Windows.DokanUsbDriveProvider.MountedLetterFor(vault.Id) is { } usbLetter)
+                return relative.Length == 0 ? $"{usbLetter}:\\" : $"{usbLetter}:\\{relative}";
+            return relative.Length == 0 ? vault.Name : vault.Name + "\\" + relative;
+        }
         if (vault.SyncFolder.Length > 0) return relative.Length == 0 ? Path.TrimEndingDirectorySeparator(vault.SyncFolder) : Path.Combine(vault.SyncFolder, relative);
         return relative.Length == 0 ? vault.Name : vault.Name + "\\" + relative;
     }
 
     private string RealPath(ExplorerLocation location) =>
-        VaultOf(location.FsId) is { } vault ? RealPath(vault, location.Path) : (RootName(location.FsId) + "\\" + location.Path.Replace('/', '\\')).TrimEnd('\\');
+        VaultOf(location.FsId) is { } vault
+            ? RealPath(vault, location.Path, _host.ProviderFor(vault.Id) is not null)
+            : (RootName(location.FsId) + "\\" + location.Path.Replace('/', '\\')).TrimEnd('\\');
 
     private void SetNotice(UIElement? body, bool top = false, bool interactive = false)
     {
@@ -3239,6 +3318,14 @@ public sealed partial class VaultExplorerWindow : Window
         }
     }
 
+    private void UpdateSearchBoxVisuals()
+    {
+        var empty = _search.Text.Length == 0;
+        if (_searchPlaceholder is { } placeholder) placeholder.Visibility = empty ? Visibility.Visible : Visibility.Hidden;
+        if (_searchMagnifier is { } magnifier) magnifier.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        if (_searchClearButton is { } clear) clear.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void WireAddress()
     {
         _address.KeyDown += async (_, e) =>
@@ -3264,10 +3351,10 @@ public sealed partial class VaultExplorerWindow : Window
             if (ShowsLockedVault())
             {
                 if (_search.Text.Length > 0) _search.Text = "";
-                if (_searchPlaceholder is { } lockedPlaceholder) lockedPlaceholder.Visibility = Visibility.Visible;
+                UpdateSearchBoxVisuals();
                 return;
             }
-            if (_searchPlaceholder is { } placeholder) placeholder.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+            UpdateSearchBoxVisuals();
             if (_pane.Filter == _search.Text) return;
             var before = _pane.Query;
             _pane.Filter = _search.Text;
@@ -3316,18 +3403,21 @@ public sealed partial class VaultExplorerWindow : Window
         catch (ArgumentException) { return value; }
     }
 
-    internal static ExplorerLocation? ResolveTypedPath(IEnumerable<VaultProfile> vaults, string typed, string currentFsId)
+    internal static ExplorerLocation? ResolveTypedPath(IEnumerable<VaultProfile> vaults, string typed, string currentFsId, Func<string, bool>? hasActiveExplorerProvider = null)
     {
         var text = NormalizeNfc(typed.Trim().Trim('"').Trim());
         if (text.Contains('%')) text = NormalizeNfc(Environment.ExpandEnvironmentVariables(text));
         if (text.Length == 0) return null;
+        var vaultList = vaults as IReadOnlyList<VaultProfile> ?? vaults.ToList();
         if (Path.IsPathFullyQualified(text))
         {
+            if (VaultCatalog.ExplorerFolderOf(vaultList, text, hasActiveExplorerProvider) is { } matched)
+                return new ExplorerLocation(matched.Vault.Id, matched.Destination);
             string full;
             try { full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(text)); }
             catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
             // (the deepest Windows Explorer folder that holds it: one vault's folder may not be inside another's, but if it were)
-            foreach (var (vault, root) in vaults.Where(vault => vault.SyncFolder.Length > 0).Select(vault => (Vault: vault, Root: FullOrNull(vault.SyncFolder))).Where(pair => pair.Root is not null).OrderByDescending(pair => pair.Root!.Length))
+            foreach (var (vault, root) in vaultList.Where(vault => vault.SyncFolder.Length > 0).Select(vault => (Vault: vault, Root: FullOrNull(vault.SyncFolder))).Where(pair => pair.Root is not null).OrderByDescending(pair => pair.Root!.Length))
             {
                 if (full.Equals(root, StringComparison.OrdinalIgnoreCase)) return new ExplorerLocation(vault.Id, "");
                 if (full.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
@@ -3337,7 +3427,7 @@ public sealed partial class VaultExplorerWindow : Window
         }
         var parts = text.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0) return null;
-        var named = vaults.FirstOrDefault(vault => vault.Name.Equals(parts[0], StringComparison.CurrentCultureIgnoreCase));
+        var named = vaultList.FirstOrDefault(vault => vault.Name.Equals(parts[0], StringComparison.CurrentCultureIgnoreCase));
         return named is not null ? new ExplorerLocation(named.Id, string.Join('/', parts.Skip(1))) : new ExplorerLocation(currentFsId, string.Join('/', parts));
 
         static string? FullOrNull(string folder)
@@ -3372,7 +3462,7 @@ public sealed partial class VaultExplorerWindow : Window
         var pane = _pane;
         var shown = NormalizeNfc(typed.Trim().Trim('"'));
         if (shown.Length == 0) return;
-        if (ResolveTypedPath(_settings.Vaults, typed, pane.FsId) is not { } target || target.FsId.Length == 0)
+        if (ResolveTypedPath(_settings.Vaults, typed, pane.FsId, id => _host.ProviderFor(id) is not null) is not { } target || target.FsId.Length == 0)
         {
             Dialogs.Message(this, Loc.T("見つかりません"), Loc.F("「{0}」というフォルダーは保管庫にありません。", shown));
             return;
@@ -3562,6 +3652,64 @@ public sealed partial class VaultExplorerWindow : Window
 
     private object? _treeKeySelection;
 
+    private void OnTreeAutomationSelected(TreeViewItem node)
+    {
+        if (!_closed && node.IsSelected && node.Tag is TreeTag tag && tag.Location != _pane.Location)
+            _ = NavigateAsync(tag.Location);
+    }
+
+    private sealed class ExplorerTreeViewItem(Action<TreeViewItem> onAutomationSelected) : TreeViewItem
+    {
+        protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() =>
+            new ExplorerTreeViewItemAutomationPeer(this, onAutomationSelected);
+    }
+
+    private sealed class ExplorerTreeViewItemAutomationPeer(
+        ExplorerTreeViewItem owner,
+        Action<TreeViewItem> onAutomationSelected)
+        : System.Windows.Automation.Peers.TreeViewItemAutomationPeer(owner),
+          System.Windows.Automation.Provider.ISelectionItemProvider
+    {
+        bool System.Windows.Automation.Provider.ISelectionItemProvider.IsSelected => owner.IsSelected;
+
+        System.Windows.Automation.Provider.IRawElementProviderSimple? System.Windows.Automation.Provider.ISelectionItemProvider.SelectionContainer
+        {
+            get
+            {
+                for (ItemsControl? parent = ItemsControl.ItemsControlFromItemContainer(owner);
+                     parent is not null;
+                     parent = ItemsControl.ItemsControlFromItemContainer(parent))
+                {
+                    if (parent is TreeView tree)
+                        return CreatePeerForElement(tree) is { } peer ? ProviderFromPeer(peer) : null;
+                }
+                return null;
+            }
+        }
+
+        void System.Windows.Automation.Provider.ISelectionItemProvider.Select()
+        {
+            if (!IsEnabled()) throw new System.Windows.Automation.ElementNotEnabledException();
+            owner.IsSelected = true;
+            owner.BringIntoView();
+            onAutomationSelected(owner);
+        }
+
+        void System.Windows.Automation.Provider.ISelectionItemProvider.AddToSelection()
+        {
+            if (!IsEnabled()) throw new System.Windows.Automation.ElementNotEnabledException();
+            owner.IsSelected = true;
+            owner.BringIntoView();
+            onAutomationSelected(owner);
+        }
+
+        void System.Windows.Automation.Provider.ISelectionItemProvider.RemoveFromSelection()
+        {
+            if (!IsEnabled()) throw new System.Windows.Automation.ElementNotEnabledException();
+            owner.IsSelected = false;
+        }
+    }
+
     /// <summary>
     /// The vaults, as Windows 11's navigation pane shows them: closed, unless the user opened them ("›"); the nodes the user
     /// opened are opened again when the tree is built anew (the vaults changed, one was unlocked, the language changed).
@@ -3604,7 +3752,7 @@ public sealed partial class VaultExplorerWindow : Window
         var tag = new TreeTag(location);
         // (each level further in by 12 DIP, inside its own row: the row's highlight spans the pane, as Windows 11's)
         var depth = location.Path.Length == 0 ? 0 : location.Path.Count(c => c == '/') + 1;
-        var item = new TreeViewItem { Header = header, Tag = tag, Style = TreeItemStyle, Padding = new Thickness(depth * TreeIndent, 0, 0, 0) };
+        var item = new ExplorerTreeViewItem(OnTreeAutomationSelected) { Header = header, Tag = tag, Style = TreeItemStyle, Padding = new Thickness(depth * TreeIndent, 0, 0, 0) };
         // (what UI Automation and screen readers name the node: the folder's name, not the header panel's type)
         System.Windows.Automation.AutomationProperties.SetName(item, locked ? $"{name} ({Loc.T("ロック中")})" : name);
         // The node shows its "›" only for a folder known to have folders in it; not known yet, that is asked in the
@@ -3800,6 +3948,9 @@ public sealed partial class VaultExplorerWindow : Window
     /// A folder changed (a folder made, deleted, moved or copied in it, or F5): its node in the tree lists its folders
     /// again when it was opened, and otherwise asks again whether it has any (its "›" follows).
     /// </summary>
+    internal Task RefreshTreeFolderForTesting(ExplorerLocation location) =>
+        FindTreeItem(location, expand: false) is { } item ? FillTreeItemAsync(item, again: true) : Task.CompletedTask;
+
     private void RefreshTreeFolder(string fsId, string folder)
     {
         var location = new ExplorerLocation(fsId, folder);

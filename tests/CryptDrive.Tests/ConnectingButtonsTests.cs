@@ -290,7 +290,7 @@ public sealed class ConnectingButtonsTests : IDisposable
         var source = Path.Combine(folder!.FullName, "src", "CryptDrive");
 
         var tray = File.ReadAllText(Path.Combine(source, "Windows", "TrayApplication.cs"));
-        var start = tray.IndexOf("await _bridge(vault, stop.Token, provider =>", StringComparison.Ordinal);
+        var start = tray.IndexOf("await _bridge(vault, virtualUsb, stop.Token, provider =>", StringComparison.Ordinal);
         Assert.True(start >= 0, "the tray no longer hands its bridges a callback for their provider");
         var callback = tray[start..tray.IndexOf("catch (OperationCanceledException)", start, StringComparison.Ordinal)];
         Assert.Contains("_providers[vault.Id] = provider;", callback);

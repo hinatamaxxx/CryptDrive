@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Windows.Threading;
 using CryptDrive.Google;
 using CryptDrive.Localization;
 using CryptDrive.Windows;
@@ -650,5 +651,430 @@ public sealed class SignInAndProtocolTests : IDisposable
         Assert.Equal(UriProtocol.Scheme, (string?)protocol.Attribute("Name"));
         Assert.Equal("\"%1\"", (string?)protocol.Attribute("Parameters"));
         Assert.Equal("windows.protocol", (string?)protocol.Parent!.Attribute("Category"));
+    }
+
+    [Fact]
+    public void Activation_requests_route_to_session_kernel_events_without_request_folder()
+    {
+        Assert.Equal(@"Local\CryptDrive.ActivateAuthComplete", TrayApplication.ActivationEventNameFor([UriProtocol.ActivateRequest, "auth-complete"]));
+        Assert.Equal(@"Local\CryptDrive.ActivateAuthComplete", TrayApplication.ActivationEventNameFor(UriProtocol.RequestFor("cryptdrive://auth-complete")));
+        Assert.Equal(@"Local\CryptDrive.Activate", TrayApplication.ActivationEventNameFor([UriProtocol.ActivateRequest, ""]));
+        Assert.Equal(@"Local\CryptDrive.Activate", TrayApplication.ActivationEventNameFor([UriProtocol.ActivateRequest]));
+        Assert.Equal(@"Local\CryptDrive.Activate", TrayApplication.ActivationEventNameFor(UriProtocol.RequestFor("cryptdrive:")));
+        Assert.Null(TrayApplication.ActivationEventNameFor(["explore"]));
+        Assert.Null(TrayApplication.ActivationEventNameFor(["settings"]));
+        Assert.Null(TrayApplication.ActivationEventNameFor(["reload"]));
+        Assert.Null(TrayApplication.ActivationEventNameFor([]));
+        Assert.Null(TrayApplication.ActivationEventNameFor(null));
+    }
+
+    [Fact]
+    public void Startup_registers_signal_waits_before_modal_open_and_dispatches_inside_nested_dispatcher_frame()
+    {
+        WindowPagesTests.OnSta(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            using var activateSignal = new EventWaitHandle(false, EventResetMode.AutoReset);
+            using var foregroundAck = new EventWaitHandle(false, EventResetMode.AutoReset);
+            RegisteredWaitHandle? wait = null;
+            var steps = new List<string>();
+            var waitsRegistered = false;
+            var modalActive = false;
+            var activatedInsideModal = false;
+            var modalFrame = new DispatcherFrame();
+            var outerFrame = new DispatcherFrame();
+            var guard = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Normal, (_, _) =>
+            {
+                modalFrame.Continue = false;
+                outerFrame.Continue = false;
+            }, dispatcher);
+
+            try
+            {
+                TrayApplication.CompleteStartupAfterVaults(
+                    TrayStartMode.Open,
+                    request: null,
+                    isExiting: () => false,
+                    registerSignalWaits: () =>
+                    {
+                        steps.Add("register-waits");
+                        waitsRegistered = true;
+                        wait = TrayApplication.RegisterDispatcherWait(
+                            activateSignal,
+                            dispatcher,
+                            shouldSkip: () => false,
+                            onSignal: () =>
+                            {
+                                steps.Add("activate-signal");
+                                activatedInsideModal = modalActive;
+                                foregroundAck.Set();
+                                modalFrame.Continue = false;
+                            });
+                    },
+                    takeRequests: () =>
+                    {
+                        steps.Add("take-requests");
+                        return [];
+                    },
+                    handle: _ => steps.Add("unexpected-handle"),
+                    open: () =>
+                    {
+                        Assert.True(waitsRegistered, "Kernel signal waits must be registered before modal Open().");
+                        steps.Add("open-modal");
+                        modalActive = true;
+                        // Simulate Chrome launching cryptdrive://auth-complete once the modal setup wizard is open.
+                        dispatcher.BeginInvoke(DispatcherPriority.Background, () => activateSignal.Set());
+                        Dispatcher.PushFrame(modalFrame);
+                        modalActive = false;
+                        outerFrame.Continue = false;
+                    },
+                    postToUi: action => dispatcher.BeginInvoke(action));
+
+                Dispatcher.PushFrame(outerFrame);
+
+                Assert.True(foregroundAck.WaitOne(0), "Foreground ack should have been signaled during the modal frame.");
+                Assert.True(activatedInsideModal, "Browser activation signal must be dispatched while the modal ShowDialog() frame is active.");
+                Assert.Equal(["register-waits", "take-requests", "open-modal", "activate-signal"], steps);
+            }
+            finally
+            {
+                guard.Stop();
+                wait?.Unregister(null);
+            }
+        });
+    }
+
+    [Fact]
+    public void Startup_registers_signal_waits_before_requests_and_delivers_pre_signaled_event_during_modal()
+    {
+        WindowPagesTests.OnSta(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            using var activateSignal = new EventWaitHandle(false, EventResetMode.AutoReset);
+            using var foregroundAck = new EventWaitHandle(false, EventResetMode.AutoReset);
+            RegisteredWaitHandle? wait = null;
+            var steps = new List<string>();
+            var waitsRegistered = false;
+            var modalActive = false;
+            var activatedInsideModal = false;
+            var modalFrame = new DispatcherFrame();
+            var outerFrame = new DispatcherFrame();
+            var guard = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Normal, (_, _) =>
+            {
+                modalFrame.Continue = false;
+                outerFrame.Continue = false;
+            }, dispatcher);
+
+            try
+            {
+                // Signal arrives during startup (before RegisterSignalWaits); kernel AutoResetEvent preserves it.
+                activateSignal.Set();
+
+                TrayApplication.CompleteStartupAfterVaults(
+                    TrayStartMode.Hidden,
+                    request: [UriProtocol.ActivateRequest, "auth-complete"],
+                    isExiting: () => false,
+                    registerSignalWaits: () =>
+                    {
+                        steps.Add("register-waits");
+                        waitsRegistered = true;
+                        wait = TrayApplication.RegisterDispatcherWait(
+                            activateSignal,
+                            dispatcher,
+                            shouldSkip: () => false,
+                            onSignal: () =>
+                            {
+                                steps.Add("pre-signaled-activate");
+                                activatedInsideModal = modalActive;
+                                foregroundAck.Set();
+                                modalFrame.Continue = false;
+                            });
+                    },
+                    takeRequests: () =>
+                    {
+                        Assert.True(waitsRegistered);
+                        steps.Add("take-requests");
+                        return [["settings"]];
+                    },
+                    handle: req =>
+                    {
+                        Assert.True(waitsRegistered);
+                        if (req is ["settings"])
+                        {
+                            steps.Add("handle-pending-modal");
+                            modalActive = true;
+                            Dispatcher.PushFrame(modalFrame);
+                            modalActive = false;
+                        }
+                        else
+                        {
+                            steps.Add("handle-startup-" + string.Join(':', req));
+                            outerFrame.Continue = false;
+                        }
+                    },
+                    open: () => steps.Add("unexpected-open"),
+                    postToUi: action => dispatcher.BeginInvoke(action));
+
+                Dispatcher.PushFrame(outerFrame);
+
+                Assert.True(foregroundAck.WaitOne(0));
+                Assert.True(activatedInsideModal);
+                Assert.Equal(
+                    ["register-waits", "take-requests", "handle-pending-modal", "pre-signaled-activate", "handle-startup-activate:auth-complete"],
+                    steps);
+            }
+            finally
+            {
+                guard.Stop();
+                wait?.Unregister(null);
+            }
+        });
+    }
+
+    [Fact]
+    public void Sandbox_mode_isolates_kernel_IPC_namespace_and_routes_protocol_links_via_SandboxOAuthActive()
+    {
+        var prevSandbox = CryptDrive.Upload.AppSettings.SandboxFolder;
+        var prevKind = MsixPackage.KindForTesting.Value;
+        try
+        {
+            // Normal mode uses Local\CryptDrive.*
+            CryptDrive.Upload.AppSettings.SandboxFolder = null;
+            MsixPackage.KindForTesting.Value = PackageKind.None;
+            Assert.False(TrayApplication.IsSandboxMode);
+            Assert.Equal(@"Local\CryptDrive.Tray", TrayApplication.TrayMutexName);
+            Assert.Equal(@"Local\CryptDrive.ShowWindow", TrayApplication.ShowEventName);
+            Assert.Equal(@"Local\CryptDrive.Request", TrayApplication.RequestEventName);
+            Assert.Equal(@"Local\CryptDrive.Quit", TrayApplication.QuitEventName);
+            Assert.Equal(@"Local\CryptDrive.Activate", TrayApplication.ActivateEventName);
+            Assert.Equal(@"Local\CryptDrive.ActivateAuthComplete", TrayApplication.ActivateAuthCompleteEventName);
+            Assert.Equal(@"Local\CryptDrive.ForegroundAck", TrayApplication.ForegroundAckEventName);
+
+            // Sandbox mode uses Local\CryptDrive.Sandbox.*
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "sandbox");
+            Assert.True(TrayApplication.IsSandboxMode);
+            Assert.Equal(@"Local\CryptDrive.Sandbox.Tray", TrayApplication.TrayMutexName);
+            Assert.Equal(@"Local\CryptDrive.Sandbox.ShowWindow", TrayApplication.ShowEventName);
+            Assert.Equal(@"Local\CryptDrive.Sandbox.Request", TrayApplication.RequestEventName);
+            Assert.Equal(@"Local\CryptDrive.Sandbox.Quit", TrayApplication.QuitEventName);
+            Assert.Equal(@"Local\CryptDrive.Sandbox.Activate", TrayApplication.ActivateEventName);
+            Assert.Equal(@"Local\CryptDrive.Sandbox.ActivateAuthComplete", TrayApplication.ActivateAuthCompleteEventName);
+            Assert.Equal(@"Local\CryptDrive.Sandbox.ForegroundAck", TrayApplication.ForegroundAckEventName);
+            Assert.Equal(@"Local\CryptDrive.Sandbox.OAuthActive", TrayApplication.SandboxOAuthActiveEventName);
+
+            // Store identity ignores SandboxFolder and stays on Local\CryptDrive.*
+            MsixPackage.KindForTesting.Value = PackageKind.Store;
+            Assert.False(TrayApplication.IsSandboxMode);
+            Assert.Equal(@"Local\CryptDrive.Tray", TrayApplication.TrayMutexName);
+            MsixPackage.KindForTesting.Value = PackageKind.None;
+
+            // Pure target-selection truth table
+            Assert.Equal(TrayApplication.SandboxKernelPrefix, TrayApplication.SelectLinkTargetPrefix(normalRunning: true, sandboxRunning: true, sandboxOAuth: true));
+            Assert.Equal(TrayApplication.NormalKernelPrefix, TrayApplication.SelectLinkTargetPrefix(normalRunning: true, sandboxRunning: true, sandboxOAuth: false));
+            Assert.Equal(TrayApplication.SandboxKernelPrefix, TrayApplication.SelectLinkTargetPrefix(normalRunning: false, sandboxRunning: true, sandboxOAuth: false));
+            Assert.Equal(TrayApplication.NormalKernelPrefix, TrayApplication.SelectLinkTargetPrefix(normalRunning: true, sandboxRunning: false, sandboxOAuth: false));
+            Assert.Null(TrayApplication.SelectLinkTargetPrefix(normalRunning: false, sandboxRunning: false, sandboxOAuth: false));
+
+            // Real kernel-object routing with test-unique prefixes (never touches live Local\CryptDrive.* processes)
+            var testTag = Guid.NewGuid().ToString("N")[..10];
+            var normalPrefix = $@"Local\CryptDriveTest.{testTag}.Normal.";
+            var sandboxPrefix = $@"Local\CryptDriveTest.{testTag}.Sandbox.";
+            var linkReq = UriProtocol.RequestFor("cryptdrive://auth-complete");
+
+            // Neither running -> returns false
+            Assert.False(TrayApplication.TryActivateRunningForLink(linkReq, normalPrefix, sandboxPrefix));
+
+            using var normalMutex = new Mutex(true, normalPrefix + "Tray", out _);
+            using var normalActivate = new EventWaitHandle(false, EventResetMode.AutoReset, normalPrefix + "ActivateAuthComplete");
+            using var normalAck = new EventWaitHandle(true, EventResetMode.ManualReset, normalPrefix + "ForegroundAck");
+            using var sandboxMutex = new Mutex(true, sandboxPrefix + "Tray", out _);
+            using var sandboxActivate = new EventWaitHandle(false, EventResetMode.AutoReset, sandboxPrefix + "ActivateAuthComplete");
+            using var sandboxAck = new EventWaitHandle(true, EventResetMode.ManualReset, sandboxPrefix + "ForegroundAck");
+            using var sandboxOAuth = new EventWaitHandle(false, EventResetMode.ManualReset, sandboxPrefix + "OAuthActive");
+
+            // Both running, sandbox OAuth NOT active -> routes to normal
+            Assert.True(TrayApplication.TryActivateRunningForLink(linkReq, normalPrefix, sandboxPrefix));
+            Assert.True(normalActivate.WaitOne(0));
+            Assert.False(sandboxActivate.WaitOne(0));
+
+            // Both running, sandbox OAuth IS active -> routes to sandbox
+            sandboxOAuth.Set();
+            Assert.True(TrayApplication.TryActivateRunningForLink(linkReq, normalPrefix, sandboxPrefix));
+            Assert.True(sandboxActivate.WaitOne(0));
+            Assert.False(normalActivate.WaitOne(0));
+
+            // Reset sandbox OAuth -> routes back to normal
+            sandboxOAuth.Reset();
+            Assert.True(TrayApplication.TryActivateRunningForLink(linkReq, normalPrefix, sandboxPrefix));
+            Assert.True(normalActivate.WaitOne(0));
+            Assert.False(sandboxActivate.WaitOne(0));
+        }
+        finally
+        {
+            CryptDrive.Upload.AppSettings.SandboxFolder = prevSandbox;
+            MsixPackage.KindForTesting.Value = prevKind;
+        }
+    }
+
+    [Fact]
+    public void IsDevMode_switches_between_official_and_dev_icons_and_is_always_false_for_Store()
+    {
+        var prevDevEnv = Environment.GetEnvironmentVariable("CRYPTDRIVE_DEV_MODE");
+        var prevSandbox = CryptDrive.Upload.AppSettings.SandboxFolder;
+        var prevKind = MsixPackage.KindForTesting.Value;
+        var prevExp = CryptDrive.Upload.VaultCatalog.ExperimentalFeaturesForTesting.Value;
+        var prevDev = CryptDrive.Upload.VaultCatalog.IsDevModeForTesting.Value;
+        try
+        {
+            Environment.SetEnvironmentVariable("CRYPTDRIVE_DEV_MODE", null);
+            CryptDrive.Upload.AppSettings.SandboxFolder = null;
+            MsixPackage.KindForTesting.Value = PackageKind.None;
+            CryptDrive.Upload.VaultCatalog.ExperimentalFeaturesForTesting.Value = false;
+            CryptDrive.Upload.VaultCatalog.IsDevModeForTesting.Value = null;
+
+            Assert.False(CryptDrive.Upload.VaultCatalog.IsDevMode);
+            Assert.Equal("CryptDrive.ico", Path.GetFileName(AppIcon.IconFile));
+            Assert.Equal("CryptDrive-explorer.ico", Path.GetFileName(AppIcon.ExplorerIconFile));
+
+            // CRYPTDRIVE_DEV_MODE=1 activates dev mode and yellow dev icons.
+            Environment.SetEnvironmentVariable("CRYPTDRIVE_DEV_MODE", "1");
+            Assert.True(CryptDrive.Upload.VaultCatalog.IsDevMode);
+            Assert.Equal("CryptDrive-dev.ico", Path.GetFileName(AppIcon.IconFile));
+            Assert.Equal("CryptDrive-dev-explorer.ico", Path.GetFileName(AppIcon.ExplorerIconFile));
+
+            // Store package identity always forces IsDevMode = false even if CRYPTDRIVE_DEV_MODE=1.
+            MsixPackage.KindForTesting.Value = PackageKind.Store;
+            Assert.False(CryptDrive.Upload.VaultCatalog.IsDevMode);
+
+            // SandboxFolder activates dev mode for non-Store runs.
+            MsixPackage.KindForTesting.Value = PackageKind.None;
+            Environment.SetEnvironmentVariable("CRYPTDRIVE_DEV_MODE", null);
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "dev-sandbox");
+            Assert.True(CryptDrive.Upload.VaultCatalog.IsDevMode);
+
+            // Distinct pixel content between official blue/emerald icons and yellow dev icons.
+            WindowPagesTests.OnSta(() =>
+            {
+                CryptDrive.Upload.VaultCatalog.IsDevModeForTesting.Value = false;
+                var prodApp = CryptDrive.Upload.CryptDriveWindow.AppIconImage;
+                var prodExp = CryptDrive.Upload.CryptDriveWindow.ExplorerIconImage;
+                CryptDrive.Upload.VaultCatalog.IsDevModeForTesting.Value = true;
+                var devApp = CryptDrive.Upload.CryptDriveWindow.AppIconImage;
+                var devExp = CryptDrive.Upload.CryptDriveWindow.ExplorerIconImage;
+                Assert.NotNull(prodApp);
+                Assert.NotNull(devApp);
+                Assert.NotNull(prodExp);
+                Assert.NotNull(devExp);
+                Assert.NotSame(prodApp, devApp);
+                Assert.NotSame(prodExp, devExp);
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CRYPTDRIVE_DEV_MODE", prevDevEnv);
+            CryptDrive.Upload.AppSettings.SandboxFolder = prevSandbox;
+            MsixPackage.KindForTesting.Value = prevKind;
+            CryptDrive.Upload.VaultCatalog.ExperimentalFeaturesForTesting.Value = prevExp;
+            CryptDrive.Upload.VaultCatalog.IsDevModeForTesting.Value = prevDev;
+        }
+    }
+
+    [Fact]
+    public void DevOwnerMutexPrefix_isolates_sandbox_and_normal_dev_modes_and_excludes_Store()
+    {
+        Assert.Equal(@"Local\CryptDrive.Sandbox.OwnerPid.", TrayApplication.DevOwnerMutexPrefix(sandbox: true));
+        Assert.Equal(@"Local\CryptDrive.DevOwnerPid.", TrayApplication.DevOwnerMutexPrefix(sandbox: false));
+
+        var fakePid = 900_000 + (Math.Abs(Guid.NewGuid().GetHashCode()) % 90_000);
+        var devPrefix = TrayApplication.DevOwnerMutexPrefix(sandbox: false);
+        var sandboxPrefix = TrayApplication.DevOwnerMutexPrefix(sandbox: true);
+
+        // Neither mutex exists (as for a Store process, which never creates either) -> both return false.
+        Assert.False(Program.HoldsModeOwnerMutex(devPrefix, fakePid));
+        Assert.False(Program.HoldsModeOwnerMutex(sandboxPrefix, fakePid));
+
+        // Sandbox process holds only Sandbox.OwnerPid.<pid> -> DevOwnerPid.<pid> returns false.
+        using (var sandboxOwner = new Mutex(true, sandboxPrefix + fakePid, out _))
+        {
+            Assert.True(Program.HoldsModeOwnerMutex(sandboxPrefix, fakePid));
+            Assert.False(Program.HoldsModeOwnerMutex(devPrefix, fakePid));
+        }
+
+        // Normal dev process holds only DevOwnerPid.<pid> -> Sandbox.OwnerPid.<pid> returns false.
+        using (var devOwner = new Mutex(true, devPrefix + fakePid, out _))
+        {
+            Assert.True(Program.HoldsModeOwnerMutex(devPrefix, fakePid));
+            Assert.False(Program.HoldsModeOwnerMutex(sandboxPrefix, fakePid));
+        }
+    }
+
+    [Fact]
+    public async Task SandboxOAuthActive_auto_expires_and_monotonic_ticket_protects_newer_sign_in()
+    {
+        var prevSandbox = CryptDrive.Upload.AppSettings.SandboxFolder;
+        var prevKind = MsixPackage.KindForTesting.Value;
+        try
+        {
+            MsixPackage.KindForTesting.Value = PackageKind.None;
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "oauth-expiry-sandbox");
+
+            static bool IsSignaled()
+            {
+                if (!EventWaitHandle.TryOpenExisting(TrayApplication.SandboxOAuthActiveEventName, out var h)) return false;
+                using (h) return h.WaitOne(0);
+            }
+
+            // 1. Auto-expires after scheduled window when browser is closed without clicking "CryptDrive を開く".
+            TrayApplication.SetSandboxOAuthActive(true);
+            Assert.True(IsSignaled());
+            TrayApplication.ScheduleSandboxOAuthExpiry(TimeSpan.FromMilliseconds(80));
+            await Task.Delay(250);
+            Assert.False(IsSignaled());
+
+            // 2. A newer sign-in supersedes an earlier pending expiry timer via monotonic ticket counter.
+            TrayApplication.SetSandboxOAuthActive(true);
+            TrayApplication.ScheduleSandboxOAuthExpiry(TimeSpan.FromMilliseconds(120));
+            await Task.Delay(30);
+            TrayApplication.SetSandboxOAuthActive(true);
+            await Task.Delay(180);
+            Assert.True(IsSignaled());
+
+            // 3. ReleaseSandboxOAuthActive resets and disposes immediately (e.g. on sign-in failure/cancel).
+            TrayApplication.ReleaseSandboxOAuthActive();
+            Assert.False(IsSignaled());
+        }
+        finally
+        {
+            TrayApplication.ReleaseSandboxOAuthActive();
+            CryptDrive.Upload.AppSettings.SandboxFolder = prevSandbox;
+            MsixPackage.KindForTesting.Value = prevKind;
+        }
+    }
+
+    [Fact]
+    public void ApplyDevLaunchFlags_treats_whitespace_only_sandbox_env_consistently_with_ApplySandboxDirectory()
+    {
+        var prevEnv = Environment.GetEnvironmentVariable(Program.SandboxDirVariable);
+        var prevSandbox = CryptDrive.Upload.AppSettings.SandboxFolder;
+        var prevKind = MsixPackage.KindForTesting.Value;
+        try
+        {
+            MsixPackage.KindForTesting.Value = PackageKind.None;
+            CryptDrive.Upload.AppSettings.SandboxFolder = null;
+            Environment.SetEnvironmentVariable(Program.SandboxDirVariable, "   \t  ");
+
+            Assert.Null(Program.ApplySandboxDirectory("   \t  ", hasStoreIdentity: false, storeBuild: false));
+            Assert.Null(CryptDrive.Upload.AppSettings.SandboxFolder);
+
+            var remaining = Program.ApplyDevLaunchFlags(["--dev-relaunch", "gui"], hasStoreIdentity: false, storeBuild: false);
+            Assert.Equal(["gui"], remaining);
+            Assert.Null(CryptDrive.Upload.AppSettings.SandboxFolder);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(Program.SandboxDirVariable, prevEnv);
+            CryptDrive.Upload.AppSettings.SandboxFolder = prevSandbox;
+            MsixPackage.KindForTesting.Value = prevKind;
+        }
     }
 }

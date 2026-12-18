@@ -366,6 +366,7 @@ internal sealed partial class MemoryDrive : HttpMessageHandler
                 if ((bool?)change["trashed"] == true) { Destructive.Add(found.Id); found.Trashed = true; }
                 if ((bool?)change["trashed"] == false) found.Trashed = false;
                 if ((string?)change["name"] is { } newName) found.Name = newName;
+                if (ParseModified(change) is { } mod) found.Modified = mod;
                 if (query["addParents"] is { } to)
                 {
                     if (query["removeParents"] != found.Parent) return Error(HttpStatusCode.BadRequest, "badParent");

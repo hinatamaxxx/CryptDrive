@@ -990,7 +990,7 @@ internal sealed partial class SimDrive : HttpMessageHandler
 
     public SimDrive() => Items[RootId] = new Node { Id = RootId, Name = "vault", IsFolder = true, Parent = "my-drive", Modified = _clock };
 
-    public DriveApi Api() => new(_ => Task.FromResult("token"), this) { RetryDelay = TimeSpan.FromMilliseconds(1) };
+    public DriveApi Api() => new(_ => Task.FromResult("token"), this) { RetryDelay = TimeSpan.FromMilliseconds(1), ChunkSize = 8 * 1024 * 1024 };
 
     private DateTime Tick() => _clock += ClockStep;
 

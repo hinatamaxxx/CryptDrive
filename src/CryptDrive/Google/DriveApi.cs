@@ -71,8 +71,10 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     private const string UploadBase = "https://www.googleapis.com/upload/drive/v3";
     private const string ItemFields = "id,name,mimeType,size,modifiedTime,parents,trashed,md5Checksum,ownedByMe,version,headRevisionId";
 
-    /// <summary>Chunks of a resumable upload: a multiple of 256 KiB, as Google requires.</summary>
-    public const int UploadChunk = 8 * 1024 * 1024;
+    /// <summary>Chunks of a resumable upload: a multiple of 256 KiB, as Google requires (16 MiB balances LOH memory and Google's 308 turn-around overhead).</summary>
+    public const int UploadChunk = 16 * 1024 * 1024;
+    /// <summary>Resumable upload chunk size for this instance (overridable in simulation tests to keep payloads small).</summary>
+    internal int ChunkSize { get; init; } = UploadChunk;
     /// <summary>
     /// One connection pool for every account's DriveApi (案A, Fable M-16): each account has its own instance (its own
     /// bearer, <see cref="GoogleAccountSession.Api"/>), never its own pool; the handler is never disposed with a client.
@@ -80,9 +82,16 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     private static readonly SocketsHttpHandler SharedHandler = new()
     {
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        ConnectTimeout = TimeSpan.FromSeconds(15)
+        ConnectTimeout = TimeSpan.FromSeconds(15),
+        EnableMultipleHttp2Connections = true,
+        InitialHttp2StreamWindowSize = 8 * 1024 * 1024
     };
-    private readonly HttpClient Http = new(handler ?? SharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromMinutes(10) };
+    private readonly HttpClient Http = new(handler ?? SharedHandler, disposeHandler: false)
+    {
+        Timeout = TimeSpan.FromMinutes(10),
+        DefaultRequestVersion = HttpVersion.Version20,
+        DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower
+    };
 
     /// <summary>Idle timeout for response body reads (shortened in tests).</summary>
     internal TimeSpan BodyIdleTimeout { get; init; } = TimeSpan.FromSeconds(45);
@@ -170,9 +179,24 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     private bool Admitted() =>
         Session is not { } owner || _operation.Value is { } current && owner.TryAdmit(current.Admission, () => true, out _);
 
+    internal static bool IsUploadEndpoint(Uri? uri) =>
+        uri is not null && uri.AbsoluteUri.StartsWith(UploadBase, StringComparison.Ordinal);
+
     /// <summary>Dispatches a request only while the operation is admitted (the check and the dispatch as one).</summary>
-    private Task<HttpResponseMessage> SendAdmittedAsync(HttpRequestMessage request, CancellationToken token) =>
-        Admit(() => Count(Http).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token));
+    private Task<HttpResponseMessage> SendAdmittedAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        if (IsUploadEndpoint(request.RequestUri))
+        {
+            request.Version = HttpVersion.Version11;
+            request.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
+        }
+        else
+        {
+            request.Version = Http.DefaultRequestVersion;
+            request.VersionPolicy = Http.DefaultVersionPolicy;
+        }
+        return Admit(() => Count(Http).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token));
+    }
 
     /// <summary>An operation without a result, under one admission.</summary>
     private async Task InOperationVoidAsync(Func<CancellationToken, Task> work, CancellationToken caller) =>
@@ -596,6 +620,23 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             await GetAsync(id, look).ConfigureAwait(false) is { } now && now.ParentId == toParent && (newName is null || now.Name == newName) ? now : null, token).ConfigureAwait(false);
     }
 
+    /// <summary>Updates a file's <c>modifiedTime</c> on Google Drive without re-uploading its content.</summary>
+    public Task<DriveItem> SetModifiedTimeAsync(string id, DateTime modifiedUtc, CancellationToken token) =>
+        InOperationAsync(ct => SetModifiedTimeCoreAsync(id, modifiedUtc, ct), token);
+
+    private async Task<DriveItem> SetModifiedTimeCoreAsync(string id, DateTime modifiedUtc, CancellationToken token)
+    {
+        var url = $"{Base}/files/{Uri.EscapeDataString(id)}?fields={ItemFields}&supportsAllDrives=true";
+        var body = new JsonObject
+        {
+            ["modifiedTime"] = modifiedUtc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture)
+        }.ToJsonString();
+        return ToItem(await JsonAsync(() => new HttpRequestMessage(HttpMethod.Patch, url)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
+        }, token).ConfigureAwait(false));
+    }
+
     /// <summary>
     /// Copies a file inside Google Drive (files.copy): Google makes the copy on its side, so not a byte is downloaded or
     /// uploaded. The copy is named <paramref name="name"/> in <paramref name="parentId"/>, with <paramref name="modifiedUtc"/>
@@ -643,8 +684,8 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     /// </summary>
     public Task<DriveItem> UploadAsync(string parentId, string name, long length, DateTime? modifiedUtc,
         Func<Stream, Task> write, CancellationToken token, string? existingFileId = null,
-        Action<DriveItem?>? verifyBeforeRetry = null) =>
-        InOperationAsync(ct => UploadCoreAsync(parentId, name, length, modifiedUtc, write, ct, existingFileId, verifyBeforeRetry), token);
+        Action<DriveItem?>? verifyBeforeRetry = null, Func<Task>? beforeFinalChunk = null) =>
+        InOperationAsync(ct => UploadCoreAsync(parentId, name, length, modifiedUtc, write, ct, existingFileId, verifyBeforeRetry, beforeFinalChunk), token);
 
     private static JsonObject UploadMetadata(string parentId, string name, DateTime? modifiedUtc, string? existingFileId)
     {
@@ -656,10 +697,10 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     }
 
     private async Task<DriveItem> UploadCoreAsync(string parentId, string name, long length, DateTime? modifiedUtc,
-        Func<Stream, Task> write, CancellationToken token, string? existingFileId, Action<DriveItem?>? verifyBeforeRetry)
+        Func<Stream, Task> write, CancellationToken token, string? existingFileId, Action<DriveItem?>? verifyBeforeRetry, Func<Task>? beforeFinalChunk)
     {
         var metadata = UploadMetadata(parentId, name, modifiedUtc, existingFileId);
-        if (length <= SmallUpload) return await UploadSmallAsync(parentId, name, metadata, length, write, token, existingFileId, verifyBeforeRetry).ConfigureAwait(false);
+        if (length >= 0 && length <= SmallUpload) return await UploadSmallAsync(parentId, name, metadata, length, write, token, existingFileId, verifyBeforeRetry, beforeFinalChunk).ConfigureAwait(false);
         var method = existingFileId is null ? HttpMethod.Post : HttpMethod.Patch;
         var start = existingFileId is null
             ? $"{UploadBase}/files?uploadType=resumable&fields={ItemFields}&supportsAllDrives=true"
@@ -672,7 +713,7 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
                        Content = new StringContent(metadata.ToJsonString(), Encoding.UTF8, "application/json")
                    };
                    request.Headers.Add("X-Upload-Content-Type", "application/octet-stream");
-                   request.Headers.Add("X-Upload-Content-Length", length.ToString());
+                   if (length >= 0) request.Headers.Add("X-Upload-Content-Length", length.ToString());
                    return request;
                }, token).ConfigureAwait(false))
             session = response.Headers.Location ?? throw new IOException(Loc.T("Google ドライブがアップロードを受け付けませんでした。"));
@@ -682,7 +723,8 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             await using var upload = new ChunkedUploadStream(this, session, length, token,
                 existingFileId is not null && verifyBeforeRetry is not null
                     ? async ct => verifyBeforeRetry(await GetIncludingTrashAsync(existingFileId, ct).ConfigureAwait(false))
-                    : null);
+                    : null,
+                beforeFinalChunk);
             await write(upload).ConfigureAwait(false);
             return await upload.CompleteAsync().ConfigureAwait(false);
         }
@@ -718,11 +760,12 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     /// <summary>Files up to this size go up in one request (with their metadata), the rest in resumable chunks.</summary>
     public const int SmallUpload = 5 * 1024 * 1024;
 
-    private async Task<DriveItem> UploadSmallAsync(string parentId, string name, JsonObject metadata, long length, Func<Stream, Task> write, CancellationToken token, string? existingFileId, Action<DriveItem?>? verifyBeforeRetry)
+    private async Task<DriveItem> UploadSmallAsync(string parentId, string name, JsonObject metadata, long length, Func<Stream, Task> write, CancellationToken token, string? existingFileId, Action<DriveItem?>? verifyBeforeRetry, Func<Task>? beforeFinalChunk)
     {
         using var content = new MemoryStream((int)length);
         await write(content).ConfigureAwait(false);
         if (content.Length != length) throw new IOException(Loc.F("アップロードするデータ量が予定サイズと一致しません（{0:N0} / {1:N0} バイト）。", content.Length, length));
+        if (beforeFinalChunk is not null) await beforeFinalChunk().ConfigureAwait(false);
         var bytes = content.ToArray();
         var method = existingFileId is null ? HttpMethod.Post : HttpMethod.Patch;
         var url = existingFileId is null
@@ -770,13 +813,15 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
         var retry = false;
         for (var attempt = 0; ; )
         {
-            if (retry && end == total && beforeRetry is not null) await beforeRetry(token).ConfigureAwait(false);
+            if (retry && total >= 0 && end == total && beforeRetry is not null) await beforeRetry(token).ConfigureAwait(false);
             retry = true;
             HttpResponseMessage response;
             try
             {
                 var content = new ReadOnlyMemoryContent(chunk);
-                content.Headers.ContentRange = chunk.Length == 0 ? new ContentRangeHeaderValue(total) : new ContentRangeHeaderValue(offset, offset + chunk.Length - 1, total);
+                content.Headers.ContentRange = total < 0
+                    ? new ContentRangeHeaderValue(offset, offset + chunk.Length - 1)
+                    : chunk.Length == 0 ? new ContentRangeHeaderValue(total) : new ContentRangeHeaderValue(offset, offset + chunk.Length - 1, total);
                 using var request = new HttpRequestMessage(HttpMethod.Put, session) { Content = content };
                 response = await SendAdmittedAsync(request, token).ConfigureAwait(false);
             }
@@ -849,7 +894,7 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Put, session) { Content = new ByteArrayContent([]) };
-                request.Content.Headers.ContentRange = new ContentRangeHeaderValue(total);
+                request.Content.Headers.ContentRange = total < 0 ? ContentRangeHeaderValue.Parse("bytes */*") : new ContentRangeHeaderValue(total);
                 response = await SendAdmittedAsync(request, token).ConfigureAwait(false);
             }
             catch (Exception error) when (attempt < 6 && Transient(error, token)) { await Backoff(attempt, token).ConfigureAwait(false); continue; }
@@ -949,13 +994,18 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     }
 }
 
-/// <summary>Collects written bytes into upload chunks and sends each when full (see <see cref="DriveApi.UploadAsync"/>).</summary>
-internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total, CancellationToken token, Func<CancellationToken, Task>? beforeRetry = null) : Stream
+/// <summary>Collects written bytes into upload chunks and sends each when full, overlapping encryption/hashing of chunk N+1 with the network PUT of chunk N (see <see cref="DriveApi.UploadAsync"/>).</summary>
+internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total, CancellationToken token, Func<CancellationToken, Task>? beforeRetry = null, Func<Task>? beforeFinalChunk = null) : Stream
 {
-    private readonly byte[] _chunk = new byte[DriveApi.UploadChunk];
+    private readonly object _sync = new();
+    private readonly CancellationTokenSource _uploadCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+    private byte[] _chunk = new byte[total >= 0 && total < api.ChunkSize ? (int)Math.Max(1, total) : api.ChunkSize];
+    private byte[]? _inFlightChunk;
+    private Task<DriveItem?>? _inFlightTask;
     private int _filled;
     private long _sent;
     private DriveItem? _result;
+    private int _disposed;
 
     public override bool CanRead => false;
     public override bool CanSeek => false;
@@ -969,32 +1019,163 @@ internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total,
 
     public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         cancellationToken.ThrowIfCancellationRequested();
         token.ThrowIfCancellationRequested();
         while (buffer.Length > 0)
         {
-            if (_sent + _filled + buffer.Length > total) throw new IOException(Loc.T("アップロードするデータ量が予定サイズを超えました。"));
+            if (total >= 0 && _sent + _filled + buffer.Length > total) throw new IOException(Loc.T("アップロードするデータ量が予定サイズを超えました。"));
+            // When total length is unknown, flush a full chunk only when more bytes arrive so CompleteAsync always carries the final range.
+            if (total < 0 && _filled == _chunk.Length) await StartNonFinalChunkAsync(cancellationToken).ConfigureAwait(false);
             var take = Math.Min(buffer.Length, _chunk.Length - _filled);
             buffer[..take].CopyTo(_chunk.AsMemory(_filled));
             _filled += take;
             buffer = buffer[take..];
             // The last chunk is sent by CompleteAsync, so the final request always carries the end of the file.
-            if (_filled == _chunk.Length && _sent + _filled < total) await SendAsync().ConfigureAwait(false);
+            if (total >= 0 && _filled == _chunk.Length && _sent + _filled < total) await StartNonFinalChunkAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private async Task SendAsync()
+    private async Task StartNonFinalChunkAsync(CancellationToken cancellationToken)
     {
-        _result = await api.PutChunkAsync(session, _chunk.AsMemory(0, _filled), _sent, total, token, beforeRetry).ConfigureAwait(false);
-        _sent += _filled;
+        Task<DriveItem?>? previous;
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            previous = _inFlightTask;
+        }
+        if (previous is not null)
+        {
+            _result = cancellationToken.CanBeCanceled && cancellationToken != token
+                ? await previous.WaitAsync(cancellationToken).ConfigureAwait(false)
+                : await previous.ConfigureAwait(false);
+            lock (_sync)
+            {
+                if (ReferenceEquals(_inFlightTask, previous))
+                    _inFlightTask = null;
+            }
+        }
+
+        var toSend = _chunk;
+        var sendLen = _filled;
+        var sendOffset = _sent;
+        _chunk = _inFlightChunk ?? new byte[toSend.Length];
+        _inFlightChunk = toSend;
+        _sent += sendLen;
         _filled = 0;
+
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            _inFlightTask = api.PutChunkAsync(session, toSend.AsMemory(0, sendLen), sendOffset, total, _uploadCts.Token, beforeRetry);
+        }
     }
 
     public async Task<DriveItem> CompleteAsync()
     {
-        if (_sent + _filled != total) throw new IOException(Loc.F("アップロードするデータ量が予定サイズと一致しません（{0:N0} / {1:N0} バイト）。", _sent + _filled, total));
-        if (_filled > 0 || _result is null) await SendAsync().ConfigureAwait(false);
+        Task<DriveItem?>? previous;
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            previous = _inFlightTask;
+        }
+        if (previous is not null)
+        {
+            _result = await previous.ConfigureAwait(false);
+            lock (_sync)
+            {
+                if (ReferenceEquals(_inFlightTask, previous))
+                    _inFlightTask = null;
+            }
+        }
+
+        var finalTotal = total >= 0 ? total : _sent + _filled;
+        if (total >= 0 && _sent + _filled != total) throw new IOException(Loc.F("アップロードするデータ量が予定サイズと一致しません（{0:N0} / {1:N0} バイト）。", _sent + _filled, total));
+        if (_filled > 0 || _result is null)
+        {
+            if (beforeFinalChunk is not null) await beforeFinalChunk().ConfigureAwait(false);
+            Task<DriveItem?> finalTask;
+            lock (_sync)
+            {
+                ObjectDisposedException.ThrowIf(_disposed != 0, this);
+                finalTask = api.PutChunkAsync(session, _chunk.AsMemory(0, _filled), _sent, finalTotal, _uploadCts.Token, beforeRetry);
+                _inFlightTask = finalTask;
+            }
+            try
+            {
+                _result = await finalTask.ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_sync)
+                {
+                    if (ReferenceEquals(_inFlightTask, finalTask))
+                        _inFlightTask = null;
+                }
+            }
+            _sent += _filled;
+            _filled = 0;
+        }
         return _result ?? throw new IOException(Loc.T("Google ドライブからアップロード完了の応答がありませんでした。"));
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        Task<DriveItem?>? pending = null;
+        var shouldDispose = false;
+        lock (_sync)
+        {
+            if (_disposed == 0)
+            {
+                _disposed = 1;
+                shouldDispose = true;
+                pending = _inFlightTask;
+                _inFlightTask = null;
+            }
+        }
+        if (shouldDispose)
+        {
+            if (pending is not null)
+            {
+                try { await _uploadCts.CancelAsync().ConfigureAwait(false); } catch (ObjectDisposedException) { }
+                try { await pending.ConfigureAwait(false); } catch (Exception) { }
+            }
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(_chunk);
+            if (_inFlightChunk is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(_inFlightChunk);
+            _uploadCts.Dispose();
+        }
+        await base.DisposeAsync().ConfigureAwait(false);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            Task<DriveItem?>? pending = null;
+            var shouldDispose = false;
+            lock (_sync)
+            {
+                if (_disposed == 0)
+                {
+                    _disposed = 1;
+                    shouldDispose = true;
+                    pending = _inFlightTask;
+                    _inFlightTask = null;
+                }
+            }
+            if (shouldDispose)
+            {
+                if (pending is not null)
+                {
+                    try { _uploadCts.Cancel(); } catch (ObjectDisposedException) { }
+                    try { pending.GetAwaiter().GetResult(); } catch (Exception) { }
+                }
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(_chunk);
+                if (_inFlightChunk is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(_inFlightChunk);
+                _uploadCts.Dispose();
+            }
+        }
+        base.Dispose(disposing);
     }
 
     public override void Flush() { }

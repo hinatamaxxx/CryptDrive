@@ -6,8 +6,21 @@
 <title>プライバシーポリシー — CryptDrive</title>
 <meta name="description" content="CryptDrive プライバシーポリシー。現在の Google ドライブ連携において開発者サーバーを持たず、ファイル名 AES-SIV・内容 AES-256-GCM で PC 内暗号化し、Google Drive API と直接 HTTPS 通信する仕組み、ローカル保存データの扱い、免責事項・バックアップ責任を記載しています。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/CryptDrive/privacy.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/CryptDrive/llms.txt">
-<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="Privacy Policy — CryptDrive">
@@ -15,6 +28,11 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/privacy.html">
 <meta property="og:site_name" content="CryptDrive">
+<meta property="og:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
 <script>
 (function () {
   var root = document.documentElement;
@@ -29,7 +47,7 @@
   var mc = document.getElementById('meta-color-scheme');
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
-  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
 
   function normLang(raw) {
     if (!raw) { return null; }
@@ -71,25 +89,32 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #faf9f5;
-    --bg-subtle: #efefe9;
+    --bg: #f8fafc;
+    --bg-subtle: #f1f5f9;
     --bg-elevated: #ffffff;
-    --bg-inset: #e6e7e4;
+    --bg-inset: #e2e8f0;
     --seg-selected: #ffffff;
-    --pill-edge: #0000001f;
-    --border: #cdd0d2;
-    --border-subtle: #dfe1df;
-    --border-strong: #969eaa;
-    --text: #142038;
-    --text-muted: #404d62;
-    --text-subtle: #566176;
-    --btn-primary-bg: var(--accent);
+    --pill-edge: rgba(15, 23, 42, 0.12);
+    --border: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #334155;
+    --text-subtle: #475569;
+    --btn-primary-bg: #1d4ed8;
     --btn-primary-fg: #ffffff;
-    --accent: #214fd6;
-    --accent-hover: #143baf;
-    --accent-soft: rgba(33, 79, 214, 0.07);
-    --accent-border: rgba(33, 79, 214, 0.24);
-    --shadow-sm: 0 1px 2px rgba(27, 27, 25, 0.05);
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-soft: rgba(29, 78, 216, 0.065);
+    --accent-border: rgba(29, 78, 216, 0.22);
+    --btn-primary-bg-hover: #1e40af;
+    --shield: #047857;
+    --warn-bg: #fffbeb;
+    --warn-border: #d97706;
+    --warn-text: #92400e;
+    --danger: #b91c1c;
+    --danger-bg: #fef2f2;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --radius-sm: 6px;
     --radius-md: 8px;
     --radius-lg: 12px;
@@ -109,50 +134,64 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #101727;
-      --bg-subtle: #172136;
-      --bg-elevated: #1b263c;
-      --bg-inset: #253148;
-      --seg-selected: #334361;
-      --pill-edge: #ffffff29;
-      --border: #394760;
-      --border-subtle: rgba(255, 255, 255, 0.075);
-      --border-strong: rgba(255, 255, 255, 0.20);
-      --text: #f5f6fa;
-      --text-muted: #c7d1e3;
-      --text-subtle: #aebad1;
-      --btn-primary-bg: var(--accent);
-      --btn-primary-fg: #101727;
-      --accent: #98bbff;
-      --accent-hover: #c3d8ff;
-      --accent-soft: rgba(152, 187, 255, 0.10);
-      --accent-border: rgba(152, 187, 255, 0.28);
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --bg-elevated: #151e31;
+      --bg-inset: #1e293b;
+      --seg-selected: #283650;
+      --pill-edge: rgba(255, 255, 255, 0.14);
+      --border: #27354d;
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
+      --text-subtle: #94a3b8;
+      --btn-primary-bg: #2563eb;
+      --btn-primary-fg: #ffffff;
+      --accent: #7cb3ff;
+      --accent-hover: #a8ceff;
+      --accent-soft: rgba(124, 179, 255, 0.09);
+      --accent-border: rgba(124, 179, 255, 0.25);
+      --btn-primary-bg-hover: #1d4ed8;
+      --shield: #34d399;
+      --warn-bg: #1c1710;
+      --warn-border: #f59e0b;
+      --warn-text: #fde68a;
+      --danger: #f87171;
+      --danger-bg: #2a1416;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
     }
   }
 
   :root:has(> head > meta[name="color-scheme"][content="dark"]),
   html[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #101727;
-    --bg-subtle: #172136;
-    --bg-elevated: #1b263c;
-    --bg-inset: #253148;
-    --seg-selected: #334361;
-    --pill-edge: #ffffff29;
-    --border: #394760;
-    --border-subtle: rgba(255, 255, 255, 0.075);
-    --border-strong: rgba(255, 255, 255, 0.20);
-    --text: #f5f6fa;
-    --text-muted: #c7d1e3;
-    --text-subtle: #aebad1;
-    --btn-primary-bg: var(--accent);
-    --btn-primary-fg: #101727;
-    --accent: #98bbff;
-    --accent-hover: #c3d8ff;
-    --accent-soft: rgba(152, 187, 255, 0.10);
-    --accent-border: rgba(152, 187, 255, 0.28);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --bg: #0b0f19;
+    --bg-subtle: #111827;
+    --bg-elevated: #151e31;
+    --bg-inset: #1e293b;
+    --seg-selected: #283650;
+    --pill-edge: rgba(255, 255, 255, 0.14);
+    --border: #27354d;
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
+    --text-subtle: #94a3b8;
+    --btn-primary-bg: #2563eb;
+    --btn-primary-fg: #ffffff;
+    --accent: #7cb3ff;
+    --accent-hover: #a8ceff;
+    --accent-soft: rgba(124, 179, 255, 0.09);
+    --accent-border: rgba(124, 179, 255, 0.25);
+    --btn-primary-bg-hover: #1d4ed8;
+    --shield: #34d399;
+    --warn-bg: #1c1710;
+    --warn-border: #f59e0b;
+    --warn-text: #fde68a;
+    --danger: #f87171;
+    --danger-bg: #2a1416;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
   *, *::before, *::after { box-sizing: border-box; }
@@ -195,14 +234,18 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   code {
-    font-family: var(--font-mono);
-    font-size: 0.86em;
-    background-color: var(--bg-inset);
-    border: 1px solid var(--border-subtle);
-    padding: 0.08em 0.36em;
-    border-radius: var(--radius-sm);
-    color: var(--text);
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 600;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
     overflow-wrap: anywhere;
+  }
+  pre code {
+    font-family: var(--font-mono);
+    font-weight: 400;
   }
 
   .visually-hidden {
@@ -248,7 +291,7 @@
   }
 
   html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
-  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
   .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
@@ -337,8 +380,8 @@
   }
   .summary-box {
     background-color: var(--accent-soft);
-    border-left: 3px solid var(--accent);
-    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
     padding: 16px 20px;
     margin-bottom: 28px;
   }
@@ -429,8 +472,8 @@
     </a>
     <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
       <a href="./index.html#how-it-works" data-nav-page="index.html" data-i18n="navHow">仕組み</a>
-      <a href="./index.html#faq" data-nav-page="index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./index.html#pricing" data-nav-page="index.html" data-i18n="navPricing">価格</a>
+      <a href="./index.html#faq" data-nav-page="index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="navArticles">活用ガイド</a>
       <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
       <a href="./support.html" data-nav-page="support.html" data-i18n="navSupport">サポート</a>
@@ -479,7 +522,7 @@
       <h2>1. 通信先と扱うデータ</h2>
       <ul class="policy-list">
         <li><strong>Google Drive API との直接 HTTPS 通信：</strong>保管庫データおよび Google 連携の通信は、利用者の PC 上の CryptDrive と Google 公式の Google Drive API の間で直接 HTTPS 通信を行います。中継サーバーや外部補助プログラムは経由しません。</li>
-        <li><strong>OAuth スコープと扱うデータの範囲：</strong>Google ログイン時に要求する OAuth スコープは <code>openid</code>、<code>email</code>、および Google ドライブ全体の読み書き権限である <code>https://www.googleapis.com/auth/drive</code> です。既存の保管庫検索、保存先フォルダー一覧の取得、変更フィード（差分同期）の取得にドライブ全体の権限が必要なためこのスコープを使用しています。変更フィード等を通じて保管庫以外のファイル名がアプリ内メモリや同期処理に渡ることがありますが、PC の外へ送信することはありません。保管庫内のファイル内容（<code>AES-256-GCM</code>）とファイル名（<code>AES-SIV</code>）は PC 内で暗号化してから送信しますが、<strong>更新日時、ファイルサイズ、ファイル数、Google ドライブ上の保管庫フォルダー名、および <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> の存在は暗号化されません</strong>。</li>
+        <li><strong>OAuth スコープと扱うデータの範囲：</strong>Google ログイン時に要求する OAuth スコープは <code>openid</code>、<code>email</code>、および Google ドライブ全体の読み書き権限である <code>https://www.googleapis.com/auth/drive</code> です。既存の保管庫検索、保存先フォルダー一覧の取得、変更フィード（差分同期）の取得にドライブ全体の権限が必要なためこのスコープを使用しています。変更フィード等を通じて保管庫以外のファイル名がアプリ内メモリや同期処理に渡ることがありますが、PC の外へ送信することはありません。保管庫内のファイル内容（<code>AES-256-GCM</code>）とファイル名（<code>AES-SIV</code>）は PC 内で暗号化してから送信しますが、<strong>更新日時、ファイルサイズ、ファイル数、Google ドライブ上の保管庫フォルダー名、および <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> の存在は暗号化されません</strong>。なお、CryptDrive による Google API から取得した情報の使用および他のアプリへの転送は、限定的な使用（Limited Use）の要件を含め <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a> に準拠します。</li>
         <li><strong>Microsoft Store での無料ダウンロードと買い切り製品版ライセンス確認：</strong>CryptDrive は Microsoft Store から本体無料で配布され、OAuth 接続キー設定も Google ログインもなしでネット経由の閲覧専用「デモ保管庫」を試せます。自分の保管庫を使う場合は購入前に OAuth 接続キーの簡易確認を行い、買い切りの永続アドオン（<code>FullLicense</code>）購入後に Google ログインしてすべての保管庫機能を解放します。購入およびライセンス確認には Microsoft Store と Windows 標準の Microsoft Store API（<code>Windows.Services.Store</code>）のみを使用し、開発者サーバーは一切介しません。決済は Microsoft Store が処理し、開発者へ決済情報は送信されません。</li>
         <li><strong>静的ページの到達確認・設定プロンプト取得（GitHub Pages）：</strong>Google ログイン時には完了ページ（<code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code>）へユーザー情報を含まない HTTP <code>GET</code> 要求を、アプリ内から設定ガイドを開くときには <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code> へユーザー情報を含まない HTTP <code>HEAD</code> 要求を送信します。ログイン完了ページに到達可能な場合、ローカルのコールバックで認証完了後に <code>302</code> リダイレクトし、表示言語コードと接続メールアドレスを URL の <code>#</code> フラグメントでのみ渡します（<code>#</code> 以降はサーバーへ送信されずブラウザー内だけで処理され、直後にアドレスバーから消去されます。到達不能時はローカル画面を表示します）。また、Google API 設定ウィザードで「プロンプトをコピー」を押した際には、最新版のプレーンテキスト手順プロンプトを取得するため、ユーザー情報を含まない HTTPS <code>GET</code> 要求を <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> へ送信します（到達できない場合はアプリ内蔵のプロンプトへ自動でフォールバックします）。さらに、購入前の「デモ保管庫」を開いたときのみ、GitHub Pages 上の静的暗号化サンプルファイル（<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>）を HTTPS <code>GET</code> で取得します（利用者のファイルや個人情報の送信は一切ありません）。<code>hinatamaxxx.github.io</code> へのこれらの通信については、GitHub, Inc. が GitHub プライバシーステートメントに基づき標準的な HTTP アクセスログ（IP アドレス等）を処理します。それ以外に、開発者によるアクセス解析・Cookie・トラッキングは一切ありません。</li>
         <li><strong>将来のクラウド連携追加について：</strong>上記の通信先と直接通信の仕組みは、現在の Google ドライブ連携におけるものです。今後のアップデートで OneDrive などの他社クラウド連携を追加する場合は、認証やネットワーク通信の仕組みが変わる可能性があり、変更がある場合はアップデート内容および改定後の本ポリシーでお知らせします。</li>
@@ -489,7 +532,7 @@
     <section class="doc-section">
       <h2>2. PC 内に保存されるデータと保護方法</h2>
       <ul class="policy-list">
-        <li><strong>Google の認証情報と接続キー：</strong>Google の OAuth トークンはアカウントごとに <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;キー&gt;.bin</code> へ Windows DPAPI で暗号化して保存します（旧版 <code>google-token.bin</code> がある場合は自動移行）。利用者自身が登録した Google API 接続キー（クライアント ID・シークレット）は <code>%APPDATA%\CryptDrive\google-client.json</code> に平文で保存します。どちらも PC の外へ送信されず、「アカウント」タブ右上の <code>⋯</code> メニュー（「ログアウト…」／「アカウントを削除…」。「アカウントを削除…」は Google ドライブ上の暗号化データを残したままローカル同期フォルダーも整理します）またはアンインストールで削除でき、Google アカウント設定からも権限を取り消せます。</li>
+        <li><strong>Google の認証情報と接続キー：</strong>Google の OAuth トークンはアカウントごとに <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;キー&gt;.bin</code> へ Windows DPAPI で暗号化して保存します（旧版 <code>google-token.bin</code> がある場合は自動移行）。利用者自身が登録した Google API 接続キー（クライアント ID・シークレット）は <code>%APPDATA%\CryptDrive\google-client.json</code> に平文で保存します。どちらも PC の外へ送信されず、「アカウント」タブの各アカウントカード右上の <code>⋯</code> メニュー（「ログアウト…」／「アカウントを削除…」。「アカウントを削除…」は Google ドライブ上の暗号化データを残したままローカル同期フォルダーも整理します）またはアンインストールで削除でき、Google アカウント設定からも権限を取り消せます。</li>
         <li><strong>設定ファイルと同期記録：</strong><code>%APPDATA%\CryptDrive\settings.json</code> には保管庫名、Google ドライブ上の場所・パス、PC 上の保管庫フォルダー場所、Google メールアドレス、表示・言語設定を平文で保存します（パスワード・鍵は含みません）。同期記録（版・内容ハッシュ・競合退避記録）は <code>%LOCALAPPDATA%\CryptDrive</code> に Windows DPAPI で暗号化して保存します。</li>
         <li><strong>解錠高速化用の鍵ファイルキャッシュ：</strong>Google ドライブ上の <code>masterkey.cryptomator</code>（パスワードなしでは復号不可）と <code>vault.cryptomator</code> のコピーを <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> に DPAPI 暗号化して保存します。保管庫を一覧から削除すると消去されます。</li>
         <li><strong>検索索引：</strong>CryptDrive エクスプローラーでの検索用索引は、保管庫鍵から導出した鍵で <code>AES-256-GCM</code> 暗号化し <code>%LOCALAPPDATA%\CryptDrive\vault-index</code> に保存します。ロック時にメモリ上の索引と鍵は消去され、一覧からの削除・保管庫削除で索引ファイルも削除されます。</li>
@@ -503,6 +546,7 @@
         <li><strong>Windows エクスプローラーの保管庫フォルダー：</strong>既定で <code>%USERPROFILE%\CryptDrive</code> 配下に作成されるフォルダーには、開いたファイルと「このデバイス上に常に保持する」にしたファイルが<strong>復号状態</strong>で置かれます。それ以外はクラウド上にのみ実体があるプレースホルダーです。</li>
         <li><strong>PC 上での保護：</strong>復号ファイルは Windows アカウント権限で保護されますが、CryptDrive による追加のディスク暗号化は行われません。他の人が触れる環境では Windows ユーザーアカウントを分け、「このPCで自動解錠する」をオフにし、使い終わったファイルは右クリック「空き領域を増やす」でローカル実体を解放し、離席時は <code>Win+L</code> で画面ロックする運用を推奨します。</li>
         <li><strong>ファイルを開く・PC へ保存する動作：</strong>エクスプローラー用フォルダーに接続済みの保管庫は同フォルダー経由でオンデマンド取得して開きます。未接続の保管庫のみ <code>%TEMP%\CryptDrive-open</code> に読み取り専用の復号コピーを一時作成し、ウィンドウ終了時（または異常終了後の次回起動時）に削除します。「PCへ保存…」は指定フォルダーにのみ復号ファイルを書き出します。</li>
+        <li><strong>仮想 USB ドライブ モード（任意・Dokan）：</strong>ユーザーが別途 Dokan Library v2 を導入し仮想 USB ドライブ（<code>D:</code>〜<code>Z:</code>）としてマウントした場合、復号データは <code>%USERPROFILE%\CryptDrive</code> に保存されずメモリ（RAM）上でストリーミング処理されます。既定では現在の Windows ユーザーセッション（<code>CurrentSession</code>）にのみ公開されますが、設定で「サンドボックス・バックグラウンド サービスからのアクセスを許可」を明示的に有効にした場合、マルチユーザー PC 上の他のログイン中セッションからもマウントされたドライブへアクセスできるようになります。</li>
       </ul>
     </section>
 
@@ -526,6 +570,7 @@
     <section class="doc-section">
       <h2>6. お問い合わせ</h2>
       <p>本ポリシーやプライバシー設計に関するご質問は、<a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ・要望フォーム</a>、<a href="./support.html" data-nav-page="support.html">サポート＆トラブル解決ガイド</a>、または GitHub リポジトリの <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">Issues</a> をご覧ください。</p>
+      <p>お問い合わせページを開くだけでは Google サーバーへの自動通信は行われず、ご自身の操作で外部の Google フォーム（運営：Google LLC）または GitHub Issues（運営：GitHub, Inc.）から送信した場合のみ、各サービスのプライバシーポリシーに従って処理された内容がサポートおよび改善目的で開発者アカウントに届きます。</p>
     </section>
   </div>
 
@@ -547,7 +592,7 @@
       <h2>1. Network Communication &amp; Data Scope</h2>
       <ul class="policy-list">
         <li><strong>Direct HTTPS with Google Drive API:</strong> All vault data and Google Drive communication runs directly over HTTPS between CryptDrive on your PC and Google's official Drive API, with no relay server or external helper.</li>
-        <li><strong>OAuth scopes &amp; unencrypted metadata:</strong> CryptDrive requests <code>openid</code>, <code>email</code>, and <code>https://www.googleapis.com/auth/drive</code> to discover existing vaults, list folders, and read the Drive change feed. Non-vault filenames may appear in local memory during change-feed sync but never leave your PC. Vault contents (<code>AES-256-GCM</code>) and filenames (<code>AES-SIV</code>) are encrypted before upload; <strong>modification timestamps, file sizes, item counts, the vault folder name on Drive, and the presence of <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> are not encrypted</strong>.</li>
+        <li><strong>OAuth scopes &amp; unencrypted metadata:</strong> CryptDrive requests <code>openid</code>, <code>email</code>, and <code>https://www.googleapis.com/auth/drive</code> to discover existing vaults, list folders, and read the Drive change feed. Non-vault filenames may appear in local memory during change-feed sync but never leave your PC. Vault contents (<code>AES-256-GCM</code>) and filenames (<code>AES-SIV</code>) are encrypted before upload; <strong>modification timestamps, file sizes, item counts, the vault folder name on Drive, and the presence of <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> are not encrypted</strong>. CryptDrive's use and transfer to any other app of information received from Google APIs will adhere to <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</li>
         <li><strong>Microsoft Store free download &amp; one-time Full License check:</strong> CryptDrive is distributed on Microsoft Store as a free download where you can try the online-fetched read-only Demo Vault without OAuth key setup or Google sign-in; for your own vaults, a pre-purchase OAuth key quick check is required, and full vault features plus Google sign-in unlock after purchasing a single one-time durable add-on (<code>FullLicense</code>). Purchases and local license verification use only Microsoft Store and Windows' standard <code>Windows.Services.Store</code> API with zero developer servers. Billing is handled entirely by Microsoft Store; no payment data reaches the developer.</li>
         <li><strong>Static page reachability checks, setup prompt retrieval &amp; Demo Vault files (GitHub Pages):</strong> During Google sign-in, CryptDrive sends a user-data-free HTTP <code>GET</code> to <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code>, and when opening the setup guide in-app it sends a user-data-free HTTP <code>HEAD</code> to <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code>. If reachable after the local loopback OAuth callback finishes, your browser is redirected (<code>302</code>) with display language and email placed only in the URL <code>#</code> fragment (never transmitted to any server, processed locally in the browser, and immediately cleared from the address bar; otherwise a local page is shown). When you click "Copy prompt" in the Google API setup wizard, CryptDrive sends a user-data-free HTTPS <code>GET</code> to <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> to retrieve the latest plain-text setup prompt, automatically falling back to the built-in prompt if unreachable. Separately, only when you open the pre-purchase Demo Vault, CryptDrive fetches read-only static encrypted sample files (<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>) over HTTPS <code>GET</code> (zero user files or personal data are ever sent). For these requests to <code>hinatamaxxx.github.io</code>, GitHub, Inc. processes standard HTTP access logs (such as your IP address) under GitHub's Privacy Statement; aside from that, the developer uses no analytics, cookies, or tracking.</li>
         <li><strong>Future Cloud Integrations:</strong> The network endpoints described above apply to the current Google Drive integration. If future updates add support for other cloud services such as OneDrive, authentication or network communication mechanisms may change and will be disclosed in the release notes and an updated Privacy Policy.</li>
@@ -557,7 +602,7 @@
     <section class="doc-section">
       <h2>2. Data Stored Locally on Your PC</h2>
       <ul class="policy-list">
-        <li><strong>Google credentials &amp; API key:</strong> Per-account OAuth tokens are encrypted with Windows DPAPI at <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code> (migrated automatically from legacy <code>google-token.bin</code>). Your own Google API client JSON (client ID and client secret) is stored unencrypted at <code>%APPDATA%\CryptDrive\google-client.json</code>. Neither leaves your PC; remove them via the Account tab's top-right <code>⋯</code> menu ("Sign out…" / "Remove account…", where "Remove account…" also cleans up local PC sync folders while leaving Google Drive ciphertext untouched), uninstall, or Google Account permissions.</li>
+        <li><strong>Google credentials &amp; API key:</strong> Per-account OAuth tokens are encrypted with Windows DPAPI at <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code> (migrated automatically from legacy <code>google-token.bin</code>). Your own Google API client JSON (client ID and client secret) is stored unencrypted at <code>%APPDATA%\CryptDrive\google-client.json</code>. Neither leaves your PC; remove them via the top-right <code>⋯</code> menu on each account card in the Account tab ("Sign out…" / "Remove account…", where "Remove account…" also cleans up local PC sync folders while leaving Google Drive ciphertext untouched), uninstall, or Google Account permissions.</li>
         <li><strong>Settings &amp; sync records:</strong> <code>%APPDATA%\CryptDrive\settings.json</code> stores vault names, Drive paths, local folder paths, email addresses, and UI preferences unencrypted (no passwords or vault keys). Sync records (revisions, hashes, conflict records) are encrypted with DPAPI in <code>%LOCALAPPDATA%\CryptDrive</code>.</li>
         <li><strong>Cached key metadata:</strong> Copies of <code>masterkey.cryptomator</code> (unusable without your password) and <code>vault.cryptomator</code> are cached with DPAPI encryption at <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> and deleted when the vault is removed from the list.</li>
         <li><strong>Encrypted search index:</strong> CryptDrive Explorer search indexes are encrypted with <code>AES-256-GCM</code> (key derived from the vault key) at <code>%LOCALAPPDATA%\CryptDrive\vault-index</code>. Locking clears in-memory keys/index; removing or deleting the vault deletes the index file.</li>
@@ -571,6 +616,7 @@
         <li><strong>Windows File Explorer vault folders:</strong> Under <code>%USERPROFILE%\CryptDrive</code> by default, opened files and files marked "Always keep on this device" exist on disk in <strong>decrypted form</strong>. Other files remain cloud-only placeholders until opened.</li>
         <li><strong>Local protection:</strong> Decrypted files rely on Windows user-account permissions without extra app-level disk encryption. Where others can access the PC, use separate Windows user accounts, keep "Unlock automatically on this PC" turned off, right-click finished files and choose "Free up space" to remove local copies, and lock Windows with <code>Win+L</code> when stepping away.</li>
         <li><strong>Opening &amp; saving files:</strong> Connected vaults open files on demand through the Explorer vault folder. Only vaults not connected to an Explorer folder create a read-only decrypted temporary copy in <code>%TEMP%\CryptDrive-open</code>, deleted when the window closes (or on next startup after a crash). "Save to PC…" writes decrypted files only to your chosen destination.</li>
+        <li><strong>Virtual USB Drive mode (optional, Dokan):</strong> When you separately install Dokan Library v2 and mount a vault as a virtual USB drive (<code>D:</code>–<code>Z:</code>), decrypted files are streamed in RAM without saving copies to <code>%USERPROFILE%\CryptDrive</code>. By default, the drive is restricted to the current Windows user session (<code>CurrentSession</code>); if you explicitly enable cross-session sharing in settings on a multi-user PC, other logged-in sessions on that PC can access the mounted drive.</li>
       </ul>
     </section>
 
@@ -594,6 +640,7 @@
     <section class="doc-section">
       <h2>6. Contact</h2>
       <p>For questions about this policy or privacy design, use the <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">Contact &amp; Feedback Form</a>, see the <a href="./support.html" data-nav-page="support.html">Support &amp; Troubleshooting Guide</a>, or open an issue on <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</p>
+      <p>Simply opening the contact page makes no automatic connection to Google; only when you voluntarily submit an inquiry via the external Google Form (operated by Google LLC) or GitHub Issues (operated by GitHub, Inc.) is your submission processed under that service’s privacy policy and received by the developer’s account for support and improvement.</p>
     </section>
   </div>
 
@@ -615,7 +662,7 @@
       <h2>1. 通信目标与数据范围</h2>
       <ul class="policy-list">
         <li><strong>直连 Google Drive API：</strong>所有保险库数据均由 CryptDrive 与 Google 官方 Drive API 直接通过 HTTPS 交互，不经过任何中转服务器或第三方辅助程序。</li>
-        <li><strong>OAuth 权限范围与未加密元数据：</strong>登录时请求 <code>openid</code>、<code>email</code> 及 <code>https://www.googleapis.com/auth/drive</code> 权限，用于发现已有保险库、列出目标文件夹及读取变更推送。变更推送中出现的非保险库文件名仅在本机内存中处理，绝不外发。保险库内容（<code>AES-256-GCM</code>）与文件名（<code>AES-SIV</code>）在上传前加密，但<strong>修改时间、文件大小、文件数量、云端保险库文件夹名及 <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> 的存在状态不会被加密</strong>。</li>
+        <li><strong>OAuth 权限范围与未加密元数据：</strong>登录时请求 <code>openid</code>、<code>email</code> 及 <code>https://www.googleapis.com/auth/drive</code> 权限，用于发现已有保险库、列出目标文件夹及读取变更推送。变更推送中出现的非保险库文件名仅在本机内存中处理，绝不外发。保险库内容（<code>AES-256-GCM</code>）与文件名（<code>AES-SIV</code>）在上传前加密，但<strong>修改时间、文件大小、文件数量、云端保险库文件夹名及 <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> 的存在状态不会被加密</strong>。CryptDrive 对从 Google API 接收的信息的使用及向任何其他应用的传输均遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>，包括限制使用（Limited Use）要求。</li>
         <li><strong>Microsoft Store 免费下载与一次性买断许可验证：</strong>CryptDrive 在 Microsoft Store 以免费下载方式分发，无需配置 OAuth 连接密钥也无需登录 Google 即可直接体验在线只读演示保险库；使用自己的保险库需在购买前完成 OAuth 连接密钥快速检查，并通过一次性买断的永久附加项（<code>FullLicense</code>）购买后登录 Google 解锁完整功能。购买与本地许可验证仅使用 Microsoft Store 及 Windows 标准 API（<code>Windows.Services.Store</code>），不经过任何开发者服务器；支付完全由 Microsoft Store 处理，开发者不会收到任何支付信息。</li>
         <li><strong>静态页可达性检测、配置提示词获取与演示保险库文件（GitHub Pages）：</strong>登录时向 <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code> 发送不含用户数据的 <code>GET</code> 请求，应用内打开配置指南时向 <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code> 发送不含用户数据的 <code>HEAD</code> 请求。本地回调认证完成后若该页面可达，浏览器将 <code>302</code> 跳转并仅通过 URL 的 <code>#</code> 片段传递语言代码和邮箱（<code>#</code> 之后的内容不会发送到服务器，仅在浏览器本地处理并随即从地址栏清除；不可达时显示本机页面）。在 Google API 配置向导中点击“复制提示词”时，应用还会向 <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> 发送不含用户数据的 HTTPS <code>GET</code> 请求以获取最新纯文本配置提示词（若无法访问，则自动回退到应用内置提示词）。此外，仅当打开购买前的“演示保险库”时，应用会通过 HTTPS <code>GET</code> 获取 GitHub Pages 上的只读静态加密示例文件（<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>），绝不发送任何用户文件或个人信息。对于发往 <code>hinatamaxxx.github.io</code> 的上述请求，GitHub, Inc. 会根据 GitHub 隐私声明处理标准 HTTP 访问日志（例如 IP 地址）；除此之外，开发者不使用任何分析统计、Cookie 或跟踪。</li>
         <li><strong>未来新增云服务集成说明：</strong>上述通信目标与直连机制仅适用于当前的 Google 云端硬盘集成。若未来更新新增对 OneDrive 等其他云服务的支持，认证或网络通信机制可能会有所调整，届时将在更新说明及修订后的本政策中予以说明。</li>
@@ -625,7 +672,7 @@
     <section class="doc-section">
       <h2>2. 本机存储的数据与保护方式</h2>
       <ul class="policy-list">
-        <li><strong>Google 凭据与 API 密钥：</strong>各账号 OAuth 令牌以 Windows DPAPI 加密保存于 <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code>（旧版 <code>google-token.bin</code> 会自动迁移）。用户自行导入的 Google API 密钥 JSON 以明文保存于 <code>%APPDATA%\CryptDrive\google-client.json</code>。两者均不会离开本机，可通过“账号”标签页右上角 <code>⋯</code> 菜单（“退出登录…”／“移除账号…”，其中“移除账号…”会同时清理本机同步文件夹而保留 Google 云端硬盘上的加密数据）、卸载或 Google 账户设置撤销移除。</li>
+        <li><strong>Google 凭据与 API 密钥：</strong>各账号 OAuth 令牌以 Windows DPAPI 加密保存于 <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code>（旧版 <code>google-token.bin</code> 会自动迁移）。用户自行导入的 Google API 密钥 JSON 以明文保存于 <code>%APPDATA%\CryptDrive\google-client.json</code>。两者均不会离开本机，可通过“账号”标签页中各账号卡片右上角的 <code>⋯</code> 菜单（“退出登录…”／“移除账号…”，其中“移除账号…”会同时清理本机同步文件夹而保留 Google 云端硬盘上的加密数据）、卸载或 Google 账户设置撤销移除。</li>
         <li><strong>配置文件与同步记录：</strong><code>%APPDATA%\CryptDrive\settings.json</code> 以明文保存保险库名称、云端路径、本地文件夹路径、邮箱和界面偏好（不含密码或密钥）。同步记录（版本、哈希、冲突副本记录）以 DPAPI 加密保存于 <code>%LOCALAPPDATA%\CryptDrive</code>。</li>
         <li><strong>快速解锁密钥缓存：</strong><code>masterkey.cryptomator</code>（无密码无法解密）与 <code>vault.cryptomator</code> 的副本经 DPAPI 加密缓存于 <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code>，从列表中移除保险库时自动删除。</li>
         <li><strong>加密搜索索引：</strong>搜索索引使用由保险库密钥派生的密钥经 <code>AES-256-GCM</code> 加密后存放在 <code>%LOCALAPPDATA%\CryptDrive\vault-index</code>。锁定保险库会清除内存中的索引与密钥；移除或删除保险库会删除索引文件。</li>
@@ -639,6 +686,7 @@
         <li><strong>Windows 资源管理器保险库文件夹：</strong>默认位于 <code>%USERPROFILE%\CryptDrive</code> 下；已打开或设为“始终保留在此设备上”的文件以<strong>解密状态</strong>保存在磁盘上，其余文件仅作为云端占位符存在。</li>
         <li><strong>本机保护：</strong>解密后的文件受 Windows 账户权限保护，但 CryptDrive 不额外施加磁盘加密。在他人可接触电脑的环境中，建议区分 Windows 用户账户、关闭“在此电脑上自动解锁”、使用完毕的文件右键选择“释放空间”以清理本机副本，并在离开电脑时按 <code>Win+L</code> 锁屏。</li>
         <li><strong>打开与保存文件：</strong>已关联资源管理器文件夹的保险库直接按需读取并打开；未关联资源管理器文件夹的保险库会在 <code>%TEMP%\CryptDrive-open</code> 创建只读解密临时副本，关闭窗口时（或异常退出后的下次启动时）删除。“保存到电脑…”仅将解密文件写入您指定的目录。</li>
+        <li><strong>虚拟 USB 驱动器模式（可选・Dokan）：</strong>当您另行安装 Dokan Library v2 并将保险库挂载为虚拟 USB 驱动器（<code>D:</code>–<code>Z:</code>）时，解密文件仅在内存（RAM）中流式处理，不会写入 <code>%USERPROFILE%\CryptDrive</code>。默认仅限当前 Windows 用户会话（<code>CurrentSession</code>）访问；若在设置中明确开启跨会话共享，多用户电脑上的其他已登录会话也将能够访问该已挂载驱动器。</li>
       </ul>
     </section>
 
@@ -662,6 +710,7 @@
     <section class="doc-section">
       <h2>6. 联系方式</h2>
       <p>如对本政策或隐私设计有疑问，请通过 <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">联系与反馈表单</a>、参阅 <a href="./support.html" data-nav-page="support.html">支持与故障排查指南</a>，或访问 <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>。</p>
+      <p>仅打开联系页面不会自动向 Google 发送任何连接；只有当您主动通过外部 Google 表单（由 Google LLC 运营）或 GitHub Issues（由 GitHub, Inc. 运营）提交内容时，相关内容才会按照该服务的隐私政策进行处理，并发送至开发者账户用于支持与改进。</p>
     </section>
   </div>
 
@@ -683,7 +732,7 @@
       <h2>1. 連線對象與資料範圍</h2>
       <ul class="policy-list">
         <li><strong>直連 Google Drive API：</strong>所有保管庫資料皆由 CryptDrive 與 Google 官方 Drive API 直接透過 HTTPS 傳輸，不經由任何中繼伺服器或外部輔助程式。</li>
-        <li><strong>OAuth 權限範圍與未加密中繼資料：</strong>登入時要求 <code>openid</code>、<code>email</code> 及 <code>https://www.googleapis.com/auth/drive</code> 權限，以探索既有保管庫、列出資料夾及讀取變更摘要。變更摘要中出現的非保管庫檔名僅於本機記憶體內處理，絕不外傳。保管庫內容（<code>AES-256-GCM</code>）與檔名（<code>AES-SIV</code>）於上傳前加密，但<strong>修改時間、檔案大小、項目數量、雲端保管庫資料夾名稱，以及 <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> 之存在不會被加密</strong>。</li>
+        <li><strong>OAuth 權限範圍與未加密中繼資料：</strong>登入時要求 <code>openid</code>、<code>email</code> 及 <code>https://www.googleapis.com/auth/drive</code> 權限，以探索既有保管庫、列出資料夾及讀取變更摘要。變更摘要中出現的非保管庫檔名僅於本機記憶體內處理，絕不外傳。保管庫內容（<code>AES-256-GCM</code>）與檔名（<code>AES-SIV</code>）於上傳前加密，但<strong>修改時間、檔案大小、項目數量、雲端保管庫資料夾名稱，以及 <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> 之存在不會被加密</strong>。CryptDrive 對自 Google API 接收之資訊的使用及向任何其他應用程式的傳輸，均遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>，包含限制使用（Limited Use）規範。</li>
         <li><strong>Microsoft Store 免費下載與一次性買斷授權驗證：</strong>CryptDrive 於 Microsoft Store 提供免費下載，不需設定 OAuth 連線金鑰也不用登入 Google 即可直接體驗線上唯讀示範保管庫；使用自己的保管庫需於購買前完成 OAuth 連線金鑰快速檢查，並透過一次性買斷的永久附加項目（<code>FullLicense</code>）購買後登入 Google 解鎖完整功能。購買與本機授權驗證僅使用 Microsoft Store 與 Windows 標準 API（<code>Windows.Services.Store</code>），零開發者伺服器；付款完全由 Microsoft Store 處理，開發者不會取得付款資訊。</li>
         <li><strong>靜態頁可達性檢查、設定提示詞取得與示範保管庫檔案（GitHub Pages）：</strong>登入時會向 <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code> 發送不含使用者資料的 <code>GET</code> 請求；於應用程式內開啟設定指南時會向 <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code> 發送不含使用者資料的 <code>HEAD</code> 請求。本機回呼驗證完成且該頁可達時，瀏覽器將 <code>302</code> 重新導向，並僅於 URL 的 <code>#</code> 片段傳遞語言代碼與電子郵件（<code>#</code> 之後不傳送至伺服器，僅在瀏覽器內處理後立即自網址列清除；無法連線時改顯示本機頁面）。在 Google API 設定精靈點擊「複製提示詞」時，應用程式亦會向 <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> 發送不含使用者資料的 HTTPS <code>GET</code> 請求，以取得最新純文字設定提示詞（無法連線時自動回退至內建提示詞）。另外，僅於開啟購買前的「示範保管庫」時，應用程式會透過 HTTPS <code>GET</code> 取得 GitHub Pages 上的唯讀靜態加密範例檔（<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>），絕不傳送使用者檔案或個人資料。針對發往 <code>hinatamaxxx.github.io</code> 的上述請求，GitHub, Inc. 會依 GitHub 隱私權聲明處理標準 HTTP 存取記錄（例如 IP 位址）；除此之外，開發者不進行任何分析、Cookie 或追蹤。</li>
         <li><strong>未來新增雲端整合說明：</strong>上述連線對象與直連機制適用於目前的 Google 雲端硬碟整合。若未來更新新增 OneDrive 等其他雲端服務整合，驗證或網路連線機制可能會有所變更，屆時將於更新內容及修訂後的本政策中公告說明。</li>
@@ -693,7 +742,7 @@
     <section class="doc-section">
       <h2>2. 本機儲存之資料與保護方式</h2>
       <ul class="policy-list">
-        <li><strong>Google 憑證與 API 金鑰：</strong>各帳戶 OAuth 權杖以 Windows DPAPI 加密存於 <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code>（舊版 <code>google-token.bin</code> 會自動移轉）。使用者匯入的 Google API 金鑰 JSON 以明文存於 <code>%APPDATA%\CryptDrive\google-client.json</code>。兩者皆不離開本機，可透過「帳戶」分頁右上角 <code>⋯</code> 選單（「登出…」／「移除帳戶…」，其中「移除帳戶…」會一併清理本機同步資料夾，且不影響 Google 雲端硬碟上的加密資料）、解除安裝或於 Google 帳戶設定中撤銷權限移除。</li>
+        <li><strong>Google 憑證與 API 金鑰：</strong>各帳戶 OAuth 權杖以 Windows DPAPI 加密存於 <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code>（舊版 <code>google-token.bin</code> 會自動移轉）。使用者匯入的 Google API 金鑰 JSON 以明文存於 <code>%APPDATA%\CryptDrive\google-client.json</code>。兩者皆不離開本機，可透過「帳戶」分頁中各帳戶卡片右上角的 <code>⋯</code> 選單（「登出…」／「移除帳戶…」，其中「移除帳戶…」會一併清理本機同步資料夾，且不影響 Google 雲端硬碟上的加密資料）、解除安裝或於 Google 帳戶設定中撤銷權限移除。</li>
         <li><strong>設定檔與同步記錄：</strong><code>%APPDATA%\CryptDrive\settings.json</code> 以明文儲存保管庫名稱、雲端路徑、本機資料夾路徑、電子郵件及介面偏好（不含密碼或金鑰）。同步記錄（版本、雜湊、衝突副本記錄）以 DPAPI 加密存於 <code>%LOCALAPPDATA%\CryptDrive</code>。</li>
         <li><strong>加速解鎖之金鑰快取：</strong><code>masterkey.cryptomator</code>（無密碼無法解密）與 <code>vault.cryptomator</code> 複本經 DPAPI 加密快取於 <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code>，自清單移除保管庫時即予刪除。</li>
         <li><strong>加密搜尋索引：</strong>搜尋索引使用由保管庫金鑰衍生之金鑰以 <code>AES-256-GCM</code> 加密並存於 <code>%LOCALAPPDATA%\CryptDrive\vault-index</code>。鎖定保管庫會清除記憶體中的索引與金鑰；移除或刪除保管庫會刪除索引檔。</li>
@@ -707,6 +756,7 @@
         <li><strong>Windows 檔案總管保管庫資料夾：</strong>預設位於 <code>%USERPROFILE%\CryptDrive</code> 下；已開啟或設為「一律保留於此裝置」的檔案會以<strong>解密狀態</strong>存於磁碟上，其餘檔案僅為雲端預留位置。</li>
         <li><strong>本機保護：</strong>解密檔案受 Windows 帳戶權限保護，但 CryptDrive 不額外進行磁碟層加密。在他人可接觸電腦的環境中，建議區分 Windows 使用者帳戶、關閉「在此電腦上自動解鎖」、使用完畢的檔案按右鍵選擇「釋放空間」以釋放本機複本，並在離開電腦時按 <code>Win+L</code> 鎖定畫面。</li>
         <li><strong>開啟與儲存檔案：</strong>已連結檔案總管資料夾的保管庫會直接按需讀取並開啟；未連結檔案總管資料夾的保管庫會於 <code>%TEMP%\CryptDrive-open</code> 建立唯讀解密暫存複本，關閉視窗時（或異常結束後下次啟動時）刪除。「儲存到電腦…」僅將解密檔案寫入您指定的目的地。</li>
+        <li><strong>虛擬 USB 磁碟機模式（選用・Dokan）：</strong>當您另行安裝 Dokan Library v2 並將保管庫掛載為虛擬 USB 磁碟機（<code>D:</code>–<code>Z:</code>）時，解密後的檔案會在記憶體（RAM）中串流處理，不會儲存至 <code>%USERPROFILE%\CryptDrive</code>。預設僅限目前 Windows 使用者工作階段（<code>CurrentSession</code>）存取；若您在設定中明確啟用跨工作階段共用，多使用者電腦上其他已登入的工作階段亦可存取該掛載磁碟機。</li>
       </ul>
     </section>
 
@@ -730,6 +780,7 @@
     <section class="doc-section">
       <h2>6. 聯繫方式</h2>
       <p>如對本政策或隱私權設計有任何疑問，請使用 <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">聯繫與意見回饋表單</a>、參閱 <a href="./support.html" data-nav-page="support.html">支援與疑難排解指南</a>，或前往 <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>。</p>
+      <p>僅開啟聯繫頁面不會自動連線至 Google；只有當您主動透過外部 Google 表單（由 Google LLC 營運）或 GitHub Issues（由 GitHub, Inc. 營運）送出內容時，該內容才會依各服務的隱私權政策處理，並傳送至開發者帳戶以供支援與改進。</p>
     </section>
   </div>
 
@@ -751,7 +802,7 @@
       <h2>1. 통신 대상 및 데이터 범위</h2>
       <ul class="policy-list">
         <li><strong>Google Drive API 직접 HTTPS 통신:</strong> 모든 보관함 데이터 및 Google 연동 통신은 PC의 CryptDrive와 Google 공식 Drive API 간에 직접 HTTPS로 이루어지며 중계 서버나 외부 보조 프로그램을 거치지 않습니다.</li>
-        <li><strong>OAuth 범위 및 비암호화 메타데이터:</strong> 기존 보관함 검색, 폴더 목록 조회, 변경 피드 읽기를 위해 <code>openid</code>, <code>email</code>, <code>https://www.googleapis.com/auth/drive</code> 범위를 요청합니다. 변경 피드에 포함된 보관함 외 파일 이름은 로컬 메모리에서만 처리되며 PC 외부로 전송되지 않습니다. 파일 내용(<code>AES-256-GCM</code>)과 파일 이름(<code>AES-SIV</code>)은 업로드 전에 암호화되지만, <strong>수정 시각, 파일 크기, 항목 수, Google 드라이브의 보관함 폴더 이름, <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> 존재 여부는 암호화되지 않습니다</strong>.</li>
+        <li><strong>OAuth 범위 및 비암호화 메타데이터:</strong> 기존 보관함 검색, 폴더 목록 조회, 변경 피드 읽기를 위해 <code>openid</code>, <code>email</code>, <code>https://www.googleapis.com/auth/drive</code> 범위를 요청합니다. 변경 피드에 포함된 보관함 외 파일 이름은 로컬 메모리에서만 처리되며 PC 외부로 전송되지 않습니다. 파일 내용(<code>AES-256-GCM</code>)과 파일 이름(<code>AES-SIV</code>)은 업로드 전에 암호화되지만, <strong>수정 시각, 파일 크기, 항목 수, Google 드라이브의 보관함 폴더 이름, <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> 존재 여부는 암호화되지 않습니다</strong>. CryptDrive가 Google API로부터 수신한 정보의 사용 및 다른 앱으로의 전송은 제한적 사용(Limited Use) 요건을 포함한 <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>를 준수합니다.</li>
         <li><strong>Microsoft Store 무료 다운로드 및 일회성 정식 라이선스 확인:</strong> CryptDrive는 Microsoft Store에서 무료 다운로드로 배포되며, OAuth 연결 키 설정이나 Google 로그인 없이 온라인 읽기 전용 데모 보관함을 바로 체험할 수 있습니다. 본인 보관함은 구매 전 OAuth 연결 키 간단 확인 후 일회성 영구 추가 기능(<code>FullLicense</code>)을 구매하고 Google에 로그인하여 잠금 해제합니다. 구매 및 로컬 라이선스 확인에는 Microsoft Store와 Windows 표준 API(<code>Windows.Services.Store</code>)만 사용하며 개발자 서버는 일절 거치지 않습니다. 결제는 Microsoft Store가 전담하며 개발자에게 결제 정보가 전송되지 않습니다.</li>
         <li><strong>정적 페이지 도달 확인·설정 프롬프트 가져오기 및 데모 보관함 파일(GitHub Pages):</strong> Google 로그인 시 <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code>에 사용자 정보 없는 <code>GET</code> 요청을, 앱에서 설정 가이드를 열 때 <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code>에 <code>HEAD</code> 요청을 보냅니다. 로컬 콜백 인증 후 완료 페이지에 도달할 수 있으면 <code>302</code> 리디렉션하며 표시 언어 코드와 이메일만 URL <code>#</code> 프래그먼트로 전달합니다(서버로 전송되지 않고 브라우저 내에서만 처리 후 주소창에서 즉시 제거됨. 도달 불가 시 로컬 화면 표시). 또한 Google API 설정 마법사에서 ‘프롬프트 복사’를 누르면 최신 일반 텍스트 설정 프롬프트를 가져오기 위해 사용자 정보 없는 HTTPS <code>GET</code> 요청을 <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code>에 보냅니다(도달 불가 시 앱 내장 프롬프트로 자동 폴백). 아울러 구매 전 ‘데모 보관함’을 열 때만 GitHub Pages의 읽기 전용 정적 암호화 샘플 파일(<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>)을 HTTPS <code>GET</code>으로 가져옵니다(사용자 파일이나 개인정보는 전혀 전송되지 않습니다). <code>hinatamaxxx.github.io</code>로의 이러한 요청에 대해서는 GitHub, Inc.가 GitHub 개인정보 처리방침에 따라 표준 HTTP 액세스 로그(IP 주소 등)를 처리하며, 그 외에 개발자는 분석·쿠키·추적을 전혀 사용하지 않습니다.</li>
         <li><strong>향후 클라우드 연동 추가 안내:</strong> 위 통신 대상과 직접 통신 구조는 현재 Google 드라이브 연동에 대한 설명입니다. 향후 업데이트에서 OneDrive 등 다른 클라우드 연동이 추가될 경우 인증이나 네트워크 통신 방식이 변경될 수 있으며, 변경 사항은 업데이트 안내와 개정된 본 방침을 통해 안내합니다.</li>
@@ -761,7 +812,7 @@
     <section class="doc-section">
       <h2>2. PC에 로컬 저장되는 데이터 및 보호</h2>
       <ul class="policy-list">
-        <li><strong>Google 인증 정보 및 API 키:</strong> 계정별 OAuth 토큰은 <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code>에 Windows DPAPI로 암호화 저장됩니다(구버전 <code>google-token.bin</code> 자동 이전). 사용자가 등록한 Google API 키 JSON은 <code>%APPDATA%\CryptDrive\google-client.json</code>에 평문 저장됩니다. 둘 다 외부로 전송되지 않으며 '계정' 탭 오른쪽 상단 <code>⋯</code> 메뉴('로그아웃…' / '계정 제거…' — '계정 제거…'는 Google 드라이브의 암호화 데이터를 유지한 채 로컬 동기화 폴더를 정리함), 앱 제거, 또는 Google 계정 설정에서 삭제할 수 있습니다.</li>
+        <li><strong>Google 인증 정보 및 API 키:</strong> 계정별 OAuth 토큰은 <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code>에 Windows DPAPI로 암호화 저장됩니다(구버전 <code>google-token.bin</code> 자동 이전). 사용자가 등록한 Google API 키 JSON은 <code>%APPDATA%\CryptDrive\google-client.json</code>에 평문 저장됩니다. 둘 다 외부로 전송되지 않으며 '계정' 탭의 각 계정 카드 오른쪽 상단 <code>⋯</code> 메뉴('로그아웃…' / '계정 제거…' — '계정 제거…'는 Google 드라이브의 암호화 데이터를 유지한 채 로컬 동기화 폴더를 정리함), 앱 제거, 또는 Google 계정 설정에서 삭제할 수 있습니다.</li>
         <li><strong>설정 파일 및 동기화 기록:</strong> <code>%APPDATA%\CryptDrive\settings.json</code>에는 보관함 이름, 드라이브 경로, 로컬 폴더 경로, 이메일, 표시/언어 설정이 평문으로 저장됩니다(비밀번호·키 미포함). 동기화 기록(버전, 해시, 충돌 기록)은 <code>%LOCALAPPDATA%\CryptDrive</code>에 DPAPI 암호화 저장됩니다.</li>
         <li><strong>잠금 해제용 키 메타데이터 캐시:</strong> <code>masterkey.cryptomator</code>(비밀번호 없이 복호화 불가)와 <code>vault.cryptomator</code> 사본이 <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code>에 DPAPI 암호화 저장되며 목록에서 보관함을 제거하면 삭제됩니다.</li>
         <li><strong>암호화 검색 색인:</strong> CryptDrive 탐색기 검색 색인은 보관함 키에서 파생된 키로 <code>AES-256-GCM</code> 암호화되어 <code>%LOCALAPPDATA%\CryptDrive\vault-index</code>에 저장됩니다. 잠금 시 메모리에서 즉시 제거되며 보관함 제거·삭제 시 파일도 삭제됩니다.</li>
@@ -775,6 +826,7 @@
         <li><strong>Windows 파일 탐색기 보관함 폴더:</strong> 기본 <code>%USERPROFILE%\CryptDrive</code> 아래 폴더에는 열어본 파일과 '이 장치에 항상 유지'로 지정한 파일이 <strong>복호화된 상태</strong>로 저장됩니다. 그 외 파일은 클라우드 전용 자리 표시자로 남습니다.</li>
         <li><strong>로컬 보호:</strong> 복호화 파일은 Windows 계정 권한으로 보호되지만 별도의 앱 디스크 암호화는 적용되지 않습니다. 다른 사람이 접근할 수 있는 환경에서는 Windows 사용자 계정을 분리하고 '이 PC에서 자동으로 잠금 해제'를 끄며, 사용을 마친 파일은 마우스 오른쪽 버튼 메뉴의 '공간 확보'로 로컬 복사본을 비우고, 자리를 비울 때는 <code>Win+L</code>로 화면을 잠그는 것을 권장합니다.</li>
         <li><strong>파일 열기 및 PC에 저장:</strong> 탐색기 폴더가 연결된 보관함은 해당 폴더에서 온디맨드로 엽니다. 미연결 보관함만 <code>%TEMP%\CryptDrive-open</code>에 읽기 전용 복호화 임시 복사본을 만들며 창을 닫을 때(비정상 종료 시 다음 실행 때) 삭제합니다. 'PC에 저장…'은 선택한 폴더에만 복호화 파일을 씁니다.</li>
+        <li><strong>가상 USB 드라이브 모드(선택 사항・Dokan):</strong> Dokan Library v2를 별도로 설치해 보관함을 가상 USB 드라이브(<code>D:</code>~<code>Z:</code>)로 마운트하면 복호화된 파일이 <code>%USERPROFILE%\CryptDrive</code>에 저장되지 않고 RAM에서 스트리밍 처리됩니다. 기본값은 현재 Windows 사용자 세션(<code>CurrentSession</code>)으로 제한되며, 설정에서 다중 세션 공유를 명시적으로 활성화한 경우 다중 사용자 PC의 다른 로그인 세션에서도 마운트된 드라이브에 접근할 수 있습니다.</li>
       </ul>
     </section>
 
@@ -798,6 +850,7 @@
     <section class="doc-section">
       <h2>6. 문의</h2>
       <p>본 방침 및 개인정보 설계에 대한 문의는 <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">문의 및 의견 양식</a>, <a href="./support.html" data-nav-page="support.html">지원 및 문제 해결 가이드</a> 또는 <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>를 이용해 주세요.</p>
+      <p>문의 페이지를 여는 것만으로는 Google 서버에 자동 연결되지 않으며, 사용자가 직접 외부 Google 폼(운영: Google LLC) 또는 GitHub Issues(운영: GitHub, Inc.)를 통해 제출한 경우에만 해당 서비스의 개인정보 처리방침에 따라 처리되어 지원 및 개선 목적으로 개발자 계정에 전달됩니다.</p>
     </section>
   </div>
 
@@ -819,7 +872,7 @@
       <h2>1. Comunicación de red y alcance de los datos</h2>
       <ul class="policy-list">
         <li><strong>HTTPS directo con la API de Google Drive:</strong> Todos los datos de la bóveda y la comunicación con Google Drive se realizan directamente por HTTPS entre CryptDrive en tu PC y la API oficial de Google Drive, sin servidores intermedios ni programas auxiliares externos.</li>
-        <li><strong>Alcances OAuth y metadatos sin cifrar:</strong> CryptDrive solicita <code>openid</code>, <code>email</code> y <code>https://www.googleapis.com/auth/drive</code> para detectar bóvedas existentes, listar carpetas de destino y leer el historial de cambios (sincronización diferencial). Los nombres de archivos ajenos a la bóveda que aparezcan en el historial de cambios solo se procesan en la memoria local y nunca salen de tu PC. El contenido (<code>AES-256-GCM</code>) y los nombres de archivo (<code>AES-SIV</code>) dentro de la bóveda se cifran antes de subirlos; sin embargo, <strong>las fechas de modificación, el tamaño de los archivos, el número de elementos, el nombre de la carpeta de la bóveda en Google Drive y la presencia de <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> no están cifrados</strong>.</li>
+        <li><strong>Alcances OAuth y metadatos sin cifrar:</strong> CryptDrive solicita <code>openid</code>, <code>email</code> y <code>https://www.googleapis.com/auth/drive</code> para detectar bóvedas existentes, listar carpetas de destino y leer el historial de cambios (sincronización diferencial). Los nombres de archivos ajenos a la bóveda que aparezcan en el historial de cambios solo se procesan en la memoria local y nunca salen de tu PC. El contenido (<code>AES-256-GCM</code>) y los nombres de archivo (<code>AES-SIV</code>) dentro de la bóveda se cifran antes de subirlos; sin embargo, <strong>las fechas de modificación, el tamaño de los archivos, el número de elementos, el nombre de la carpeta de la bóveda en Google Drive y la presencia de <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> no están cifrados</strong>. El uso y la transferencia a cualquier otra aplicación por parte de CryptDrive de la información recibida de las API de Google cumplirán con <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, incluidos los requisitos de Uso Limitado (Limited Use).</li>
         <li><strong>Descarga gratuita en Microsoft Store y comprobación de licencia completa de pago único:</strong> CryptDrive se distribuye gratis en Microsoft Store y te permite probar la Bóveda de demostración de solo lectura obtenida en línea sin configurar clave OAuth ni iniciar sesión en Google; para usar tus propias bóvedas se requiere una comprobación rápida de la clave OAuth antes de comprar y, tras adquirir el complemento duradero de pago único (<code>FullLicense</code>), iniciar sesión con Google para desbloquear todas las funciones. La compra y la verificación local de licencia utilizan únicamente Microsoft Store y la API estándar de Windows (<code>Windows.Services.Store</code>), sin servidores del desarrollador. La facturación la gestiona íntegramente Microsoft Store; el desarrollador no recibe datos de pago.</li>
         <li><strong>Comprobación de páginas estáticas, obtención del prompt y archivos de la Bóveda de demostración (GitHub Pages):</strong> Al iniciar sesión en Google, CryptDrive envía una solicitud HTTP <code>GET</code> sin datos de usuario a <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code>, y al abrir la guía desde la app envía una solicitud HTTP <code>HEAD</code> sin datos de usuario a <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code>. Si la página es accesible tras completarse la devolución local OAuth, el navegador redirige (<code>302</code>) pasando el idioma y el correo únicamente en el fragmento <code>#</code> de la URL (nunca se envía a ningún servidor, se procesa localmente en el navegador y se borra de inmediato de la barra de direcciones; de lo contrario se muestra una página local). Al hacer clic en «Copiar prompt» en el asistente de configuración de Google API, CryptDrive envía una solicitud HTTPS <code>GET</code> sin datos de usuario a <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> para obtener el prompt más reciente en texto plano (con respaldo automático al prompt integrado si no está disponible). Además, solo cuando abres la Bóveda de demostración antes de comprar, CryptDrive descarga archivos de muestra cifrados estáticos <code>.c9r</code> de solo lectura desde GitHub Pages (<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>) mediante HTTPS <code>GET</code> (nunca se envían archivos ni datos personales del usuario). En esas solicitudes a <code>hinatamaxxx.github.io</code>, GitHub, Inc. procesa registros de acceso HTTP estándar (como la dirección IP) conforme a la Declaración de privacidad de GitHub; fuera de ello, el desarrollador no utiliza analíticas, cookies ni rastreo.</li>
         <li><strong>Futuras integraciones en la nube:</strong> Los destinos y el esquema de comunicación directa descritos arriba corresponden a la integración actual con Google Drive. Si futuras actualizaciones añaden compatibilidad con otros servicios en la nube como OneDrive, los mecanismos de autenticación o comunicación de red pueden cambiar; cualquier cambio se anunciará en las notas de la versión y en una Política de privacidad actualizada.</li>
@@ -829,7 +882,7 @@
     <section class="doc-section">
       <h2>2. Datos almacenados localmente en tu PC</h2>
       <ul class="policy-list">
-        <li><strong>Credenciales de Google y clave API:</strong> Los tokens OAuth por cuenta se guardan cifrados con Windows DPAPI en <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;clave&gt;.bin</code> (migración automática desde el antiguo <code>google-token.bin</code>). Tu archivo JSON de cliente de Google API (ID y secreto de cliente) se guarda sin cifrar en <code>%APPDATA%\CryptDrive\google-client.json</code>. Ninguno sale de tu PC; puedes eliminarlos desde el menú <code>⋯</code> en la esquina superior derecha de la pestaña «Cuenta» («Cerrar sesión…» / «Quitar cuenta…», donde «Quitar cuenta…» también limpia las carpetas locales de sincronización dejando intactos los datos cifrados en Google Drive), al desinstalar o desde la configuración de tu Cuenta de Google.</li>
+        <li><strong>Credenciales de Google y clave API:</strong> Los tokens OAuth por cuenta se guardan cifrados con Windows DPAPI en <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;clave&gt;.bin</code> (migración automática desde el antiguo <code>google-token.bin</code>). Tu archivo JSON de cliente de Google API (ID y secreto de cliente) se guarda sin cifrar en <code>%APPDATA%\CryptDrive\google-client.json</code>. Ninguno sale de tu PC; puedes eliminarlos desde el menú <code>⋯</code> en la esquina superior derecha de cada tarjeta de cuenta en la pestaña «Cuenta» («Cerrar sesión…» / «Quitar cuenta…», donde «Quitar cuenta…» también limpia las carpetas locales de sincronización dejando intactos los datos cifrados en Google Drive), al desinstalar o desde la configuración de tu Cuenta de Google.</li>
         <li><strong>Archivo de configuración y registros de sincronización:</strong> <code>%APPDATA%\CryptDrive\settings.json</code> guarda sin cifrar nombres de bóvedas, rutas en Google Drive, rutas locales, correos y preferencias de interfaz (sin contraseñas ni claves). Los registros de sincronización (revisiones, hashes y registros de conflictos) se guardan cifrados con DPAPI en <code>%LOCALAPPDATA%\CryptDrive</code>.</li>
         <li><strong>Caché de metadatos de clave para desbloqueo rápido:</strong> Copias de <code>masterkey.cryptomator</code> (inutilizable sin contraseña) y <code>vault.cryptomator</code> se almacenan en caché cifradas con DPAPI en <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> y se borran al quitar la bóveda de la lista.</li>
         <li><strong>Índice de búsqueda cifrado:</strong> El índice de búsqueda del Explorador de CryptDrive se cifra con <code>AES-256-GCM</code> (clave derivada de la clave de la bóveda) en <code>%LOCALAPPDATA%\CryptDrive\vault-index</code>. Al bloquear se borran las claves y el índice de la memoria; al quitar o eliminar la bóveda se borra el archivo del índice.</li>
@@ -843,6 +896,7 @@
         <li><strong>Carpetas de bóvedas en el Explorador de archivos de Windows:</strong> De forma predeterminada bajo <code>%USERPROFILE%\CryptDrive</code>, los archivos abiertos y los marcados como «Mantener siempre en este dispositivo» permanecen en el disco en <strong>estado descifrado</strong>. El resto son marcadores de posición que solo existen en la nube.</li>
         <li><strong>Protección local:</strong> Los archivos descifrados están protegidos por los permisos de la cuenta de usuario de Windows, sin cifrado de disco adicional por parte de CryptDrive. En equipos accesibles para otras personas, se recomienda usar cuentas de usuario de Windows separadas, mantener desactivado «Desbloquear automáticamente en esta PC», hacer clic derecho en los archivos que ya no necesites y elegir «Liberar espacio», y bloquear la pantalla con <code>Win+L</code> al alejarte.</li>
         <li><strong>Abrir y guardar archivos:</strong> Las bóvedas conectadas a una carpeta del Explorador abren los archivos bajo demanda mediante esa carpeta. Solo las bóvedas no conectadas crean una copia temporal descifrada de solo lectura en <code>%TEMP%\CryptDrive-open</code>, que se borra al cerrar la ventana (o al siguiente inicio tras un cierre inesperado). «Guardar en PC…» escribe archivos descifrados únicamente en la carpeta elegida.</li>
+        <li><strong>Modo de unidad USB virtual (opcional, Dokan):</strong> Si instalas Dokan Library v2 por separado y montas una bóveda como unidad USB virtual (<code>D:</code>–<code>Z:</code>), los archivos descifrados se transmiten en RAM sin guardarse en <code>%USERPROFILE%\CryptDrive</code>. De forma predeterminada, el acceso se limita a la sesión actual del usuario de Windows (<code>CurrentSession</code>); si activas explícitamente el uso compartido entre sesiones en la configuración de una PC multiusuario, otras sesiones iniciadas en esa PC podrán acceder a la unidad montada.</li>
       </ul>
     </section>
 
@@ -866,6 +920,7 @@
     <section class="doc-section">
       <h2>6. Contacto</h2>
       <p>Si tienes preguntas sobre esta política o el diseño de privacidad, utiliza el <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">Formulario de contacto y comentarios</a>, consulta la <a href="./support.html" data-nav-page="support.html">Guía de soporte y solución de problemas</a> o abre un reporte en <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</p>
+      <p>Abrir la página de contacto no realiza ninguna conexión automática con Google; solo cuando envías voluntariamente una consulta mediante el formulario externo de Google (operado por Google LLC) o GitHub Issues (operado por GitHub, Inc.), el contenido se procesa según la política de privacidad de ese servicio y llega a la cuenta del desarrollador para soporte y mejora.</p>
     </section>
   </div>
 
@@ -887,7 +942,7 @@
       <h2>1. Comunicação de rede e escopo dos dados</h2>
       <ul class="policy-list">
         <li><strong>HTTPS direto com a Google Drive API:</strong> Todos os dados do cofre e a comunicação com o Google Drive ocorrem diretamente via HTTPS entre o CryptDrive no seu PC e a API oficial do Google Drive, sem servidores intermediários ou programas auxiliares externos.</li>
-        <li><strong>Escopos OAuth e metadados não criptografados:</strong> O CryptDrive solicita <code>openid</code>, <code>email</code> e <code>https://www.googleapis.com/auth/drive</code> para localizar cofres existentes, listar pastas de destino e ler o feed de alterações (sincronização incremental). Nomes de arquivos fora do cofre presentes no feed de alterações podem passar pela memória local, mas nunca saem do seu PC. O conteúdo (<code>AES-256-GCM</code>) e os nomes de arquivo (<code>AES-SIV</code>) do cofre são criptografados antes do envio; porém, <strong>datas de modificação, tamanhos de arquivo, quantidade de itens, nome da pasta do cofre no Google Drive e a presença de <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> não são criptografados</strong>.</li>
+        <li><strong>Escopos OAuth e metadados não criptografados:</strong> O CryptDrive solicita <code>openid</code>, <code>email</code> e <code>https://www.googleapis.com/auth/drive</code> para localizar cofres existentes, listar pastas de destino e ler o feed de alterações (sincronização incremental). Nomes de arquivos fora do cofre presentes no feed de alterações podem passar pela memória local, mas nunca saem do seu PC. O conteúdo (<code>AES-256-GCM</code>) e os nomes de arquivo (<code>AES-SIV</code>) do cofre são criptografados antes do envio; porém, <strong>datas de modificação, tamanhos de arquivo, quantidade de itens, nome da pasta do cofre no Google Drive e a presença de <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> não são criptografados</strong>. O uso e a transferência pelo CryptDrive para qualquer outro aplicativo das informações recebidas das APIs do Google estarão em conformidade com a <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, incluindo os requisitos de Uso Limitado (Limited Use).</li>
         <li><strong>Download gratuito na Microsoft Store e verificação da licença vitalícia:</strong> O CryptDrive é distribuído gratuitamente na Microsoft Store, onde você pode testar o Cofre de Demonstração somente leitura obtido online sem configurar chave OAuth nem fazer login no Google; para usar seus próprios cofres, é feita uma verificação rápida da chave OAuth antes da compra e, após adquirir o complemento durável de pagamento único (<code>FullLicense</code>), você faz login no Google para liberar todos os recursos. A compra e a verificação local de licença usam exclusivamente a Microsoft Store e a API padrão do Windows (<code>Windows.Services.Store</code>), sem servidores do desenvolvedor. O pagamento é processado inteiramente pela Microsoft Store e nenhum dado de pagamento chega ao desenvolvedor.</li>
         <li><strong>Verificação de páginas estáticas, obtenção do prompt e arquivos do Cofre de Demonstração (GitHub Pages):</strong> Durante o login no Google, o CryptDrive envia um HTTP <code>GET</code> sem dados do usuário para <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code> e, ao abrir o guia dentro do app, envia um HTTP <code>HEAD</code> sem dados do usuário para <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code>. Se a página estiver acessível após o retorno local do OAuth, o navegador redireciona (<code>302</code>) passando o código de idioma e o e-mail apenas no fragmento <code>#</code> da URL (nunca enviado a nenhum servidor, processado localmente no navegador e apagado imediatamente da barra de endereços; caso contrário, é exibida uma página local). Ao clicar em "Copiar prompt" no assistente de configuração da Google API, o CryptDrive envia um HTTPS <code>GET</code> sem dados do usuário para <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> para obter o prompt mais recente em texto simples (recorrendo automaticamente ao prompt embutido se estiver inacessível). Além disso, somente quando você abre o Cofre de Demonstração antes da compra, o CryptDrive baixa arquivos de amostra criptografados estáticos <code>.c9r</code> somente leitura hospedados no GitHub Pages (<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>) via HTTPS <code>GET</code> (nenhum arquivo ou dado pessoal do usuário é enviado). Nessas solicitações a <code>hinatamaxxx.github.io</code>, a GitHub, Inc. processa logs de acesso HTTP padrão (como endereço IP) conforme a Declaração de Privacidade do GitHub; fora isso, o desenvolvedor não usa análises, cookies ou rastreamento.</li>
         <li><strong>Integrações futuras em nuvem:</strong> Os destinos de rede e a comunicação direta descritos acima aplicam-se à integração atual com o Google Drive. Se atualizações futuras adicionarem suporte a outros serviços de nuvem como o OneDrive, os mecanismos de autenticação ou comunicação de rede poderão mudar e serão divulgados nas notas de versão e em uma Política de Privacidade atualizada.</li>
@@ -897,7 +952,7 @@
     <section class="doc-section">
       <h2>2. Dados armazenados localmente no seu PC</h2>
       <ul class="policy-list">
-        <li><strong>Credenciais do Google e chave de API:</strong> Os tokens OAuth por conta são salvos criptografados com Windows DPAPI em <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;chave&gt;.bin</code> (migrados automaticamente do legado <code>google-token.bin</code>). O seu arquivo JSON de cliente da Google API (ID e chave secreta do cliente) fica salvo sem criptografia em <code>%APPDATA%\CryptDrive\google-client.json</code>. Nenhum deles sai do seu PC; você pode removê-los pelo menu <code>⋯</code> no canto superior direito da aba "Conta" ("Sair…" / "Remover conta…", em que "Remover conta…" também limpa as pastas locais de sincronização mantendo intactos os dados criptografados no Google Drive), pela desinstalação ou nas configurações da Conta do Google.</li>
+        <li><strong>Credenciais do Google e chave de API:</strong> Os tokens OAuth por conta são salvos criptografados com Windows DPAPI em <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;chave&gt;.bin</code> (migrados automaticamente do legado <code>google-token.bin</code>). O seu arquivo JSON de cliente da Google API (ID e chave secreta do cliente) fica salvo sem criptografia em <code>%APPDATA%\CryptDrive\google-client.json</code>. Nenhum deles sai do seu PC; você pode removê-los pelo menu <code>⋯</code> no canto superior direito de cada cartão de conta na aba "Conta" ("Sair…" / "Remover conta…", em que "Remover conta…" também limpa as pastas locais de sincronização mantendo intactos os dados criptografados no Google Drive), pela desinstalação ou nas configurações da Conta do Google.</li>
         <li><strong>Configurações e registros de sincronização:</strong> <code>%APPDATA%\CryptDrive\settings.json</code> armazena sem criptografia nomes dos cofres, caminhos no Drive, caminhos de pastas locais, e-mails e preferências de interface (sem senhas ou chaves). Registros de sincronização (revisões, hashes e registros de conflito) são criptografados com DPAPI em <code>%LOCALAPPDATA%\CryptDrive</code>.</li>
         <li><strong>Cache de metadados de chave para desbloqueio rápido:</strong> Cópias de <code>masterkey.cryptomator</code> (inutilizável sem a senha) e <code>vault.cryptomator</code> ficam em cache criptografadas com DPAPI em <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> e são excluídas quando o cofre é removido da lista.</li>
         <li><strong>Índice de pesquisa criptografado:</strong> O índice de pesquisa do Explorador do CryptDrive é criptografado com <code>AES-256-GCM</code> (chave derivada da chave do cofre) em <code>%LOCALAPPDATA%\CryptDrive\vault-index</code>. Bloquear o cofre limpa chaves e índice da memória; remover ou excluir o cofre exclui o arquivo de índice.</li>
@@ -911,6 +966,7 @@
         <li><strong>Pastas do cofre no Explorador de Arquivos do Windows:</strong> Por padrão em <code>%USERPROFILE%\CryptDrive</code>, os arquivos abertos e os marcados como "Sempre manter neste dispositivo" permanecem no disco em <strong>forma descriptografada</strong>. Os demais permanecem como marcadores somente na nuvem até serem abertos.</li>
         <li><strong>Proteção local:</strong> Arquivos descriptografados contam com as permissões da conta de usuário do Windows, sem criptografia adicional de disco pelo CryptDrive. Em ambientes acessíveis a outras pessoas, recomendamos usar contas de usuário do Windows separadas, manter "Desbloquear automaticamente neste PC" desativado, clicar com o botão direito nos arquivos concluídos e escolher "Liberar espaço" para remover cópias locais e bloquear a tela com <code>Win+L</code> ao se ausentar.</li>
         <li><strong>Abrir e salvar arquivos:</strong> Cofres conectados a uma pasta do Explorador abrem arquivos sob demanda por meio dessa pasta. Apenas cofres não conectados criam uma cópia temporária descriptografada somente leitura em <code>%TEMP%\CryptDrive-open</code>, excluída ao fechar a janela (ou na próxima inicialização após falha). "Salvar no PC…" grava arquivos descriptografados somente na pasta escolhida.</li>
+        <li><strong>Modo unidade USB virtual (opcional, Dokan):</strong> Quando você instala o Dokan Library v2 separadamente e monta um cofre como unidade USB virtual (<code>D:</code>–<code>Z:</code>), os arquivos descriptografados são transmitidos em RAM sem gravar cópias em <code>%USERPROFILE%\CryptDrive</code>. Por padrão, a unidade fica restrita à sessão atual do usuário do Windows (<code>CurrentSession</code>); se você habilitar explicitamente o compartilhamento entre sessões nas configurações de um PC multiusuário, outras sessões conectadas nesse PC poderão acessar a unidade montada.</li>
       </ul>
     </section>
 
@@ -934,6 +990,7 @@
     <section class="doc-section">
       <h2>6. Contato</h2>
       <p>Para dúvidas sobre esta política ou o design de privacidade, use o <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">Formulário de contato e feedback</a>, consulte o <a href="./support.html" data-nav-page="support.html">Guia de suporte e solução de problemas</a> ou abra um relato no <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</p>
+      <p>Apenas abrir a página de contato não faz nenhuma conexão automática com o Google; somente quando você envia voluntariamente uma mensagem pelo Formulário Google externo (operado pela Google LLC) ou pelo GitHub Issues (operado pela GitHub, Inc.) o conteúdo é processado conforme a política de privacidade desse serviço e recebido pela conta do desenvolvedor para suporte e melhoria.</p>
     </section>
   </div>
 
@@ -955,7 +1012,7 @@
       <h2>1. Communications réseau et portée des données</h2>
       <ul class="policy-list">
         <li><strong>HTTPS direct avec l’API Google Drive :</strong> Toutes les données des coffres et les échanges avec Google Drive s’effectuent directement en HTTPS entre CryptDrive sur votre PC et l’API officielle Google Drive, sans serveur relais ni logiciel auxiliaire tiers.</li>
-        <li><strong>Champs d’application OAuth et métadonnées non chiffrées :</strong> CryptDrive demande <code>openid</code>, <code>email</code> et <code>https://www.googleapis.com/auth/drive</code> afin de détecter vos coffres existants, lister les dossiers de destination et lire le flux de modifications (synchronisation différentielle). Les noms de fichiers hors coffre présents dans ce flux peuvent transiter en mémoire locale, mais ne quittent jamais votre PC. Le contenu (<code>AES-256-GCM</code>) et les noms de fichiers (<code>AES-SIV</code>) du coffre sont chiffrés avant envoi ; en revanche, <strong>les dates de modification, la taille des fichiers, le nombre d’éléments, le nom du dossier du coffre sur Google Drive ainsi que la présence de <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> ne sont pas chiffrés</strong>.</li>
+        <li><strong>Champs d’application OAuth et métadonnées non chiffrées :</strong> CryptDrive demande <code>openid</code>, <code>email</code> et <code>https://www.googleapis.com/auth/drive</code> afin de détecter vos coffres existants, lister les dossiers de destination et lire le flux de modifications (synchronisation différentielle). Les noms de fichiers hors coffre présents dans ce flux peuvent transiter en mémoire locale, mais ne quittent jamais votre PC. Le contenu (<code>AES-256-GCM</code>) et les noms de fichiers (<code>AES-SIV</code>) du coffre sont chiffrés avant envoi ; en revanche, <strong>les dates de modification, la taille des fichiers, le nombre d’éléments, le nom du dossier du coffre sur Google Drive ainsi que la présence de <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> ne sont pas chiffrés</strong>. L’utilisation et le transfert vers toute autre application par CryptDrive des informations reçues des API Google respecteront la <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, y compris les exigences d’utilisation limitée (Limited Use).</li>
         <li><strong>Téléchargement gratuit sur le Microsoft Store et vérification de licence complète :</strong> CryptDrive est distribué gratuitement sur le Microsoft Store ; vous pouvez essayer le Coffre de démonstration en lecture seule chargé en ligne sans clé OAuth ni connexion Google. Pour vos propres coffres, une vérification rapide de la clé OAuth est effectuée avant l’achat, et la connexion Google ainsi que toutes les fonctions complètes se débloquent après l’achat unique du module durable (<code>FullLicense</code>). L’achat et la vérification locale de licence utilisent exclusivement le Microsoft Store et l’API Windows standard (<code>Windows.Services.Store</code>), sans aucun serveur du développeur. La facturation est entièrement gérée par le Microsoft Store ; aucune donnée de paiement ne parvient au développeur.</li>
         <li><strong>Vérification des pages statiques, récupération du prompt et fichiers du Coffre de démonstration (GitHub Pages) :</strong> Lors de la connexion Google, CryptDrive envoie une requête HTTP <code>GET</code> sans données utilisateur vers <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code>, et à l’ouverture du guide dans l’application une requête HTTP <code>HEAD</code> sans données utilisateur vers <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code>. Si la page est joignable après le rappel local OAuth, le navigateur redirige (<code>302</code>) en plaçant la langue et l’adresse e-mail uniquement dans le fragment <code>#</code> de l’URL (jamais envoyé au serveur, traité localement dans le navigateur puis effacé immédiatement de la barre d’adresse ; sinon une page locale s’affiche). Lorsque vous cliquez sur « Copier le prompt » dans l’assistant Google API, CryptDrive envoie une requête HTTPS <code>GET</code> sans données utilisateur vers <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> pour récupérer le prompt texte le plus récent (avec repli automatique sur le prompt intégré si la page est inaccessible). De plus, uniquement lorsque vous ouvrez le Coffre de démonstration avant l’achat, CryptDrive télécharge des fichiers d’exemple chiffrés statiques <code>.c9r</code> en lecture seule depuis GitHub Pages (<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>) par HTTPS <code>GET</code> (aucun fichier ni donnée personnelle de l’utilisateur n’est jamais envoyé). Pour ces requêtes vers <code>hinatamaxxx.github.io</code>, GitHub, Inc. traite des journaux d’accès HTTP standard (tels que l’adresse IP) selon la Déclaration de confidentialité de GitHub ; en dehors de cela, le développeur n’utilise ni analytique, ni cookies, ni suivi.</li>
         <li><strong>Futures intégrations cloud :</strong> Les destinations réseau et la communication directe décrites ci-dessus s’appliquent à l’intégration Google Drive actuelle. Si de futures mises à jour ajoutent d’autres services cloud comme OneDrive, les mécanismes d’authentification ou de communication réseau peuvent évoluer et seront précisés dans les notes de version ainsi que dans une politique mise à jour.</li>
@@ -965,7 +1022,7 @@
     <section class="doc-section">
       <h2>2. Données stockées localement sur votre PC</h2>
       <ul class="policy-list">
-        <li><strong>Identifiants Google et clé API :</strong> Les jetons OAuth par compte sont chiffrés via Windows DPAPI dans <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;clé&gt;.bin</code> (migration automatique depuis l’ancien <code>google-token.bin</code>). Votre fichier JSON client Google API (ID client et secret) est stocké en clair dans <code>%APPDATA%\CryptDrive\google-client.json</code>. Aucun des deux ne quitte votre PC ; vous pouvez les supprimer via le menu <code>⋯</code> en haut à droite de l’onglet « Compte » (« Se déconnecter… » / « Retirer le compte… », cette dernière option nettoyant aussi les dossiers locaux de synchronisation tout en laissant intactes les données chiffrées sur Google Drive), par désinstallation ou depuis votre compte Google.</li>
+        <li><strong>Identifiants Google et clé API :</strong> Les jetons OAuth par compte sont chiffrés via Windows DPAPI dans <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;clé&gt;.bin</code> (migration automatique depuis l’ancien <code>google-token.bin</code>). Votre fichier JSON client Google API (ID client et secret) est stocké en clair dans <code>%APPDATA%\CryptDrive\google-client.json</code>. Aucun des deux ne quitte votre PC ; vous pouvez les supprimer via le menu <code>⋯</code> en haut à droite de chaque carte de compte dans l’onglet « Compte » (« Se déconnecter… » / « Retirer le compte… », cette dernière option nettoyant aussi les dossiers locaux de synchronisation tout en laissant intactes les données chiffrées sur Google Drive), par désinstallation ou depuis votre compte Google.</li>
         <li><strong>Paramètres et journaux de synchronisation :</strong> <code>%APPDATA%\CryptDrive\settings.json</code> conserve en clair les noms de coffres, chemins Drive, chemins de dossiers locaux, adresses e-mail et préférences d’interface (aucun mot de passe ni clé). Les journaux de synchronisation (révisions, empreintes, conflits) sont chiffrés par DPAPI dans <code>%LOCALAPPDATA%\CryptDrive</code>.</li>
         <li><strong>Cache de métadonnées de clé pour déverrouillage rapide :</strong> Des copies de <code>masterkey.cryptomator</code> (inutilisable sans mot de passe) et <code>vault.cryptomator</code> sont mises en cache chiffrées par DPAPI dans <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> et supprimées dès que le coffre est retiré de la liste.</li>
         <li><strong>Index de recherche chiffré :</strong> L’index de recherche de l’Explorateur CryptDrive est chiffré en <code>AES-256-GCM</code> (clé dérivée de la clé du coffre) dans <code>%LOCALAPPDATA%\CryptDrive\vault-index</code>. Le verrouillage efface clés et index de la mémoire vive ; retirer ou supprimer le coffre efface le fichier d’index.</li>
@@ -979,6 +1036,7 @@
         <li><strong>Dossiers de coffres dans l’Explorateur de fichiers Windows :</strong> Par défaut sous <code>%USERPROFILE%\CryptDrive</code>, les fichiers ouverts et ceux marqués « Toujours conserver sur cet appareil » existent sur disque en <strong>forme déchiffrée</strong>. Les autres restent des espaces réservés uniquement dans le cloud jusqu’à leur ouverture.</li>
         <li><strong>Protection locale :</strong> Les fichiers déchiffrés s’appuient sur les autorisations de compte Windows sans chiffrement de disque supplémentaire par CryptDrive. Si d’autres personnes peuvent accéder au PC, utilisez des comptes Windows séparés, laissez « Déverrouiller automatiquement sur ce PC » désactivé, faites un clic droit → « Libérer de l’espace » sur les fichiers terminés et verrouillez Windows avec <code>Win+L</code> lorsque vous vous absentez.</li>
         <li><strong>Ouverture et enregistrement de fichiers :</strong> Les coffres reliés à un dossier de l’Explorateur ouvrent les fichiers à la demande via ce dossier. Seuls les coffres non reliés créent une copie temporaire déchiffrée en lecture seule dans <code>%TEMP%\CryptDrive-open</code>, supprimée à la fermeture de la fenêtre (ou au démarrage suivant après un arrêt brutal). « Enregistrer sur le PC… » écrit les fichiers déchiffrés uniquement dans le dossier choisi.</li>
+        <li><strong>Mode clé USB virtuelle (facultatif, Dokan) :</strong> Si vous installez séparément Dokan Library v2 et montez un coffre en tant que lecteur USB virtuel (<code>D:</code>–<code>Z:</code>), les fichiers déchiffrés transitent en mémoire vive (RAM) sans être enregistrés dans <code>%USERPROFILE%\CryptDrive</code>. Par défaut, l’accès est restreint à la session utilisateur Windows en cours (<code>CurrentSession</code>) ; si vous activez explicitement le partage inter-sessions dans les paramètres sur un PC multi-utilisateurs, les autres sessions ouvertes sur ce PC peuvent accéder au lecteur monté.</li>
       </ul>
     </section>
 
@@ -1002,6 +1060,7 @@
     <section class="doc-section">
       <h2>6. Contact</h2>
       <p>Pour toute question sur cette politique ou l’architecture de confidentialité, utilisez le <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">Formulaire de contact et commentaires</a>, consultez le <a href="./support.html" data-nav-page="support.html">Guide d’assistance et de dépannage</a> ou ouvrez un ticket sur <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</p>
+      <p>L’ouverture de la page de contact n’établit aucune connexion automatique avec Google ; ce n’est que lorsque vous soumettez volontairement une demande via le formulaire Google externe (exploité par Google LLC) ou GitHub Issues (exploité par GitHub, Inc.) que son contenu est traité selon la politique de confidentialité du service concerné et transmis au compte du développeur à des fins d’assistance et d’amélioration.</p>
     </section>
   </div>
 
@@ -1023,7 +1082,7 @@
       <h2>1. Netzwerkkommunikation &amp; Datenumfang</h2>
       <ul class="policy-list">
         <li><strong>Direktes HTTPS zur Google Drive API:</strong> Alle Tresordaten und Drive-Anfragen laufen direkt per HTTPS zwischen CryptDrive auf Ihrem PC und der offiziellen Google Drive API ohne Relay-Server oder externe Hilfsprogramme.</li>
-        <li><strong>OAuth-Berechtigungen &amp; unverschlüsselte Metadaten:</strong> CryptDrive fordert <code>openid</code>, <code>email</code> und <code>https://www.googleapis.com/auth/drive</code> an, um Tresore zu finden, Ordner aufzulisten und den Änderungsfeed zu lesen. Namen von Nicht-Tresor-Dateien aus dem Änderungsfeed werden nur lokal im Arbeitsspeicher verarbeitet und verlassen niemals Ihren PC. Dateiinhalte (<code>AES-256-GCM</code>) und Dateinamen (<code>AES-SIV</code>) im Tresor werden lokal verschlüsselt; <strong>Änderungszeitstempel, Dateigrößen, Objektanzahlen, der Name des Tresorordners in Drive sowie das Vorhandensein von <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> sind nicht verschlüsselt</strong>.</li>
+        <li><strong>OAuth-Berechtigungen &amp; unverschlüsselte Metadaten:</strong> CryptDrive fordert <code>openid</code>, <code>email</code> und <code>https://www.googleapis.com/auth/drive</code> an, um Tresore zu finden, Ordner aufzulisten und den Änderungsfeed zu lesen. Namen von Nicht-Tresor-Dateien aus dem Änderungsfeed werden nur lokal im Arbeitsspeicher verarbeitet und verlassen niemals Ihren PC. Dateiinhalte (<code>AES-256-GCM</code>) und Dateinamen (<code>AES-SIV</code>) im Tresor werden lokal verschlüsselt; <strong>Änderungszeitstempel, Dateigrößen, Objektanzahlen, der Name des Tresorordners in Drive sowie das Vorhandensein von <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> sind nicht verschlüsselt</strong>. Die Nutzung und die Weitergabe von über Google-APIs empfangenen Informationen an andere Apps durch CryptDrive entsprechen der <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a> einschließlich der Anforderungen zur eingeschränkten Nutzung (Limited Use).</li>
         <li><strong>Kostenloser Microsoft-Store-Download &amp; einmalige Vollversions-Lizenzprüfung:</strong> CryptDrive wird im Microsoft Store kostenlos zum Download bereitgestellt; den online abgerufenen schreibgeschützten Demo-Tresor können Sie ohne OAuth-Schlüssel und ohne Google-Anmeldung testen. Für eigene Tresore erfolgen vor dem Kauf die OAuth-Schlüssel-Kurzprüfung, der Kauf des einmaligen dauerhaften Add-ons (<code>FullLicense</code>) und anschließend die Google-Anmeldung. Kauf und lokale Lizenzprüfung nutzen ausschließlich den Microsoft Store und die Windows-Standard-API (<code>Windows.Services.Store</code>) ohne Entwicklerserver. Zahlungen wickelt allein der Microsoft Store ab; der Entwickler erhält keine Zahlungsdaten.</li>
         <li><strong>Erreichbarkeitsprüfungen, Prompt-Abruf &amp; Demo-Tresor-Dateien (GitHub Pages):</strong> Bei der Google-Anmeldung sendet CryptDrive eine benutzerdatenfreie HTTP-<code>GET</code>-Anfrage an <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code>, beim Öffnen der Anleitung aus der App eine <code>HEAD</code>-Anfrage an <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code>. Ist die Abschlussseite erreichbar, leitet der lokale OAuth-Callback per <code>302</code> weiter und übergibt Sprache und E-Mail ausschließlich im URL-<code>#</code>-Fragment (wird nie an Server gesendet, lokal im Browser verarbeitet und sofort aus der Adresszeile entfernt; andernfalls wird eine lokale Seite angezeigt). Beim Klick auf „Prompt kopieren“ im Google-API-Einrichtungsassistenten sendet CryptDrive zudem eine benutzerdatenfreie HTTPS-<code>GET</code>-Anfrage an <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code>, um den aktuellen Klartext-Einrichtungs-Prompt abzurufen (bei Nichterreichbarkeit erfolgt ein automatischer Rückfall auf den integrierten Prompt). Nur beim Öffnen des Demo-Tresors vor dem Kauf ruft die App zudem schreibgeschützte statische verschlüsselte Beispieldateien (<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>) per HTTPS-<code>GET</code> ab (es werden niemals Nutzerdateien oder persönliche Daten gesendet). Bei diesen Anfragen an <code>hinatamaxxx.github.io</code> verarbeitet GitHub, Inc. standardmäßige HTTP-Zugriffsprotokolle (wie die IP-Adresse) gemäß der GitHub-Datenschutzerklärung; darüber hinaus setzt der Entwickler keinerlei Analysen, Cookies oder Tracking ein.</li>
         <li><strong>Zukünftige Cloud-Integrationen:</strong> Die oben beschriebenen Netzwerkverbindungen gelten für die aktuelle Google-Drive-Integration. Falls künftige Updates Unterstützung für weitere Cloud-Dienste wie OneDrive hinzufügen, können sich Authentifizierungs- oder Kommunikationsmechanismen ändern; dies wird in den Versionshinweisen und einer aktualisierten Datenschutzerklärung bekannt gegeben.</li>
@@ -1033,7 +1092,7 @@
     <section class="doc-section">
       <h2>2. Lokal auf Ihrem PC gespeicherte Daten</h2>
       <ul class="policy-list">
-        <li><strong>Google-Anmeldedaten &amp; API-Schlüssel:</strong> OAuth-Tokens pro Konto werden mit Windows DPAPI verschlüsselt unter <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code> gespeichert (automatische Migration von älterem <code>google-token.bin</code>). Ihre eigene Google-API-Client-JSON liegt unverschlüsselt unter <code>%APPDATA%\CryptDrive\google-client.json</code>. Beide Dateien verlassen nie Ihren PC und lassen sich über das <code>⋯</code>-Menü oben rechts im Tab „Konto“ („Abmelden…“ / „Konto entfernen…“, wobei „Konto entfernen…“ auch lokale Sync-Ordner bereinigt und verschlüsselte Daten auf Google Drive unberührt lässt), durch Deinstallation oder in den Google-Kontoeinstellungen entfernen.</li>
+        <li><strong>Google-Anmeldedaten &amp; API-Schlüssel:</strong> OAuth-Tokens pro Konto werden mit Windows DPAPI verschlüsselt unter <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code> gespeichert (automatische Migration von älterem <code>google-token.bin</code>). Ihre eigene Google-API-Client-JSON liegt unverschlüsselt unter <code>%APPDATA%\CryptDrive\google-client.json</code>. Beide Dateien verlassen nie Ihren PC und lassen sich über das <code>⋯</code>-Menü oben rechts auf der jeweiligen Kontokarte im Tab „Konto“ („Abmelden…“ / „Konto entfernen…“, wobei „Konto entfernen…“ auch lokale Sync-Ordner bereinigt und verschlüsselte Daten auf Google Drive unberührt lässt), durch Deinstallation oder in den Google-Kontoeinstellungen entfernen.</li>
         <li><strong>Einstellungen &amp; Synchronisationsdaten:</strong> <code>%APPDATA%\CryptDrive\settings.json</code> speichert Tresornamen, Drive-Pfade, lokale Ordnerpfade, E-Mail-Adressen und UI-Einstellungen unverschlüsselt (keine Passwörter oder Tresorschlüssel). Synchronisationsprotokolle (Revisionen, Hashes, Konfliktdaten) werden DPAPI-verschlüsselt in <code>%LOCALAPPDATA%\CryptDrive</code> abgelegt.</li>
         <li><strong>Zwischengespeicherte Schlüssel-Metadaten:</strong> Kopien von <code>masterkey.cryptomator</code> (ohne Passwort unbrauchbar) und <code>vault.cryptomator</code> werden DPAPI-verschlüsselt unter <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> gespeichert und beim Entfernen des Tresors gelöscht.</li>
         <li><strong>Verschlüsselter Suchindex:</strong> Der Suchindex des CryptDrive-Explorers wird mit <code>AES-256-GCM</code> (aus dem Tresorschlüssel abgeleiteter Schlüssel) unter <code>%LOCALAPPDATA%\CryptDrive\vault-index</code> gespeichert. Beim Sperren werden Schlüssel und Index aus dem RAM gelöscht; beim Entfernen/Löschen des Tresors wird die Indexdatei gelöscht.</li>
@@ -1047,6 +1106,7 @@
         <li><strong>Windows-Explorer-Tresorordner:</strong> Standardmäßig unter <code>%USERPROFILE%\CryptDrive</code> liegen geöffnete oder als „Immer auf diesem Gerät behalten“ markierte Dateien <strong>entschlüsselt</strong> auf der Festplatte. Alle übrigen Dateien bleiben reine Cloud-Platzhalter.</li>
         <li><strong>Lokaler Schutz:</strong> Entschlüsselte Dateien sind über Windows-Kontorechte geschützt, werden aber von CryptDrive nicht zusätzlich auf Datenträgerebene verschlüsselt. Wenn andere Personen Zugang zum PC haben, empfehlen wir getrennte Windows-Benutzerkonten, das Deaktivieren von „Auf diesem PC automatisch entsperren“, das Freigeben lokaler Kopien per Rechtsklick → „Speicherplatz freigeben“ nach Abschluss der Arbeit sowie das Sperren des Bildschirms mit <code>Win+L</code> beim Verlassen des Platzes.</li>
         <li><strong>Dateien öffnen &amp; speichern:</strong> Verbundene Tresore öffnen Dateien bei Bedarf über den Explorer-Ordner. Nur nicht verbundene Tresore legen eine schreibgeschützte entschlüsselte Kopie unter <code>%TEMP%\CryptDrive-open</code> an, die beim Schließen des Fensters (oder beim nächsten Start nach einem Absturz) gelöscht wird. „Auf PC speichern…“ schreibt entschlüsselte Dateien nur in den gewählten Zielordner.</li>
+        <li><strong>Virtuelles USB-Laufwerk (optional, Dokan):</strong> Wenn Sie Dokan Library v2 separat installieren und einen Tresor als virtuelles USB-Laufwerk (<code>D:</code>–<code>Z:</code>) einbinden, werden entschlüsselte Dateien im Arbeitsspeicher (RAM) gestreamt, ohne sie unter <code>%USERPROFILE%\CryptDrive</code> abzulegen. Standardmäßig ist das Laufwerk auf die aktuelle Windows-Benutzersitzung (<code>CurrentSession</code>) beschränkt; wenn Sie die sitzungsübergreifende Freigabe in den Einstellungen eines Mehrbenutzer-PCs ausdrücklich aktivieren, können auch andere angemeldete Sitzungen auf diesem PC auf das eingebundene Laufwerk zugreifen.</li>
       </ul>
     </section>
 
@@ -1070,6 +1130,7 @@
     <section class="doc-section">
       <h2>6. Kontakt</h2>
       <p>Fragen zu dieser Datenschutzerklärung beantworten das <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">Kontakt- &amp; Feedback-Formular</a>, der <a href="./support.html" data-nav-page="support.html">Support- &amp; Fehlerbehebungsleitfaden</a> oder <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</p>
+      <p>Das bloße Öffnen der Kontaktseite stellt keine automatische Verbindung zu Google her; erst wenn Sie freiwillig eine Anfrage über das externe Google-Formular (betrieben von Google LLC) oder GitHub Issues (betrieben von GitHub, Inc.) absenden, werden die Angaben gemäß der jeweiligen Datenschutzerklärung verarbeitet und für Support und Verbesserungen an das Entwicklerkonto übermittelt.</p>
     </section>
   </div>
 
@@ -1091,7 +1152,7 @@
       <h2>1. Komunikasi Jaringan &amp; Cakupan Data</h2>
       <ul class="policy-list">
         <li><strong>HTTPS langsung ke Google Drive API:</strong> Semua data brankas dan komunikasi Google Drive berlangsung langsung melalui HTTPS antara CryptDrive di PC Anda dan Google Drive API resmi, tanpa server perantara atau program bantu eksternal.</li>
-        <li><strong>Cakupan OAuth &amp; metadata tidak terenkripsi:</strong> CryptDrive meminta <code>openid</code>, <code>email</code>, dan <code>https://www.googleapis.com/auth/drive</code> untuk menemukan brankas yang ada, mencantumkan folder tujuan, dan membaca umpan perubahan (sinkronisasi diferensial). Nama file non-brankas pada umpan perubahan hanya diproses di memori lokal dan tidak pernah meninggalkan PC Anda. Isi file (<code>AES-256-GCM</code>) dan nama file (<code>AES-SIV</code>) dienkripsi sebelum diunggah; namun, <strong>waktu modifikasi, ukuran file, jumlah item, nama folder brankas di Google Drive, serta keberadaan <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> tidak dienkripsi</strong>.</li>
+        <li><strong>Cakupan OAuth &amp; metadata tidak terenkripsi:</strong> CryptDrive meminta <code>openid</code>, <code>email</code>, dan <code>https://www.googleapis.com/auth/drive</code> untuk menemukan brankas yang ada, mencantumkan folder tujuan, dan membaca umpan perubahan (sinkronisasi diferensial). Nama file non-brankas pada umpan perubahan hanya diproses di memori lokal dan tidak pernah meninggalkan PC Anda. Isi file (<code>AES-256-GCM</code>) dan nama file (<code>AES-SIV</code>) dienkripsi sebelum diunggah; namun, <strong>waktu modifikasi, ukuran file, jumlah item, nama folder brankas di Google Drive, serta keberadaan <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> tidak dienkripsi</strong>. Penggunaan dan transfer informasi yang diterima CryptDrive dari Google API ke aplikasi lain mematuhi <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, termasuk persyaratan Penggunaan Terbatas (Limited Use).</li>
         <li><strong>Unduhan gratis Microsoft Store &amp; verifikasi lisensi penuh sekali beli:</strong> CryptDrive didistribusikan secara gratis di Microsoft Store sehingga Anda dapat mencoba Brankas Demo hanya-baca yang diambil secara online tanpa penyiapan kunci OAuth atau login Google; untuk brankas milik sendiri, diperlukan pemeriksaan cepat kunci OAuth sebelum pembelian dan login Google setelah membeli add-on permanen sekali bayar (<code>FullLicense</code>). Pembelian dan verifikasi lisensi lokal hanya menggunakan Microsoft Store dan API standar Windows (<code>Windows.Services.Store</code>) tanpa server developer. Penagihan ditangani sepenuhnya oleh Microsoft Store; tidak ada data pembayaran yang dikirim ke developer.</li>
         <li><strong>Pemeriksaan halaman statis, pengambilan prompt &amp; file Brankas Demo (GitHub Pages):</strong> Saat login Google, CryptDrive mengirim HTTP <code>GET</code> tanpa data pengguna ke <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code>, dan saat membuka panduan dari dalam aplikasi ia mengirim HTTP <code>HEAD</code> tanpa data pengguna ke <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code>. Jika dapat dijangkau setelah callback lokal OAuth selesai, browser dialihkan (<code>302</code>) dengan bahasa tampilan dan email hanya pada fragmen <code>#</code> URL (tidak pernah dikirim ke server, diproses secara lokal di browser, lalu segera dihapus dari bilah alamat; jika tidak terjangkau, halaman lokal ditampilkan). Saat Anda mengeklik "Salin prompt" di wizard penyiapan Google API, CryptDrive mengirim HTTPS <code>GET</code> tanpa data pengguna ke <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> untuk mengambil prompt teks biasa terbaru (otomatis kembali ke prompt bawaan jika tidak dapat dijangkau). Selain itu, hanya ketika Anda membuka Brankas Demo sebelum membeli, CryptDrive mengambil file sampel terenkripsi statis <code>.c9r</code> hanya-baca dari GitHub Pages (<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>) melalui HTTPS <code>GET</code> (tidak ada file atau data pribadi pengguna yang pernah dikirim). Untuk permintaan ke <code>hinatamaxxx.github.io</code> tersebut, GitHub, Inc. memproses log akses HTTP standar (seperti alamat IP) berdasarkan Pernyataan Privasi GitHub; selain itu, developer tidak menggunakan analitik, cookie, atau pelacakan apa pun.</li>
         <li><strong>Integrasi Cloud Mendatang:</strong> Tujuan jaringan dan mekanisme komunikasi langsung di atas berlaku untuk integrasi Google Drive saat ini. Jika pembaruan mendatang menambahkan dukungan layanan cloud lain seperti OneDrive, mekanisme autentikasi atau komunikasi jaringan dapat berubah dan akan diumumkan dalam catatan rilis serta Kebijakan Privasi yang diperbarui.</li>
@@ -1101,7 +1162,7 @@
     <section class="doc-section">
       <h2>2. Data yang Disimpan Secara Lokal di PC Anda</h2>
       <ul class="policy-list">
-        <li><strong>Kredensial Google &amp; kunci API:</strong> Token OAuth per akun disimpan terenkripsi dengan Windows DPAPI di <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;kunci&gt;.bin</code> (dimigrasikan otomatis dari <code>google-token.bin</code> lama). File JSON klien Google API milik Anda (ID dan rahasia klien) disimpan dalam teks biasa di <code>%APPDATA%\CryptDrive\google-client.json</code>. Keduanya tidak pernah meninggalkan PC Anda dan dapat dihapus melalui menu <code>⋯</code> kanan atas di tab "Akun" ("Logout…" / "Hapus akun…", di mana "Hapus akun…" juga membersihkan folder sinkronisasi lokal sambil membiarkan data terenkripsi di Google Drive tetap utuh), pencopotan pemasangan, atau pengaturan Akun Google.</li>
+        <li><strong>Kredensial Google &amp; kunci API:</strong> Token OAuth per akun disimpan terenkripsi dengan Windows DPAPI di <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;kunci&gt;.bin</code> (dimigrasikan otomatis dari <code>google-token.bin</code> lama). File JSON klien Google API milik Anda (ID dan rahasia klien) disimpan dalam teks biasa di <code>%APPDATA%\CryptDrive\google-client.json</code>. Keduanya tidak pernah meninggalkan PC Anda dan dapat dihapus melalui menu <code>⋯</code> di kanan atas setiap kartu akun di tab "Akun" ("Logout…" / "Hapus akun…", di mana "Hapus akun…" juga membersihkan folder sinkronisasi lokal sambil membiarkan data terenkripsi di Google Drive tetap utuh), pencopotan pemasangan, atau pengaturan Akun Google.</li>
         <li><strong>Pengaturan &amp; catatan sinkronisasi:</strong> <code>%APPDATA%\CryptDrive\settings.json</code> menyimpan nama brankas, jalur Drive, jalur folder lokal, alamat email, dan preferensi antarmuka dalam teks biasa (tanpa kata sandi atau kunci brankas). Catatan sinkronisasi (revisi, hash, catatan konflik) disimpan terenkripsi dengan DPAPI di <code>%LOCALAPPDATA%\CryptDrive</code>.</li>
         <li><strong>Cache metadata kunci untuk pembukaan cepat:</strong> Salinan <code>masterkey.cryptomator</code> (tidak dapat didekripsi tanpa kata sandi) dan <code>vault.cryptomator</code> disimpan terenkripsi DPAPI di <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> dan dihapus saat brankas dihapus dari daftar.</li>
         <li><strong>Indeks pencarian terenkripsi:</strong> Indeks pencarian CryptDrive Explorer dienkripsi dengan <code>AES-256-GCM</code> (kunci diturunkan dari kunci brankas) di <code>%LOCALAPPDATA%\CryptDrive\vault-index</code>. Mengunci brankas menghapus kunci dan indeks dari memori; menghapus brankas akan menghapus file indeks.</li>
@@ -1115,6 +1176,7 @@
         <li><strong>Folder brankas Windows File Explorer:</strong> Secara default berada di bawah <code>%USERPROFILE%\CryptDrive</code>; file yang dibuka dan file yang diatur ke "Selalu simpan di perangkat ini" tersimpan di disk dalam <strong>bentuk terdekripsi</strong>. File lainnya tetap berupa placeholder khusus cloud hingga dibuka.</li>
         <li><strong>Perlindungan lokal:</strong> File terdekripsi dilindungi oleh izin akun pengguna Windows tanpa enkripsi disk tambahan dari CryptDrive. Di lingkungan yang dapat diakses orang lain, gunakan akun pengguna Windows terpisah, matikan "Buka kunci otomatis di PC ini", klik kanan file yang sudah selesai digunakan lalu pilih "Kosongkan ruang", dan kunci layar dengan <code>Win+L</code> saat meninggalkan PC.</li>
         <li><strong>Membuka &amp; menyimpan file:</strong> Brankas yang terhubung ke folder Explorer membuka file sesuai permintaan melalui folder tersebut. Hanya brankas yang tidak terhubung yang membuat salinan sementara terdekripsi hanya-baca di <code>%TEMP%\CryptDrive-open</code>, yang dihapus saat jendela ditutup (atau pada peluncuran berikutnya setelah crash). "Simpan ke PC…" hanya menulis file terdekripsi ke tujuan yang Anda pilih.</li>
+        <li><strong>Mode Drive USB Virtual (opsional, Dokan):</strong> Saat Anda memasang Dokan Library v2 secara terpisah dan memasang brankas sebagai drive USB virtual (<code>D:</code>–<code>Z:</code>), file terdekripsi dialirkan di RAM tanpa menyimpan salinan ke <code>%USERPROFILE%\CryptDrive</code>. Secara default, akses dibatasi pada sesi pengguna Windows saat ini (<code>CurrentSession</code>); jika Anda secara eksplisit mengaktifkan berbagi lintas sesi di pengaturan pada PC multipengguna, sesi lain yang masuk di PC tersebut dapat mengakses drive yang terpasang.</li>
       </ul>
     </section>
 
@@ -1138,6 +1200,7 @@
     <section class="doc-section">
       <h2>6. Kontak</h2>
       <p>Untuk pertanyaan mengenai kebijakan ini atau desain privasi, gunakan <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">Formulir Kontak &amp; Masukan</a>, lihat <a href="./support.html" data-nav-page="support.html">Panduan Dukungan &amp; Pemecahan Masalah</a>, atau buat laporan di <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</p>
+      <p>Membuka halaman kontak tidak membuat koneksi otomatis ke Google; hanya saat Anda secara sukarela mengirimkan pertanyaan melalui Google Formulir eksternal (dioperasikan oleh Google LLC) atau GitHub Issues (dioperasikan oleh GitHub, Inc.) konten tersebut diproses sesuai kebijakan privasi layanan terkait dan diterima oleh akun developer untuk dukungan dan perbaikan.</p>
     </section>
   </div>
 
@@ -1159,7 +1222,7 @@
       <h2>1. ปลายทางการสื่อสารและขอบเขตข้อมูล</h2>
       <ul class="policy-list">
         <li><strong>HTTPS โดยตรงกับ Google Drive API:</strong> ข้อมูลตู้นิรภัยและการเชื่อมต่อ Google Drive ทั้งหมดสื่อสารผ่าน HTTPS โดยตรงระหว่าง CryptDrive บนพีซีของคุณกับ Google Drive API อย่างเป็นทางการ โดยไม่ผ่านเซิร์ฟเวอร์กลางหรือโปรแกรมเสริมภายนอกใดๆ</li>
-        <li><strong>ขอบเขตสิทธิ์ OAuth และเมตาดาต้าที่ไม่ได้เข้ารหัส:</strong> CryptDrive ขอสิทธิ์ <code>openid</code>, <code>email</code> และ <code>https://www.googleapis.com/auth/drive</code> เพื่อค้นหาตู้นิรภัยที่มีอยู่ แสดงรายการโฟลเดอร์ปลายทาง และอ่านฟีดการเปลี่ยนแปลง (การซิงค์ส่วนต่าง) ชื่อไฟล์ที่อยู่นอกตู้นิรภัยซึ่งปรากฏในฟีดการเปลี่ยนแปลงอาจถูกประมวลผลในหน่วยความจำของพีซี แต่จะไม่ถูกส่งออกนอกเครื่อง เนื้อหาไฟล์ (<code>AES-256-GCM</code>) และชื่อไฟล์ (<code>AES-SIV</code>) ในตู้นิรภัยจะถูกเข้ารหัสก่อนอัปโหลด แต่ <strong>วันเวลาแก้ไข ขนาดไฟล์ จำนวนรายการ ชื่อโฟลเดอร์ตู้นิรภัยบน Google Drive และการมีอยู่ของไฟล์ <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> จะไม่ได้รับการเข้ารหัส</strong></li>
+        <li><strong>ขอบเขตสิทธิ์ OAuth และเมตาดาต้าที่ไม่ได้เข้ารหัส:</strong> CryptDrive ขอสิทธิ์ <code>openid</code>, <code>email</code> และ <code>https://www.googleapis.com/auth/drive</code> เพื่อค้นหาตู้นิรภัยที่มีอยู่ แสดงรายการโฟลเดอร์ปลายทาง และอ่านฟีดการเปลี่ยนแปลง (การซิงค์ส่วนต่าง) ชื่อไฟล์ที่อยู่นอกตู้นิรภัยซึ่งปรากฏในฟีดการเปลี่ยนแปลงอาจถูกประมวลผลในหน่วยความจำของพีซี แต่จะไม่ถูกส่งออกนอกเครื่อง เนื้อหาไฟล์ (<code>AES-256-GCM</code>) และชื่อไฟล์ (<code>AES-SIV</code>) ในตู้นิรภัยจะถูกเข้ารหัสก่อนอัปโหลด แต่ <strong>วันเวลาแก้ไข ขนาดไฟล์ จำนวนรายการ ชื่อโฟลเดอร์ตู้นิรภัยบน Google Drive และการมีอยู่ของไฟล์ <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> จะไม่ได้รับการเข้ารหัส</strong> การใช้และการถ่ายโอนข้อมูลไปยังแอปอื่นใดที่ CryptDrive ได้รับจาก Google API จะปฏิบัติตาม <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a> รวมถึงข้อกำหนดการใช้งานแบบจำกัด (Limited Use)</li>
         <li><strong>ดาวน์โหลดฟรีจาก Microsoft Store และการตรวจสอบสิทธิ์เวอร์ชันเต็มแบบซื้อขาด:</strong> CryptDrive แจกจ่ายให้ดาวน์โหลดฟรีบน Microsoft Store โดยสามารถทดลองใช้ตู้นิรภัยตัวอย่างแบบอ่านอย่างเดียวผ่านอินเทอร์เน็ตได้ทันทีโดยไม่ต้องตั้งค่าคีย์ OAuth หรือลงชื่อเข้าใช้ Google หากต้องการใช้งานตู้นิรภัยของตนเอง จะมีการตรวจสอบคีย์ OAuth เบื้องต้นก่อนซื้อ และปลดล็อกการลงชื่อเข้าใช้ Google รวมถึงฟีเจอร์ทั้งหมดหลังซื้อส่วนเสริมถาวรแบบจ่ายครั้งเดียว (<code>FullLicense</code>) การซื้อและการตรวจสอบสิทธิ์ภายในเครื่องใช้เฉพาะ Microsoft Store และ Windows API มาตรฐาน (<code>Windows.Services.Store</code>) โดยไม่ผ่านเซิร์ฟเวอร์ของนักพัฒนา การชำระเงินทั้งหมดดำเนินการโดย Microsoft Store และไม่มีข้อมูลการชำระเงินส่งถึงนักพัฒนา</li>
         <li><strong>การตรวจสอบหน้าคงที่ การดึงพรอมต์ตั้งค่า และไฟล์ตู้นิรภัยตัวอย่าง (GitHub Pages):</strong> ระหว่างการลงชื่อเข้าใช้ Google แอปจะส่งคำขอ HTTP <code>GET</code> ที่ไม่มีข้อมูลผู้ใช้ไปยัง <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code> และเมื่อเปิดคู่มือจากในแอปจะส่งคำขอ HTTP <code>HEAD</code> ที่ไม่มีข้อมูลผู้ใช้ไปยัง <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code> หากเข้าถึงหน้าดังกล่าวได้หลังจบ local callback ของ OAuth เบราว์เซอร์จะเปลี่ยนเส้นทาง (<code>302</code>) โดยส่งรหัสภาษาและอีเมลเฉพาะในส่วน <code>#</code> fragment ของ URL เท่านั้น (ไม่ถูกส่งไปยังเซิร์ฟเวอร์ ประมวลผลในเบราว์เซอร์แล้วลบทิ้งจากแถบที่อยู่ทันที หากเข้าถึงไม่ได้จะแสดงหน้าภายในเครื่องแทน) เมื่อคุณกด "คัดลอกพรอมต์" ในตัวช่วยตั้งค่า Google API แอปจะส่ง HTTPS <code>GET</code> ที่ไม่มีข้อมูลผู้ใช้ไปยัง <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> เพื่อดึงพรอมต์ข้อความล่าสุด (หากเข้าถึงไม่ได้จะสลับใช้พรอมต์ในตัวแอปอัตโนมัติ) นอกจากนี้ เฉพาะเมื่อคุณเปิดตู้นิรภัยตัวอย่างก่อนซื้อ แอปจะดึงไฟล์ตัวอย่างเข้ารหัสแบบคงที่ <code>.c9r</code> แบบอ่านอย่างเดียวจาก GitHub Pages (<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>) ผ่าน HTTPS <code>GET</code> (ไม่มีการส่งไฟล์หรือข้อมูลส่วนบุคคลของผู้ใช้) สำหรับคำขอไปยัง <code>hinatamaxxx.github.io</code> เหล่านี้ GitHub, Inc. จะประมวลผลบันทึกการเข้าถึง HTTP มาตรฐาน (เช่น ที่อยู่ IP) ตามคำแถลงความเป็นส่วนตัวของ GitHub นอกเหนือจากนั้น นักพัฒนาไม่ใช้ระบบวิเคราะห์ คุกกี้ หรือการติดตามใดๆ</li>
         <li><strong>การเพิ่มบริการคลาวด์ในอนาคต:</strong> ปลายทางการเชื่อมต่อและกลไกการสื่อสารโดยตรงข้างต้นใช้กับการเชื่อมต่อ Google Drive ในปัจจุบัน หากการอัปเดตในอนาคตเพิ่มการรองรับบริการคลาวด์อื่น เช่น OneDrive กลไกการยืนยันตัวตนหรือการสื่อสารเครือข่ายอาจเปลี่ยนแปลงได้ และจะแจ้งให้ทราบในบันทึกการอัปเดตพร้อมนโยบายความเป็นส่วนตัวฉบับปรับปรุง</li>
@@ -1169,7 +1232,7 @@
     <section class="doc-section">
       <h2>2. ข้อมูลที่จัดเก็บภายในพีซีและวิธีปกป้อง</h2>
       <ul class="policy-list">
-        <li><strong>ข้อมูลรับรอง Google และคีย์ API:</strong> โทเค็น OAuth แยกตามบัญชีจะถูกเข้ารหัสด้วย Windows DPAPI และเก็บไว้ที่ <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code> (โอนย้ายอัตโนมัติจาก <code>google-token.bin</code> รุ่นเก่า) ไฟล์ JSON คีย์เชื่อมต่อ Google API ของคุณ (Client ID และ Client Secret) เก็บแบบไม่เข้ารหัสที่ <code>%APPDATA%\CryptDrive\google-client.json</code> ทั้งสองไฟล์ไม่เคยถูกส่งออกนอกเครื่อง และสามารถลบได้ผ่านเมนู <code>⋯</code> มุมขวาบนของแท็บ "บัญชี" ("ออกจากระบบ…" / "ลบบัญชี…" โดย "ลบบัญชี…" จะจัดเก็บโฟลเดอร์ซิงค์ในเครื่องให้เรียบร้อยโดยไม่แตะต้องข้อมูลเข้ารหัสบน Google Drive) การถอนการติดตั้ง หรือเพิกถอนสิทธิ์ในการตั้งค่าบัญชี Google</li>
+        <li><strong>ข้อมูลรับรอง Google และคีย์ API:</strong> โทเค็น OAuth แยกตามบัญชีจะถูกเข้ารหัสด้วย Windows DPAPI และเก็บไว้ที่ <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;key&gt;.bin</code> (โอนย้ายอัตโนมัติจาก <code>google-token.bin</code> รุ่นเก่า) ไฟล์ JSON คีย์เชื่อมต่อ Google API ของคุณ (Client ID และ Client Secret) เก็บแบบไม่เข้ารหัสที่ <code>%APPDATA%\CryptDrive\google-client.json</code> ทั้งสองไฟล์ไม่เคยถูกส่งออกนอกเครื่อง และสามารถลบได้ผ่านเมนู <code>⋯</code> มุมขวาบนของแต่ละการ์ดบัญชีในแท็บ "บัญชี" ("ออกจากระบบ…" / "ลบบัญชี…" โดย "ลบบัญชี…" จะจัดเก็บโฟลเดอร์ซิงค์ในเครื่องให้เรียบร้อยโดยไม่แตะต้องข้อมูลเข้ารหัสบน Google Drive) การถอนการติดตั้ง หรือเพิกถอนสิทธิ์ในการตั้งค่าบัญชี Google</li>
         <li><strong>ไฟล์การตั้งค่าและบันทึกการซิงค์:</strong> <code>%APPDATA%\CryptDrive\settings.json</code> เก็บชื่อตู้นิรภัย พาธบน Drive พาธโฟลเดอร์ในเครื่อง อีเมล และการตั้งค่าหน้าจอแบบไม่เข้ารหัส (ไม่มีรหัสผ่านหรือคีย์) บันทึกการซิงค์ (เวอร์ชัน แฮช บันทึกความขัดแย้ง) ถูกเข้ารหัสด้วย DPAPI ใน <code>%LOCALAPPDATA%\CryptDrive</code></li>
         <li><strong>แคชเมตาดาต้าคีย์เพื่อการปลดล็อกที่รวดเร็ว:</strong> สำเนาของ <code>masterkey.cryptomator</code> (ไม่สามารถถอดรหัสได้หากไม่มีรหัสผ่าน) และ <code>vault.cryptomator</code> จะถูกแคชแบบเข้ารหัส DPAPI ที่ <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> และถูกลบเมื่อนำตู้นิรภัยออกจากรายการ</li>
         <li><strong>ดัชนีการค้นหาแบบเข้ารหัส:</strong> ดัชนีค้นหาของ CryptDrive Explorer เข้ารหัสด้วย <code>AES-256-GCM</code> (ใช้คีย์ที่แปลงจากคีย์ตู้นิรภัย) เก็บไว้ที่ <code>%LOCALAPPDATA%\CryptDrive\vault-index</code> เมื่อล็อกตู้นิรภัย คีย์และดัชนีในหน่วยความจำจะถูกล้างทันที และไฟล์ดัชนีจะถูกลบเมื่อนำตู้นิรภัยออกหรือลบตู้นิรภัย</li>
@@ -1183,6 +1246,7 @@
         <li><strong>โฟลเดอร์ตู้นิรภัยใน Windows File Explorer:</strong> ค่าเริ่มต้นอยู่ที่ <code>%USERPROFILE%\CryptDrive</code> โดยไฟล์ที่คุณเปิดดูและไฟล์ที่ตั้งค่า "เก็บไว้บนอุปกรณ์นี้เสมอ" จะอยู่ในดิสก์ใน<strong>สภาพที่ถอดรหัสแล้ว</strong> ส่วนไฟล์อื่นจะคงอยู่เป็นไฟล์ตัวยึด (placeholder) บนคลาวด์เท่านั้นจนกว่าจะเปิดใช้</li>
         <li><strong>การปกป้องภายในเครื่อง:</strong> ไฟล์ที่ถอดรหัสแล้วได้รับการปกป้องตามสิทธิ์บัญชีผู้ใช้ Windows โดย CryptDrive ไม่ได้เข้ารหัสดิสก์เพิ่มเติม หากใช้งานในสภาพแวดล้อมที่ผู้อื่นอาจเข้าถึงพีซีได้ แนะนำให้แยกบัญชีผู้ใช้ Windows ปิด "ปลดล็อกอัตโนมัติบนพีซีนี้" คลิกขวาที่ไฟล์ที่ใช้เสร็จแล้วเลือก "เพิ่มพื้นที่ว่าง" เพื่อลบสำเนาในเครื่อง และล็อกหน้าจอด้วย <code>Win+L</code> เมื่อลุกจากโต๊ะ</li>
         <li><strong>การเปิดและบันทึกไฟล์:</strong> ตู้นิรภัยที่เชื่อมต่อกับโฟลเดอร์ Explorer จะดึงและเปิดไฟล์ตามความต้องการผ่านโฟลเดอร์นั้น เฉพาะตู้นิรภัยที่ไม่ได้เชื่อมต่อเท่านั้นที่จะสร้างสำเนาชั่วคราวแบบอ่านอย่างเดียวที่ถอดรหัสแล้วไว้ใน <code>%TEMP%\CryptDrive-open</code> และลบทิ้งเมื่อปิดหน้าต่าง (หรือเมื่อเปิดแอปครั้งถัดไปหลังปิดผิดปกติ) คำสั่ง "บันทึกลงพีซี…" จะเขียนไฟล์ที่ถอดรหัสแล้วไปยังปลายทางที่คุณเลือกเท่านั้น</li>
+        <li><strong>โหมดไดรฟ์ USB เสมือน (ทางเลือก・Dokan):</strong> เมื่อคุณติดตั้ง Dokan Library v2 แยกต่างหากและเมานต์ตู้นิรภัยเป็นไดรฟ์ USB เสมือน (<code>D:</code>–<code>Z:</code>) ไฟล์ที่ถอดรหัสแล้วจะถูกสตรีมผ่านหน่วยความจำ (RAM) โดยไม่บันทึกสำเนาลงใน <code>%USERPROFILE%\CryptDrive</code> ค่าเริ่มต้นจะจำกัดการเข้าถึงไว้เฉพาะเซสชันผู้ใช้ Windows ปัจจุบัน (<code>CurrentSession</code>) แต่หากคุณเปิดใช้งานการแชร์ข้ามเซสชันในการตั้งค่าบนพีซีที่มีผู้ใช้หลายคน เซสชันอื่นที่ลงชื่อเข้าใช้อยู่บนพีซีเครื่องนั้นจะสามารถเข้าถึงไดรฟ์ที่เมานต์ไว้ได้</li>
       </ul>
     </section>
 
@@ -1206,6 +1270,7 @@
     <section class="doc-section">
       <h2>6. ติดต่อสอบถาม</h2>
       <p>หากมีข้อสงสัยเกี่ยวกับนโยบายนี้หรือการออกแบบด้านความเป็นส่วนตัว โปรดใช้ <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">แบบฟอร์มติดต่อและข้อเสนอแนะ</a> ดู <a href="./support.html" data-nav-page="support.html">คู่มือการสนับสนุนและการแก้ปัญหา</a> หรือเปิดหัวข้อใน <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a></p>
+      <p>การเปิดหน้าติดต่อสอบถามเพียงอย่างเดียวจะไม่เชื่อมต่อกับ Google โดยอัตโนมัติ เฉพาะเมื่อคุณส่งข้อความด้วยตนเองผ่าน Google ฟอร์มภายนอก (ดำเนินการโดย Google LLC) หรือ GitHub Issues (ดำเนินการโดย GitHub, Inc.) เท่านั้น ข้อมูลที่ส่งจะถูกประมวลผลตามนโยบายความเป็นส่วนตัวของบริการนั้นและส่งมายังบัญชีนักพัฒนาเพื่อการสนับสนุนและปรับปรุงแอป</p>
     </section>
   </div>
 
@@ -1227,7 +1292,7 @@
       <h2>1. Giao tiếp mạng &amp; phạm vi dữ liệu</h2>
       <ul class="policy-list">
         <li><strong>HTTPS trực tiếp với Google Drive API:</strong> Mọi dữ liệu kho lưu trữ và giao tiếp Google Drive đều chạy trực tiếp qua HTTPS giữa CryptDrive trên PC của bạn và Google Drive API chính thức, không qua máy chủ trung gian hay phần mềm phụ trợ bên ngoài.</li>
-        <li><strong>Phạm vi OAuth &amp; siêu dữ liệu không mã hóa:</strong> CryptDrive yêu cầu <code>openid</code>, <code>email</code> và <code>https://www.googleapis.com/auth/drive</code> để tìm kho lưu trữ hiện có, liệt kê thư mục đích và đọc nguồn cấp thay đổi (đồng bộ gia tăng). Tên tệp ngoài kho lưu trữ xuất hiện trong nguồn cấp thay đổi chỉ được xử lý trong bộ nhớ cục bộ và không bao giờ rời khỏi PC của bạn. Nội dung tệp (<code>AES-256-GCM</code>) và tên tệp (<code>AES-SIV</code>) trong kho lưu trữ được mã hóa trước khi tải lên; tuy nhiên, <strong>thời gian chỉnh sửa, dung lượng tệp, số lượng mục, tên thư mục kho lưu trữ trên Google Drive và sự tồn tại của <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> không được mã hóa</strong>.</li>
+        <li><strong>Phạm vi OAuth &amp; siêu dữ liệu không mã hóa:</strong> CryptDrive yêu cầu <code>openid</code>, <code>email</code> và <code>https://www.googleapis.com/auth/drive</code> để tìm kho lưu trữ hiện có, liệt kê thư mục đích và đọc nguồn cấp thay đổi (đồng bộ gia tăng). Tên tệp ngoài kho lưu trữ xuất hiện trong nguồn cấp thay đổi chỉ được xử lý trong bộ nhớ cục bộ và không bao giờ rời khỏi PC của bạn. Nội dung tệp (<code>AES-256-GCM</code>) và tên tệp (<code>AES-SIV</code>) trong kho lưu trữ được mã hóa trước khi tải lên; tuy nhiên, <strong>thời gian chỉnh sửa, dung lượng tệp, số lượng mục, tên thư mục kho lưu trữ trên Google Drive và sự tồn tại của <code>masterkey.cryptomator</code> / <code>vault.cryptomator</code> không được mã hóa</strong>. Việc CryptDrive sử dụng và chuyển giao cho bất kỳ ứng dụng nào khác các thông tin nhận được từ các API của Google sẽ tuân thủ <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, bao gồm các yêu cầu về Sử dụng có giới hạn (Limited Use).</li>
         <li><strong>Tải miễn phí trên Microsoft Store &amp; xác minh giấy phép mua một lần:</strong> CryptDrive được phân phối miễn phí trên Microsoft Store, cho phép bạn dùng thử Kho lưu trữ dùng thử chỉ đọc lấy trực tuyến mà không cần thiết lập khóa OAuth hay đăng nhập Google; với kho lưu trữ của riêng bạn, ứng dụng yêu cầu kiểm tra nhanh khóa OAuth trước khi mua và mở khóa đăng nhập Google cùng đầy đủ tính năng sau khi mua tiện ích bổ sung vĩnh viễn một lần (<code>FullLicense</code>). Việc mua và xác minh giấy phép cục bộ chỉ dùng Microsoft Store và API chuẩn của Windows (<code>Windows.Services.Store</code>), không qua máy chủ nhà phát triển. Thanh toán do Microsoft Store xử lý hoàn toàn; không có thông tin thanh toán nào gửi tới nhà phát triển.</li>
         <li><strong>Kiểm tra trang tĩnh, lấy câu lệnh thiết lập &amp; tệp Kho lưu trữ dùng thử (GitHub Pages):</strong> Khi đăng nhập Google, CryptDrive gửi yêu cầu HTTP <code>GET</code> không chứa dữ liệu người dùng tới <code>https://hinatamaxxx.github.io/CryptDrive/auth-complete.html</code>, và khi mở hướng dẫn trong ứng dụng sẽ gửi HTTP <code>HEAD</code> không chứa dữ liệu người dùng tới <code>https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html</code>. Nếu truy cập được sau khi hoàn tất callback OAuth cục bộ, trình duyệt chuyển hướng (<code>302</code>) và chỉ đặt mã ngôn ngữ cùng email vào phần đoạn <code>#</code> của URL (không bao giờ gửi lên máy chủ, chỉ xử lý trong trình duyệt rồi xóa ngay khỏi thanh địa chỉ; nếu không kết nối được sẽ hiển thị trang cục bộ). Khi bạn bấm "Sao chép câu lệnh" trong trình hướng dẫn Google API, CryptDrive gửi HTTPS <code>GET</code> không chứa dữ liệu người dùng tới <code>https://hinatamaxxx.github.io/CryptDrive/ai-prompts.json</code> để lấy câu lệnh văn bản mới nhất (tự động dùng câu lệnh tích hợp sẵn nếu không truy cập được). Ngoài ra, chỉ khi bạn mở Kho lưu trữ dùng thử trước khi mua, CryptDrive mới tải các tệp mẫu mã hóa tĩnh <code>.c9r</code> chỉ đọc từ GitHub Pages (<code>https://hinatamaxxx.github.io/CryptDrive/demo-vault/</code>) qua HTTPS <code>GET</code> (không bao giờ gửi tệp hay dữ liệu cá nhân của người dùng). Đối với các yêu cầu tới <code>hinatamaxxx.github.io</code> này, GitHub, Inc. xử lý nhật ký truy cập HTTP tiêu chuẩn (như địa chỉ IP) theo Tuyên bố Quyền riêng tư của GitHub; ngoài ra, nhà phát triển không sử dụng phân tích, cookie hay theo dõi.</li>
         <li><strong>Tích hợp đám mây trong tương lai:</strong> Các đích mạng và cơ chế kết nối trực tiếp nêu trên áp dụng cho tích hợp Google Drive hiện tại. Nếu các bản cập nhật sau bổ sung dịch vụ đám mây khác như OneDrive, cơ chế xác thực hoặc giao tiếp mạng có thể thay đổi và sẽ được công bố trong ghi chú phát hành cùng Chính sách quyền riêng tư cập nhật.</li>
@@ -1237,7 +1302,7 @@
     <section class="doc-section">
       <h2>2. Dữ liệu lưu cục bộ trên PC của bạn</h2>
       <ul class="policy-list">
-        <li><strong>Thông tin xác thực Google &amp; khóa API:</strong> Token OAuth của từng tài khoản được mã hóa bằng Windows DPAPI tại <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;khóa&gt;.bin</code> (tự động chuyển đổi từ <code>google-token.bin</code> cũ). Tệp JSON khách hàng Google API của riêng bạn (Client ID và Client Secret) được lưu dạng văn bản thuần tại <code>%APPDATA%\CryptDrive\google-client.json</code>. Cả hai không bao giờ rời khỏi PC và có thể xóa qua menu <code>⋯</code> góc trên bên phải của tab "Tài khoản" ("Đăng xuất…" / "Xóa tài khoản…", trong đó "Xóa tài khoản…" cũng dọn thư mục đồng bộ cục bộ nhưng giữ nguyên dữ liệu mã hóa trên Google Drive), bằng cách gỡ cài đặt hoặc thu hồi quyền trong Tài khoản Google.</li>
+        <li><strong>Thông tin xác thực Google &amp; khóa API:</strong> Token OAuth của từng tài khoản được mã hóa bằng Windows DPAPI tại <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;khóa&gt;.bin</code> (tự động chuyển đổi từ <code>google-token.bin</code> cũ). Tệp JSON khách hàng Google API của riêng bạn (Client ID và Client Secret) được lưu dạng văn bản thuần tại <code>%APPDATA%\CryptDrive\google-client.json</code>. Cả hai không bao giờ rời khỏi PC và có thể xóa qua menu <code>⋯</code> góc trên bên phải của từng thẻ tài khoản trong tab "Tài khoản" ("Đăng xuất…" / "Xóa tài khoản…", trong đó "Xóa tài khoản…" cũng dọn thư mục đồng bộ cục bộ nhưng giữ nguyên dữ liệu mã hóa trên Google Drive), bằng cách gỡ cài đặt hoặc thu hồi quyền trong Tài khoản Google.</li>
         <li><strong>Tệp cài đặt &amp; nhật ký đồng bộ:</strong> <code>%APPDATA%\CryptDrive\settings.json</code> lưu tên kho lưu trữ, đường dẫn Drive, đường dẫn thư mục cục bộ, email và tùy chọn giao diện ở dạng văn bản thuần (không chứa mật khẩu hay khóa). Nhật ký đồng bộ (phiên bản, mã băm, bản ghi xung đột) được mã hóa DPAPI trong <code>%LOCALAPPDATA%\CryptDrive</code>.</li>
         <li><strong>Bộ nhớ đệm siêu dữ liệu khóa để mở khóa nhanh:</strong> Bản sao của <code>masterkey.cryptomator</code> (không thể giải mã nếu không có mật khẩu) và <code>vault.cryptomator</code> được lưu đệm mã hóa DPAPI tại <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> và bị xóa khi gỡ kho lưu trữ khỏi danh sách.</li>
         <li><strong>Chỉ mục tìm kiếm mã hóa:</strong> Chỉ mục tìm kiếm của CryptDrive Explorer được mã hóa bằng <code>AES-256-GCM</code> (khóa suy xuất từ khóa kho lưu trữ) tại <code>%LOCALAPPDATA%\CryptDrive\vault-index</code>. Khi khóa kho lưu trữ, khóa và chỉ mục trong bộ nhớ sẽ bị xóa; khi gỡ hoặc xóa kho lưu trữ, tệp chỉ mục cũng bị xóa.</li>
@@ -1251,6 +1316,7 @@
         <li><strong>Thư mục kho lưu trữ trong Windows File Explorer:</strong> Mặc định nằm dưới <code>%USERPROFILE%\CryptDrive</code>; các tệp đã mở và tệp được đặt "Luôn giữ trên thiết bị này" tồn tại trên đĩa ở <strong>trạng thái đã giải mã</strong>. Các tệp còn lại chỉ là tệp giữ chỗ trên đám mây cho đến khi mở.</li>
         <li><strong>Bảo vệ cục bộ:</strong> Tệp đã giải mã dựa trên quyền tài khoản người dùng Windows mà không có lớp mã hóa đĩa bổ sung từ CryptDrive. Ở môi trường người khác có thể tiếp cận PC, hãy dùng tài khoản Windows riêng, tắt "Tự động mở khóa trên PC này", nhấp chuột phải vào tệp đã dùng xong chọn "Giải phóng dung lượng" để xóa bản sao cục bộ và khóa màn hình bằng <code>Win+L</code> khi rời máy.</li>
         <li><strong>Mở &amp; lưu tệp:</strong> Kho lưu trữ đã kết nối thư mục Explorer sẽ mở tệp theo yêu cầu qua thư mục đó. Chỉ những kho chưa kết nối mới tạo bản sao tạm thời đã giải mã chỉ đọc tại <code>%TEMP%\CryptDrive-open</code>, tự xóa khi đóng cửa sổ (hoặc ở lần khởi chạy tiếp theo nếu gặp sự cố). "Lưu về PC…" chỉ ghi tệp đã giải mã vào thư mục bạn chọn.</li>
+        <li><strong>Chế độ ổ USB ảo (tùy chọn, Dokan):</strong> Khi bạn cài đặt riêng Dokan Library v2 và gắn kho lưu trữ như một ổ USB ảo (<code>D:</code>–<code>Z:</code>), tệp đã giải mã được truyền trực tiếp qua RAM mà không lưu vào <code>%USERPROFILE%\CryptDrive</code>. Theo mặc định, ổ đĩa chỉ giới hạn trong phiên người dùng Windows hiện tại (<code>CurrentSession</code>); nếu bạn chủ động bật chia sẻ giữa các phiên trong cài đặt trên PC nhiều người dùng, các phiên đăng nhập khác trên máy đó có thể truy cập ổ đĩa đang gắn.</li>
       </ul>
     </section>
 
@@ -1274,6 +1340,7 @@
     <section class="doc-section">
       <h2>6. Liên hệ</h2>
       <p>Nếu bạn có câu hỏi về chính sách này hoặc thiết kế quyền riêng tư, hãy sử dụng <a href="./contact.html" data-nav-page="contact.html" target="_blank" rel="noopener noreferrer">Biểu mẫu liên hệ &amp; góp ý</a>, xem <a href="./support.html" data-nav-page="support.html">Hướng dẫn hỗ trợ &amp; khắc phục sự cố</a> hoặc mở báo cáo tại <a href="https://github.com/hinatamaxxx/CryptDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</p>
+      <p>Chỉ mở trang liên hệ sẽ không tự động kết nối tới Google; chỉ khi bạn chủ động gửi nội dung qua Google Biểu mẫu bên ngoài (do Google LLC vận hành) hoặc GitHub Issues (do GitHub, Inc. vận hành) thì nội dung đó mới được xử lý theo chính sách quyền riêng tư của dịch vụ tương ứng và chuyển đến tài khoản nhà phát triển để hỗ trợ và cải thiện ứng dụng.</p>
     </section>
   </div>
 </main>
@@ -1294,6 +1361,8 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'cryptdrive-theme-mode';
   var LANG_KEY = 'cryptdrive-lang';
   var TITLES = {
@@ -1362,7 +1431,7 @@
       btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
     });
     var mt = document.getElementById('meta-theme-color');
-    if (mt) { mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5'); }
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
     var mc = document.getElementById('meta-color-scheme');
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
   }
@@ -1397,6 +1466,13 @@
         if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
         window.history.replaceState(null, '', u.pathname + u.search + u.hash);
       } catch (e) {}
+    }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
     }
   }
 

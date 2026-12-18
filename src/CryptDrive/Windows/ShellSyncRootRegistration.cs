@@ -173,7 +173,7 @@ public static class ShellSyncRootRegistration
             {
                 SyncRootManager.Unregister(id);
                 NotifyNavigationPane();
-                Console.WriteLine($"Removed old Explorer registration {id}.");
+                Console.WriteLine($"Removed old Explorer registration {AppLog.Redacted(id)}.");
             }
             catch (Exception error)
             {
@@ -182,9 +182,9 @@ public static class ShellSyncRootRegistration
                 if (RemoveEmptyRegistration(id))
                 {
                     NotifyNavigationPane();
-                    Console.WriteLine($"Removed old empty Explorer registration {id}.");
+                    Console.WriteLine($"Removed old empty Explorer registration {AppLog.Redacted(id)}.");
                 }
-                else Console.Error.WriteLine($"Could not remove old Explorer registration {id}: {error.Message}");
+                else Console.Error.WriteLine($"Could not remove old Explorer registration {AppLog.Redacted(id)}: {AppLog.Describe(error)}");
             }
         }
     }

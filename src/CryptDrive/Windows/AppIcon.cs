@@ -9,15 +9,21 @@ namespace CryptDrive.Windows;
 public static class AppIcon
 {
     private const string IconResource = "CryptDrive.Assets.CryptDrive.ico";
+    private const string DevIconResource = "CryptDrive.Assets.CryptDrive-dev.ico";
+    private const string ExplorerIconResource = "CryptDrive.Assets.CryptDrive-explorer.ico";
+    private const string DevExplorerIconResource = "CryptDrive.Assets.CryptDrive-explorer-dev.ico";
     private static readonly object IconFileGate = new();
 
-    public static Icon Load() => Load("CryptDrive.ico", new Size(32, 32));
+    /// <summary>For the tests: where extracted .ico files are written instead of %LOCALAPPDATA%\CryptDrive.</summary>
+    internal static string? IconFolderForTesting { get; set; }
+
+    public static Icon Load() => Load(Upload.VaultCatalog.IsDevMode ? "CryptDrive-dev.ico" : "CryptDrive.ico", new Size(32, 32));
 
     /// <summary>The notification area uses the small icon size for the current DPI; a scaled 32px image looks blurry there.</summary>
-    public static Icon LoadSmall() => Load("CryptDrive.ico", System.Windows.Forms.SystemInformation.SmallIconSize);
+    public static Icon LoadSmall() => Load(Upload.VaultCatalog.IsDevMode ? "CryptDrive-dev.ico" : "CryptDrive.ico", System.Windows.Forms.SystemInformation.SmallIconSize);
 
     /// <summary>Notification-area icon shown while files are uploading or downloading.</summary>
-    public static Icon LoadSmallSyncing() => Load("CryptDrive-sync.ico", System.Windows.Forms.SystemInformation.SmallIconSize);
+    public static Icon LoadSmallSyncing() => Load(Upload.VaultCatalog.IsDevMode ? "CryptDrive-sync-dev.ico" : "CryptDrive-sync.ico", System.Windows.Forms.SystemInformation.SmallIconSize);
 
     /// <summary>An embedded icon (its file name among the Assets).</summary>
     private static Icon Load(string file, Size size)
@@ -34,41 +40,53 @@ public static class AppIcon
     /// package goes to its private copy of that folder, which Explorer does not see, while the package's folder under
     /// WindowsApps is readable by everyone (and a Store update moves it, registering the cloud folders again with it).
     /// </summary>
-    public static string IconFile
+    public static string IconFile =>
+        MsixPackage.IsStorePackage && Environment.ProcessPath is { } exe
+            ? exe
+            : Upload.VaultCatalog.IsDevMode
+                ? ExtractIconFile(DevIconResource, "CryptDrive-dev.ico")
+                : ExtractIconFile(IconResource, "CryptDrive.ico");
+
+    /// <summary>
+    /// CryptDrive Explorer's folder icon as a file in a fixed place, used by unpackaged builds for taskbar pin
+    /// RelaunchIconResource so pinned Explorer buttons keep the folder icon.
+    /// </summary>
+    public static string ExplorerIconFile => Upload.VaultCatalog.IsDevMode
+        ? ExtractIconFile(DevExplorerIconResource, "CryptDrive-dev-explorer.ico")
+        : ExtractIconFile(ExplorerIconResource, "CryptDrive-explorer.ico");
+
+    private static string ExtractIconFile(string resourceName, string fileName)
     {
-        get
+        var folder = IconFolderForTesting ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CryptDrive");
+        var path = Path.Combine(folder, fileName);
+        using var stream = typeof(AppIcon).Assembly.GetManifestResourceStream(resourceName)
+            ?? throw new InvalidOperationException($"Embedded icon resource '{resourceName}' is missing.");
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        var bytes = memory.ToArray();
+        var updated = false;
+        lock (IconFileGate)
         {
-            if (MsixPackage.IsStorePackage && Environment.ProcessPath is { } exe) return exe;
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CryptDrive", "CryptDrive.ico");
-            using var stream = typeof(AppIcon).Assembly.GetManifestResourceStream(IconResource)!;
-            using var memory = new MemoryStream();
-            stream.CopyTo(memory);
-            var bytes = memory.ToArray();
-            var updated = false;
-            lock (IconFileGate)
+            if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
             {
-                if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
+                Directory.CreateDirectory(folder);
+                var temp = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(fileName)}.{Guid.NewGuid():N}.ico.tmp");
+                try
                 {
-                    var dir = Path.GetDirectoryName(path)!;
-                    Directory.CreateDirectory(dir);
-                    var temp = Path.Combine(dir, $"CryptDrive.{Guid.NewGuid():N}.ico.tmp");
-                    try
-                    {
-                        File.WriteAllBytes(temp, bytes);
-                        File.Move(temp, path, overwrite: true);
-                    }
-                    finally
-                    {
-                        try { if (File.Exists(temp)) File.Delete(temp); }
-                        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-                    }
-                    updated = true;
+                    File.WriteAllBytes(temp, bytes);
+                    File.Move(temp, path, overwrite: true);
                 }
+                finally
+                {
+                    try { if (File.Exists(temp)) File.Delete(temp); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                }
+                updated = true;
             }
-            // Same path, new picture (after an update): let Explorer drop its cached icon.
-            if (updated) SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
-            return path;
         }
+        // Same path, new picture (after an update): let Explorer drop its cached icon.
+        if (updated && IconFolderForTesting is null) SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+        return path;
     }
 
     /// <summary>

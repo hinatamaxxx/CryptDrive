@@ -1,0 +1,4938 @@
+using System.Buffers;
+using System.Collections.Concurrent;
+using System.IO.Pipelines;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using CryptDrive.Upload;
+using CryptDrive.Vault;
+using DokanNet;
+using DokanNet.Logging;
+using Microsoft.Win32;
+using Vanara.PInvoke;
+using DokanFileAccess = DokanNet.FileAccess;
+
+namespace CryptDrive.Windows;
+
+/// <summary>
+/// Zero-local-disk virtual USB drive over <see cref="IVaultBackend"/> using Dokan v2.
+/// Mounts strictly as a drive letter (<c>D:\</c>–<c>Z:\</c>) and streams reads and writes through RAM and
+/// <see cref="Pipe"/> without writing any file data to the local disk.
+/// </summary>
+public sealed class DokanUsbDriveProvider : IDisposable
+{
+    private const string ExplorerDrivesRegistryPath = @"Software\Classes\Applications\Explorer.exe\Drives";
+    private const string ManagedMarkerValueName = "CryptDriveManaged";
+    internal const string OfficialReleasesUrl = "https://github.com/dokan-dev/dokany/releases";
+    private const uint SHCNE_DRIVEADD = 0x00000100;
+    private const uint SHCNE_DRIVEREMOVED = 0x00000080;
+    private const uint SHCNE_UPDATEDIR = 0x00001000;
+    private const uint SHCNE_ASSOCCHANGED = 0x08000000;
+    private const uint SHCNF_PATHW = 0x0005;
+
+    private static int _dokanResolverRegistered;
+
+    static DokanUsbDriveProvider() => EnsureDokanDllImportResolverRegistered();
+
+    private static void EnsureDokanDllImportResolverRegistered()
+    {
+        if (Interlocked.CompareExchange(ref _dokanResolverRegistered, 1, 0) != 0) return;
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(Dokan).Assembly, ResolveDokanNativeLibrary);
+        }
+        catch (InvalidOperationException)
+        {
+            // Resolver was already registered for DokanNet in this process.
+        }
+    }
+
+    internal static IntPtr ResolveDokanNativeLibrary(string libraryName, System.Reflection.Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (libraryName.Equals("dokan2.dll", StringComparison.OrdinalIgnoreCase)
+            || libraryName.Equals("dokan2", StringComparison.OrdinalIgnoreCase))
+        {
+            var systemDll = Path.Combine(Environment.SystemDirectory, "dokan2.dll");
+            return NativeLibrary.Load(systemDll);
+        }
+        return IntPtr.Zero;
+    }
+
+    private static readonly object MountGate = new();
+    private static readonly HashSet<char> ReservedLetters = [];
+    private static readonly ConcurrentDictionary<string, char> ActiveMounts = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, DokanUsbDriveProvider> ActiveProviders = new(StringComparer.Ordinal);
+    private static readonly object ProbeGate = new();
+    private static long _lastProbeTick;
+    private static bool _lastProbeResult;
+    private static bool? _lastObservedDriverAvailable;
+#if !STORE_BUILD
+    private static volatile bool _simulateDriverMissing;
+
+    /// <summary>
+    /// Dev-only toggle (always <see langword="false"/> in <c>STORE_BUILD</c> and packaged Store runs) that simulates
+    /// an environment without Dokan Library v2 installed so uninstalled UI and SyncRoot fallback can be tested.
+    /// </summary>
+    internal static bool SimulateDriverMissing
+    {
+        get => !MsixPackage.HasStoreIdentity && !AppUpdater.IsStoreBuild && _simulateDriverMissing;
+        set
+        {
+            if (MsixPackage.HasStoreIdentity || AppUpdater.IsStoreBuild) return;
+            if (_simulateDriverMissing == value) return;
+            _simulateDriverMissing = value;
+            if (!ObserveDriverAvailability(ComputeLiveDriverAvailability()))
+                MountedDrivesChanged?.Invoke();
+        }
+    }
+#endif
+
+    /// <summary>For unit tests: override whether the Dokan v2 driver is detected on this PC.</summary>
+    internal static readonly AsyncLocal<bool?> DriverInstalledForTesting = new();
+
+    /// <summary>For unit tests: skip writing to HKCU Explorer drive icon registry keys.</summary>
+    internal static readonly AsyncLocal<bool> SkipDriveIconRegistryForTesting = new();
+
+    /// <summary>For unit tests: override the HKCU registry base path used for drive icon registration.</summary>
+    internal static readonly AsyncLocal<string?> DriveIconRegistryBaseForTesting = new();
+
+    /// <summary>For unit tests: override the per-letter DOS-device occupancy probe.</summary>
+    internal static readonly AsyncLocal<Func<char, bool>?> IsDosDeviceOccupiedForTesting = new();
+
+    /// <summary>For unit tests: intercept Dokan mount creation per candidate drive letter without invoking the kernel driver.</summary>
+    internal static readonly AsyncLocal<Func<char, DokanStatus>?> MountDriveForTesting = new();
+
+    internal static bool IsRetryableMountStatus(DokanStatus status) =>
+        status is DokanStatus.DriveLetterError or DokanStatus.MountError or DokanStatus.MountPointError;
+
+    /// <summary>Raised whenever a virtual USB drive mounts or unmounts so the UI updates reactively.</summary>
+    public static event Action? MountedDrivesChanged;
+
+    /// <summary>Raised whenever live Dokan v2 driver availability transitions between available and unavailable.</summary>
+    public static event Action? DriverAvailabilityChanged;
+
+    /// <summary>Whether Dokan Library v2 (<c>dokan2.dll</c> and its kernel driver) is installed and ready.</summary>
+    public static bool IsDriverInstalled
+    {
+        get
+        {
+            if (DriverInstalledForTesting.Value is { } overridden) return overridden;
+            var available = ComputeLiveDriverAvailability();
+            ObserveDriverAvailability(available);
+            return available;
+        }
+    }
+
+    private static bool ComputeLiveDriverAvailability()
+    {
+#if !STORE_BUILD
+        if (SimulateDriverMissing) return false;
+#endif
+        var dll = Path.Combine(Environment.SystemDirectory, "dokan2.dll");
+        if (!File.Exists(dll))
+        {
+            lock (ProbeGate)
+            {
+                _lastProbeTick = 0;
+                _lastProbeResult = false;
+            }
+            return false;
+        }
+        lock (ProbeGate)
+        {
+            var now = Environment.TickCount64;
+            if (_lastProbeTick != 0 && now - _lastProbeTick < 2_000)
+                return _lastProbeResult;
+            var probed = ProbeDriverInstalled();
+            _lastProbeResult = probed;
+            _lastProbeTick = now == 0 ? 1 : now;
+            return probed;
+        }
+    }
+
+    internal static bool ObserveDriverAvailability(bool available)
+    {
+        var changed = false;
+        lock (ProbeGate)
+        {
+            if (_lastObservedDriverAvailable is { } prev)
+            {
+                if (prev != available)
+                {
+                    _lastObservedDriverAvailable = available;
+                    changed = true;
+                }
+            }
+            else
+            {
+                _lastObservedDriverAvailable = available;
+            }
+        }
+        if (changed)
+        {
+            DriverAvailabilityChanged?.Invoke();
+            MountedDrivesChanged?.Invoke();
+        }
+        return changed;
+    }
+
+    private static bool ProbeDriverInstalled()
+    {
+        EnsureDokanDllImportResolverRegistered();
+        try
+        {
+            using var dokan = new Dokan(new NullLogger());
+            return dokan.Version > 0 && dokan.DriverVersion > 0;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>For unit tests: override mounted drive letters per vault ID without mounting a live Dokan drive.</summary>
+    internal static readonly AsyncLocal<IReadOnlyDictionary<string, char>?> MountedLettersForTesting = new();
+
+    /// <summary>For unit tests: override active <see cref="VaultDokanOperations"/> per vault ID without mounting a live Dokan drive.</summary>
+    internal static readonly AsyncLocal<IReadOnlyDictionary<string, VaultDokanOperations>?> OperationsForTesting = new();
+
+    /// <summary>The currently mounted drive letter for <paramref name="vaultId"/>, or <c>null</c> when not mounted.</summary>
+    public static char? MountedLetterFor(string vaultId)
+    {
+        if (MountedLettersForTesting.Value is { } overridden && overridden.TryGetValue(vaultId, out var testLetter))
+            return char.ToUpperInvariant(testLetter);
+        return ActiveMounts.TryGetValue(vaultId, out var letter) ? letter : null;
+    }
+
+    /// <summary>Whether the virtual USB drive for <paramref name="vaultId"/> is currently mounted or still stopping/draining.</summary>
+    public static bool IsMountedOrStopping(string vaultId) =>
+        MountedLetterFor(vaultId) is not null || ActiveProviders.ContainsKey(vaultId);
+
+    /// <summary>
+    /// O(1) in-memory open-file inspection for the mounted virtual USB drive of <paramref name="vaultId"/> (zero Drive API calls).
+    /// </summary>
+    public static FileInUseInfo? FindFileInUse(string vaultId, string? vaultRelativePath = null)
+    {
+        if (OperationsForTesting.Value is { } testOps && testOps.TryGetValue(vaultId, out var ops))
+            return ops.FindFileInUse(MountedLetterFor(vaultId), vaultRelativePath);
+        if (ActiveProviders.TryGetValue(vaultId, out var provider))
+            return provider._operations.FindFileInUse(provider._mountedLetter ?? MountedLetterFor(vaultId), vaultRelativePath);
+        return null;
+    }
+
+    /// <summary>For unit tests: observe <c>SHCNE_UPDATEDIR</c> notifications emitted for virtual USB drive cache invalidations.</summary>
+    internal static readonly AsyncLocal<Action<string>?> DirectoryUpdatedNotificationForTesting = new();
+
+    /// <summary>Invalidates all cached directories on the mounted virtual USB drive for <paramref name="vaultId"/>, if mounted.</summary>
+    public static void InvalidateVaultCache(string vaultId) => InvalidateVaultDirectory(vaultId, null);
+
+    /// <summary>Immediately invalidates <paramref name="vaultRelativeDir"/> (or all directories when null/empty) on the mounted virtual USB drive for <paramref name="vaultId"/> and notifies Windows Explorer.</summary>
+    public static void InvalidateVaultDirectory(string vaultId, string? vaultRelativeDir = null)
+    {
+        if (!ActiveProviders.TryGetValue(vaultId, out var provider)) return;
+        if (string.IsNullOrEmpty(vaultRelativeDir) || vaultRelativeDir is "." or "*")
+        {
+            provider._operations.InvalidateAllDirectories();
+            provider.NotifyDirectoryUpdated();
+        }
+        else
+        {
+            provider._operations.InvalidateSubtree(vaultRelativeDir);
+            provider.NotifyDirectoryUpdated(vaultRelativeDir);
+        }
+    }
+
+    private void NotifyDirectoryUpdated(string? vaultRelativeDir = null)
+    {
+        if (_mountedLetter is not { } letter) return;
+        var root = $"{char.ToUpperInvariant(letter)}:\\";
+        var normalized = string.IsNullOrEmpty(vaultRelativeDir) || vaultRelativeDir is "." or "*"
+            ? ""
+            : NativeVault.Normalize(vaultRelativeDir);
+        var winPath = normalized.Length == 0 ? root : Path.Combine(root, normalized.Replace('/', '\\'));
+        if (DirectoryUpdatedNotificationForTesting.Value is { } observer)
+        {
+            observer(winPath);
+            return;
+        }
+        if (!SkipDriveIconRegistryForTesting.Value && DriveIconRegistryBaseForTesting.Value is null)
+            SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW, winPath, IntPtr.Zero);
+    }
+
+    /// <summary>Whether the mounted virtual USB drive for <paramref name="vaultId"/> has active or committing writes.</summary>
+    public static bool IsVaultTransferring(string vaultId) =>
+        ActiveProviders.TryGetValue(vaultId, out var provider) && provider.IsTransferring;
+
+    /// <summary>Whether any mounted virtual USB drive has active or committing writes.</summary>
+    public static bool AnyTransferring => ActiveProviders.Values.Any(static provider => provider.IsTransferring);
+
+    private static string EffectiveDrivesRegistryPath => DriveIconRegistryBaseForTesting.Value ?? ExplorerDrivesRegistryPath;
+
+    internal static string ExpectedDriveIconValue => $"\"{AppIcon.IconFile}\",0";
+
+    private static bool TryExtractIconFilePath(string value, out string path)
+    {
+        path = "";
+        var trimmed = value.Trim();
+        if (!trimmed.EndsWith(",0", StringComparison.Ordinal)) return false;
+        var part = trimmed[..^2].Trim();
+        if (part.Length >= 2 && part[0] == '"' && part[^1] == '"')
+            part = part[1..^1];
+        if (part.Length == 0 || part.Contains('"')) return false;
+        path = part;
+        return true;
+    }
+
+    private static bool IsOwnedDriveIconValue(string value)
+    {
+        if (!TryExtractIconFilePath(value, out var iconPath))
+            return false;
+        var fileName = Path.GetFileName(iconPath);
+        return string.Equals(fileName, "CryptDrive.exe", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileName, "CryptDrive.ico", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileName, "CryptDrive-dev.ico", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static void RegisterDriveIcon(char letter)
+    {
+        if (SkipDriveIconRegistryForTesting.Value) return;
+        var upper = char.ToUpperInvariant(letter);
+        if (upper is < 'D' or > 'Z') return;
+        try
+        {
+            var expectedIcon = ExpectedDriveIconValue;
+            var keyPath = $@"{EffectiveDrivesRegistryPath}\{upper}";
+            using (var existing = Registry.CurrentUser.OpenSubKey(keyPath))
+            {
+                if (existing is not null)
+                {
+                    if (existing.GetValueNames().Any(n => !string.Equals(n, ManagedMarkerValueName, StringComparison.OrdinalIgnoreCase))
+                        || existing.GetSubKeyNames().Any(n => !string.Equals(n, "DefaultIcon", StringComparison.OrdinalIgnoreCase))
+                        || (!(existing.GetValue(ManagedMarkerValueName) is int marker && marker == 1)
+                            && (existing.ValueCount > 0 || existing.SubKeyCount > 0)))
+                        return;
+                    using var existingIcon = existing.OpenSubKey("DefaultIcon");
+                    if (existingIcon is not null
+                        && (existingIcon.SubKeyCount > 0
+                            || existingIcon.GetValueNames().Any(n => n.Length != 0)
+                            || (existingIcon.GetValue("") is { } raw
+                                && (raw is not string cur || (!string.Equals(cur, expectedIcon, StringComparison.OrdinalIgnoreCase) && !IsOwnedDriveIconValue(cur))))))
+                        return;
+                }
+            }
+            using var letterKey = Registry.CurrentUser.CreateSubKey(keyPath);
+            letterKey.SetValue(ManagedMarkerValueName, 1, RegistryValueKind.DWord);
+            using var iconKey = letterKey.CreateSubKey("DefaultIcon");
+            iconKey.SetValue("", expectedIcon, RegistryValueKind.String);
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Console.Error.WriteLine($"Could not register virtual USB drive icon for {upper}: {AppLog.Describe(error)}");
+        }
+    }
+
+    private static bool RemoveOwnedDriveIconRegistration(RegistryKey drivesKey, string subName)
+    {
+        using (var letterKey = drivesKey.OpenSubKey(subName, writable: true))
+        {
+            if (letterKey is null || !(letterKey.GetValue(ManagedMarkerValueName) is int marker && marker == 1))
+                return false;
+            using (var iconKey = letterKey.OpenSubKey("DefaultIcon", writable: true))
+            {
+                if (iconKey is not null
+                    && iconKey.GetValue("") is string currentIcon
+                    && IsOwnedDriveIconValue(currentIcon))
+                {
+                    iconKey.DeleteValue("", throwOnMissingValue: false);
+                }
+            }
+            using (var iconCheck = letterKey.OpenSubKey("DefaultIcon"))
+            {
+                if (iconCheck is not null && iconCheck.ValueCount == 0 && iconCheck.SubKeyCount == 0)
+                    letterKey.DeleteSubKey("DefaultIcon", throwOnMissingSubKey: false);
+            }
+            letterKey.DeleteValue(ManagedMarkerValueName, throwOnMissingValue: false);
+        }
+        using (var letterCheck = drivesKey.OpenSubKey(subName))
+        {
+            if (letterCheck is not null && letterCheck.ValueCount == 0 && letterCheck.SubKeyCount == 0)
+                drivesKey.DeleteSubKey(subName, throwOnMissingSubKey: false);
+        }
+        return true;
+    }
+
+    internal static void UnregisterDriveIcon(char letter)
+    {
+        if (SkipDriveIconRegistryForTesting.Value) return;
+        var upper = char.ToUpperInvariant(letter);
+        if (upper is < 'D' or > 'Z') return;
+        try
+        {
+            using var drivesKey = Registry.CurrentUser.OpenSubKey(EffectiveDrivesRegistryPath, writable: true);
+            if (drivesKey is null) return;
+            RemoveOwnedDriveIconRegistration(drivesKey, upper.ToString());
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Console.Error.WriteLine($"Could not remove virtual USB drive icon for {upper}: {AppLog.Describe(error)}");
+        }
+    }
+
+    /// <summary>
+    /// Removes stale per-user Explorer drive icon registrations created by CryptDrive (<c>CryptDriveManaged == 1</c>)
+    /// for drive letters that are not currently mounted (e.g. left behind after an abrupt crash). Never touches keys
+    /// without <c>CryptDriveManaged == 1</c> and removes only owned values/empty keys.
+    /// </summary>
+    public static void CleanupStaleDriveIcons() => CleanupStaleDriveIcons(Kernel32.GetLogicalDrives() | QueryDosDeviceOccupiedMask());
+
+    internal static void CleanupStaleDriveIcons(uint logicalDrivesMask)
+    {
+        if (SkipDriveIconRegistryForTesting.Value) return;
+        try
+        {
+            using var drivesKey = Registry.CurrentUser.OpenSubKey(EffectiveDrivesRegistryPath, writable: true);
+            if (drivesKey is null) return;
+            var activeLetters = ActiveMounts.Values.ToHashSet();
+            var removedAny = false;
+            foreach (var subName in drivesKey.GetSubKeyNames())
+            {
+                if (subName.Length != 1) continue;
+                var upper = char.ToUpperInvariant(subName[0]);
+                if (upper is < 'D' or > 'Z') continue;
+                if (activeLetters.Contains(upper)) continue;
+                if ((logicalDrivesMask & (1u << (upper - 'A'))) != 0) continue;
+                if (RemoveOwnedDriveIconRegistration(drivesKey, subName))
+                    removedAny = true;
+            }
+            if (removedAny && DriveIconRegistryBaseForTesting.Value is null)
+                SHChangeNotify(SHCNE_ASSOCCHANGED, 0, null, IntPtr.Zero);
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Console.Error.WriteLine($"Could not clean up stale virtual USB drive icons: {AppLog.Describe(error)}");
+        }
+    }
+
+    private const int ErrorInsufficientBuffer = 122;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern void SHChangeNotify(uint wEventId, uint uFlags, string? dwItem1, IntPtr dwItem2);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern uint QueryDosDeviceW(string lpDeviceName, [Out] char[] lpTargetPath, int ucchMax);
+
+    internal static bool IsDosDeviceOccupiedResult(uint resultLength, int lastError) =>
+        resultLength != 0 || lastError == ErrorInsufficientBuffer;
+
+    internal static bool IsDosDeviceOccupied(char letter)
+    {
+        var upper = char.ToUpperInvariant(letter);
+        if (upper is < 'A' or > 'Z') return false;
+        if (IsDosDeviceOccupiedForTesting.Value is { } probe)
+            return probe(upper);
+        var buffer = new char[260];
+        return QueryDosDeviceOccupied(upper, buffer);
+    }
+
+    private static bool QueryDosDeviceOccupied(char upper, char[] buffer)
+    {
+        var len = QueryDosDeviceW($"{upper}:", buffer, buffer.Length);
+        return IsDosDeviceOccupiedResult(len, len == 0 ? Marshal.GetLastWin32Error() : 0);
+    }
+
+    internal static uint QueryDosDeviceOccupiedMask()
+    {
+        uint mask = 0;
+        var overrideProbe = IsDosDeviceOccupiedForTesting.Value;
+        char[]? buffer = overrideProbe is null ? new char[260] : null;
+        for (var letter = 'D'; letter <= 'Z'; letter++)
+        {
+            var occupied = overrideProbe is not null
+                ? overrideProbe(letter)
+                : QueryDosDeviceOccupied(letter, buffer!);
+            if (occupied) mask |= 1u << (letter - 'A');
+        }
+        return mask;
+    }
+
+    /// <summary>
+    /// Picks a free drive letter in <c>'D'..'Z'</c> given a Win32 logical drives bitmask (bit 0 = A, bit 25 = Z).
+    /// Uses <paramref name="preferred"/> when it is a valid free letter in <c>'D'..'Z'</c>; otherwise scans <c>'Z'</c> down to <c>'D'</c>.
+    /// </summary>
+    public static char PickFreeDriveLetter(string? preferred, uint logicalDrivesBitmask)
+    {
+        if (TryNormalizeLetter(preferred) is { } wanted && IsLetterFree(wanted, logicalDrivesBitmask))
+            return wanted;
+        for (var letter = 'Z'; letter >= 'D'; letter--)
+            if (IsLetterFree(letter, logicalDrivesBitmask))
+                return letter;
+        throw new IOException(Loc.T("空きドライブ文字（D:〜Z:）がありません。"));
+    }
+
+    /// <summary>Picks a free drive letter on this PC excluding both OS drives and active CryptDrive USB mounts.</summary>
+    public static char PickFreeDriveLetter(string? preferred = null) =>
+        PickFreeDriveLetter(preferred, CurrentOccupiedDriveMask());
+
+    private static uint CurrentOccupiedDriveMask()
+    {
+        lock (MountGate) return CurrentOccupiedDriveMaskUnlocked();
+    }
+
+    private static bool IsLetterFree(char letter, uint mask) =>
+        letter is >= 'D' and <= 'Z' && (mask & (1u << (letter - 'A'))) == 0;
+
+    internal static char? TryNormalizeLetter(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim().TrimEnd('\\', ':');
+        if (trimmed.Length != 1) return null;
+        var upper = char.ToUpperInvariant(trimmed[0]);
+        return upper is >= 'D' and <= 'Z' ? upper : null;
+    }
+
+    private readonly IVaultBackend _vault;
+    private readonly string _vaultId;
+    private readonly string _displayName;
+    private readonly string? _preferredDriveLetter;
+    private readonly bool _allowOtherSessions;
+    private readonly CancellationTokenSource _refreshStop = new();
+    private readonly CancellationTokenSource _stop = new();
+    private readonly VaultDokanOperations _operations;
+    private readonly object _stopLock = new();
+    private Dokan? _dokan;
+    private DokanInstance? _instance;
+    private Task? _refreshTask;
+    private Task? _stopTask;
+    private char? _mountedLetter;
+    private int _started;
+    private int _stopped;
+
+    public DokanUsbDriveProvider(IVaultBackend vault, string vaultId, string displayName, string? preferredDriveLetter = null,
+        Func<CancellationToken, Task<(long Total, long Free)?>>? quotaProvider = null, bool allowOtherSessions = false)
+    {
+        _vault = vault ?? throw new ArgumentNullException(nameof(vault));
+        _vaultId = vaultId ?? throw new ArgumentNullException(nameof(vaultId));
+        _displayName = string.IsNullOrWhiteSpace(displayName) ? "CryptDrive" : displayName;
+        _preferredDriveLetter = preferredDriveLetter;
+        _allowOtherSessions = allowOtherSessions;
+        _operations = new VaultDokanOperations(_vault, _displayName, _stop.Token, _vaultId, quotaProvider);
+    }
+
+    internal DokanOptions EffectiveMountOptions => _allowOtherSessions
+        ? DokanOptions.RemovableDrive
+        : DokanOptions.RemovableDrive | DokanOptions.CurrentSession;
+
+    /// <summary>The mounted drive letter (e.g. <c>'Z'</c>), or <c>null</c> when not mounted.</summary>
+    public char? MountedLetter => _mountedLetter;
+
+    /// <summary>The mounted drive root (e.g. <c>"Z:\\"</c>), or <c>null</c> when not mounted.</summary>
+    public string? MountPoint => _mountedLetter is { } letter ? $"{letter}:\\" : null;
+
+    /// <summary>Whether this virtual USB drive has any active or committing write sessions.</summary>
+    public bool IsTransferring => _operations.HasActiveWrites;
+
+    /// <summary>Whether the underlying Dokan mount instance is currently running.</summary>
+    public bool IsFileSystemRunning
+    {
+        get
+        {
+            if (_instance is not { } inst) return false;
+            try { return inst.IsFileSystemRunning(); }
+            catch (ObjectDisposedException) { return false; }
+            catch (Exception) { return false; }
+        }
+    }
+
+    /// <summary>Mounts the vault as a removable virtual USB drive so Windows 11 Explorer displays it in the top-level left navigation pane (below PC / above Network) just like a physical external USB drive, isolated to the current session by default or shared across sessions when <see cref="_allowOtherSessions"/> is enabled.</summary>
+    public void Start()
+    {
+        EnsureDokanDllImportResolverRegistered();
+        if (Interlocked.Exchange(ref _started, 1) != 0)
+            throw new InvalidOperationException("DokanUsbDriveProvider has already been started.");
+        if (Volatile.Read(ref _stopped) != 0)
+            throw new ObjectDisposedException(nameof(DokanUsbDriveProvider));
+
+        var triedMask = 0u;
+        while (true)
+        {
+            char letter;
+            lock (MountGate)
+            {
+                letter = PickFreeDriveLetter(_preferredDriveLetter, CurrentOccupiedDriveMaskUnlocked() | triedMask);
+                ReservedLetters.Add(letter);
+            }
+
+            var mountPoint = $"{letter}:\\";
+            var mounted = false;
+            var iconRegistered = false;
+            try
+            {
+                if (MountDriveForTesting.Value is { } testMount)
+                {
+                    var status = testMount(letter);
+                    if (status != DokanStatus.Success)
+                    {
+                        if (IsRetryableMountStatus(status))
+                        {
+                            lock (MountGate) ReservedLetters.Remove(letter);
+                            triedMask |= 1u << (letter - 'A');
+                            continue;
+                        }
+                        throw new IOException($"Dokan mount failed ({status}).");
+                    }
+                }
+                else
+                {
+                    _dokan = new Dokan(new NullLogger());
+                    _instance = new DokanInstanceBuilder(_dokan)
+                        .ConfigureLogger(() => new NullLogger())
+                        .ConfigureOptions(options =>
+                        {
+                            options.MountPoint = mountPoint;
+                            // RemovableDrive makes Windows 11 Explorer display the virtual USB drive in the top-level left
+                            // navigation pane (below PC / above Network) like a physical external USB drive, combined with
+                            // CurrentSession by default (or session-wide RemovableDrive when UsbAllowOtherSessions is enabled).
+                            options.Options = EffectiveMountOptions;
+                            // Keep multi-threaded IRP dispatch enabled so overlapping CopyFileEx reads run in parallel.
+                            options.SingleThread = false;
+                            options.TimeOut = TimeSpan.FromMinutes(2);
+                        })
+                        .Build(_operations);
+                }
+                mounted = true;
+
+                // Register Explorer drive icon ONLY after mount succeeds so a failed/contended mount
+                // never overwrites or deletes another app's (e.g. PlainDrive's) drive icon registry key.
+                RegisterDriveIcon(letter);
+                iconRegistered = true;
+
+                _mountedLetter = letter;
+                ActiveMounts[_vaultId] = letter;
+                ActiveProviders[_vaultId] = this;
+                if (!SkipDriveIconRegistryForTesting.Value && DriveIconRegistryBaseForTesting.Value is null)
+                {
+                    SHChangeNotify(SHCNE_DRIVEADD, SHCNF_PATHW, mountPoint, IntPtr.Zero);
+                    SHChangeNotify(SHCNE_ASSOCCHANGED, 0, null, IntPtr.Zero);
+                }
+                _refreshTask = Task.Run(() => RefreshLoopAsync(_refreshStop.Token));
+                MountedDrivesChanged?.Invoke();
+                if (TryNormalizeLetter(_preferredDriveLetter) is { } preferred && preferred != letter)
+                    Console.WriteLine($"{AppLog.Redacted(_vaultId)}: preferred virtual USB drive letter {preferred}: is occupied; mounted on {letter}: instead.");
+                Console.WriteLine($"{AppLog.Redacted(_vaultId)} is mounted as virtual USB drive {letter}:.");
+                return;
+            }
+            catch (DokanException error) when (!mounted && IsRetryableMountStatus(error.ErrorStatus))
+            {
+                lock (MountGate) ReservedLetters.Remove(letter);
+                triedMask |= 1u << (letter - 'A');
+                try { _instance?.Dispose(); } catch (Exception) { }
+                _instance = null;
+                try { _dokan?.Dispose(); } catch (Exception) { }
+                _dokan = null;
+                Console.Error.WriteLine($"{AppLog.Redacted(_vaultId)}: virtual USB mount contention on {letter}: ({AppLog.Describe(error)}); trying next drive letter.");
+            }
+            catch
+            {
+                if (_refreshTask is not null)
+                {
+                    try { _refreshStop.Cancel(); } catch (ObjectDisposedException) { }
+                }
+                if (iconRegistered)
+                    UnregisterDriveIcon(letter);
+                if ((mounted || iconRegistered) && !SkipDriveIconRegistryForTesting.Value && DriveIconRegistryBaseForTesting.Value is null)
+                {
+                    SHChangeNotify(SHCNE_DRIVEREMOVED, SHCNF_PATHW, mountPoint, IntPtr.Zero);
+                    SHChangeNotify(SHCNE_ASSOCCHANGED, 0, null, IntPtr.Zero);
+                }
+                lock (MountGate) ReservedLetters.Remove(letter);
+                ActiveMounts.TryRemove(_vaultId, out _);
+                ActiveProviders.TryRemove(new KeyValuePair<string, DokanUsbDriveProvider>(_vaultId, this));
+                _mountedLetter = null;
+                try { _instance?.Dispose(); } catch (Exception) { }
+                _instance = null;
+                try { _dokan?.Dispose(); } catch (Exception) { }
+                _dokan = null;
+                throw;
+            }
+        }
+    }
+
+    private static uint CurrentOccupiedDriveMaskUnlocked()
+    {
+        var mask = Kernel32.GetLogicalDrives() | QueryDosDeviceOccupiedMask();
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            if (drive.Name.Length > 0 && char.ToUpperInvariant(drive.Name[0]) is >= 'A' and <= 'Z' and var c)
+                mask |= 1u << (c - 'A');
+        }
+        foreach (var c in ActiveMounts.Values)
+            if (c is >= 'A' and <= 'Z') mask |= 1u << (c - 'A');
+        foreach (var c in ReservedLetters)
+            if (c is >= 'A' and <= 'Z') mask |= 1u << (c - 'A');
+        return mask;
+    }
+
+    private async Task RefreshLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+
+            try
+            {
+                var changed = await _vault.ChangedDirectoriesAsync(ct).ConfigureAwait(false);
+                if (changed is null)
+                {
+                    _operations.InvalidateAllDirectories();
+                    NotifyDirectoryUpdated();
+                }
+                else if (changed.Count > 0)
+                {
+                    foreach (var dir in changed) _operations.InvalidateSubtree(dir);
+                    NotifyDirectoryUpdated(changed.Count == 1 ? changed.First() : null);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"{AppLog.Redacted(_vaultId)}: virtual USB drive refresh failed: {AppLog.Describe(error)}");
+            }
+        }
+    }
+
+    /// <summary>Unmounts the virtual USB drive, lets in-flight commits finish, drains all tasks, and releases RAM buffers.</summary>
+    public Task StopAsync()
+    {
+        lock (_stopLock)
+        {
+            if (_stopTask is null || _stopTask.IsFaulted)
+            {
+                Volatile.Write(ref _stopped, 1);
+                _stopTask = StopCoreAsync();
+            }
+            return _stopTask;
+        }
+    }
+
+    private async Task StopCoreAsync()
+    {
+        var letter = _mountedLetter;
+
+        // 1. Stop the 15s background refresh loop first.
+        try { await _refreshStop.CancelAsync().ConfigureAwait(false); }
+        catch (ObjectDisposedException) { }
+
+        // 2. Unmount the drive letter from Dokan FIRST so in-flight Cleanup commits can finish normally.
+        if (_instance is { } instance)
+        {
+            Exception? unmountFailure = null;
+            try { await Task.Run(() => instance.Dispose()).ConfigureAwait(false); }
+            catch (Exception error)
+            {
+                unmountFailure = error;
+                Console.Error.WriteLine($"{AppLog.Redacted(_vaultId)}: Dokan instance dispose failed: {AppLog.Describe(error)}");
+            }
+
+            var stillRunning = false;
+            try { stillRunning = instance.IsFileSystemRunning(); }
+            catch (ObjectDisposedException) { stillRunning = false; }
+            catch (Exception error)
+            {
+                unmountFailure ??= error;
+                stillRunning = true;
+            }
+
+            if (unmountFailure is not null || stillRunning)
+            {
+                // Keep _instance and active ownership intact until unmount is confirmed so backend keys are not wiped prematurely.
+                var reason = unmountFailure ?? new IOException($"{AppLog.Redacted(_vaultId)}: virtual USB drive is still running after unmount.");
+                throw new BridgeTeardownException([reason]);
+            }
+            _instance = null;
+        }
+
+        // 3. Cancel remaining operations after unmount and drain all tasks to completion before backend keys are wiped.
+        try { await _stop.CancelAsync().ConfigureAwait(false); }
+        catch (ObjectDisposedException) { }
+
+        if (_refreshTask is { } refresh)
+        {
+            try { await refresh.ConfigureAwait(false); }
+            catch (OperationCanceledException error) when (Cancellation.IsRequested(error, _refreshStop.Token)) { }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"{AppLog.Redacted(_vaultId)}: virtual USB drive refresh loop ended with error: {AppLog.Describe(error)}");
+            }
+        }
+
+        await _operations.DrainAndDisposeAsync().ConfigureAwait(false);
+
+        if (_dokan is { } dokan)
+        {
+            _dokan = null;
+            try { dokan.Dispose(); }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"{AppLog.Redacted(_vaultId)}: Dokan dispose failed: {AppLog.Describe(error)}");
+            }
+        }
+
+        _mountedLetter = null;
+        var removed = ActiveMounts.TryRemove(_vaultId, out _);
+        ActiveProviders.TryRemove(new KeyValuePair<string, DokanUsbDriveProvider>(_vaultId, this));
+        if (letter is { } c)
+        {
+            try { UnregisterDriveIcon(c); }
+            finally { lock (MountGate) ReservedLetters.Remove(c); }
+            var occupiedNow = ((Kernel32.GetLogicalDrives() | QueryDosDeviceOccupiedMask()) & (1u << (c - 'A'))) != 0;
+            if (!occupiedNow && !SkipDriveIconRegistryForTesting.Value && DriveIconRegistryBaseForTesting.Value is null)
+            {
+                SHChangeNotify(SHCNE_DRIVEREMOVED, SHCNF_PATHW, $"{c}:\\", IntPtr.Zero);
+                SHChangeNotify(SHCNE_ASSOCCHANGED, 0, null, IntPtr.Zero);
+            }
+        }
+        if (removed || letter is not null)
+        {
+            Console.WriteLine($"{AppLog.Redacted(_vaultId)} unmounted virtual USB drive.");
+            MountedDrivesChanged?.Invoke();
+        }
+        _refreshStop.Dispose();
+        _stop.Dispose();
+    }
+
+    public void Dispose()
+    {
+        var task = StopAsync();
+        if (task.IsCompletedSuccessfully) return;
+        if (SynchronizationContext.Current is not null)
+            Task.Run(() => task).GetAwaiter().GetResult();
+        else
+            task.GetAwaiter().GetResult();
+    }
+}
+
+/// <summary>
+/// Zero-local-disk <see cref="IDokanOperations"/> adapter over <see cref="IVaultBackend"/>.
+/// Exposed internally so unit tests can exercise all file-system semantics directly against a real
+/// <see cref="NativeVaultBackend"/> with or without a kernel mount.
+/// </summary>
+internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
+{
+    internal const int RamBufferThreshold = 16 * 1024 * 1024;
+    /// <summary>NT kernel <c>STATUS_INSUFFICIENT_RESOURCES</c> (<c>0xC000009A</c>; not named in DokanNet's enum).</summary>
+    internal const NtStatus StatusInsufficientResources = (NtStatus)0xC000009AL;
+    private const int PipeDrainChunkSize = 256 * 1024;
+    private const long PipePauseThreshold = 32 * 1024 * 1024;
+    private const long PipeResumeThreshold = 16 * 1024 * 1024;
+    private const int MaxReorderBytes = 16 * 1024 * 1024;
+    private const int MaxReorderChunks = 256;
+    private const int MaxConcurrentStreams = 4;
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan QuotaTtl = TimeSpan.FromSeconds(60);
+    private static readonly DateTime MinValidFileTimeUtc = new(1601, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+
+    private const DokanFileAccess DataOrDeleteAccess =
+        DokanFileAccess.ReadData | DokanFileAccess.WriteData | DokanFileAccess.AppendData |
+        DokanFileAccess.Delete | DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite |
+        DokanFileAccess.GenericAll | DokanFileAccess.GenericExecute | DokanFileAccess.Execute;
+
+    private sealed record CachedDir(long ExpiresAtTicks, Dictionary<string, VaultEntry> ByName, bool HasCaseCollision = false, Dictionary<string, VaultEntry>? ByExactName = null);
+
+    private readonly record struct StreamingControl(
+        SemaphoreSlim Slots,
+        Action TouchActivity,
+        Func<long> LastActivityTicks,
+        Func<int> StallTimeoutMs,
+        Action BeginPusher,
+        Action EndPusher,
+        Func<int> ActivePushers);
+
+    private sealed class ActivityTrackingReadStream(Stream inner, Action onRead) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var n = inner.Read(buffer, offset, count);
+            if (n > 0) onRead();
+            return n;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var n = inner.Read(buffer);
+            if (n > 0) onRead();
+            return n;
+        }
+
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            var n = await inner.ReadAsync(buffer.AsMemory(offset, count), cancellationToken).ConfigureAwait(false);
+            if (n > 0) onRead();
+            return n;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var n = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (n > 0) onRead();
+            return n;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) inner.Dispose();
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
+
+    private sealed class StreamingSlotsExhaustedException()
+        : IOException("All virtual USB streaming slots are stalled.");
+
+    private sealed class MoveReservation(string oldPath, string newPath)
+    {
+        public string OldPath { get; } = oldPath;
+        public string NewPath { get; } = newPath;
+    }
+
+    private readonly IVaultBackend _vault;
+    private readonly string _volumeLabel;
+    private readonly string _vaultId;
+    private readonly Func<CancellationToken, Task<(long Total, long Free)?>>? _quotaProvider;
+    private readonly CancellationToken _stop;
+    private readonly DateTime _mountedUtc = DateTime.UtcNow;
+    private readonly object _dirCacheSync = new();
+    private readonly Dictionary<string, CachedDir> _dirCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _dirGeneration = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _dirLocks = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, WriteSession> _activeWrites = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<MoveReservation> _movesInFlight = [];
+    private readonly ConcurrentDictionary<long, FileHandle> _openHandles = new();
+    private readonly SemaphoreSlim _streamingSlots = new(MaxConcurrentStreams, MaxConcurrentStreams);
+    private readonly StreamingControl _streamingControl;
+    private readonly object _activeWritesLock = new();
+    private readonly object _quotaLock = new();
+    private readonly object _drainLock = new();
+    private Task? _drainTask;
+    private (long Total, long Free)? _cachedQuota;
+    private long _quotaExpiresAtTicks;
+    private int _quotaRefreshing;
+    private long _globalDirGeneration;
+    private long _lastStreamingActivityTicks = Environment.TickCount64;
+    private int _activeStreamingPushers;
+    private long _nextHandleId;
+    private int _committingWrites;
+    private int _disposed;
+
+    public VaultDokanOperations(IVaultBackend vault, string displayName, CancellationToken stop, string vaultId = "",
+        Func<CancellationToken, Task<(long Total, long Free)?>>? quotaProvider = null)
+    {
+        _vault = vault ?? throw new ArgumentNullException(nameof(vault));
+        _volumeLabel = SanitizeVolumeLabel(displayName);
+        _stop = stop;
+        _vaultId = vaultId ?? "";
+        _quotaProvider = quotaProvider;
+        _streamingControl = new StreamingControl(
+            _streamingSlots,
+            () => Volatile.Write(ref _lastStreamingActivityTicks, Environment.TickCount64),
+            () => Volatile.Read(ref _lastStreamingActivityTicks),
+            () => StreamingStallTimeoutMs,
+            () => Interlocked.Increment(ref _activeStreamingPushers),
+            () => Interlocked.Decrement(ref _activeStreamingPushers),
+            () => Volatile.Read(ref _activeStreamingPushers));
+        TriggerQuotaRefreshIfNeeded();
+    }
+
+    /// <summary>Maximum idle stall time (ms) while waiting for all 4 streaming slots before failing with InsufficientResources (overridable in tests).</summary>
+    internal int StreamingStallTimeoutMs { get; set; } = 15_000;
+
+    /// <summary>Directory listing cache TTL (ms), overridable in tests to verify TTL expiry deterministically.</summary>
+    internal long CacheTtlMs { get; set; } = (long)CacheTtl.TotalMilliseconds;
+
+    /// <summary>Whether any write sessions are currently active or committing to the vault backend.</summary>
+    internal bool HasActiveWrites =>
+        Volatile.Read(ref _committingWrites) > 0
+        || _activeWrites.Values.Any(static s => !s.IsFaulted && (s.IsDirty || s.IsStreaming));
+
+    /// <summary>O(1) in-memory check for any open data/delete file handle or active write matching <paramref name="vaultRelativePath"/> (zero Drive API calls).</summary>
+    internal FileInUseInfo? FindFileInUse(char? letter, string? vaultRelativePath)
+    {
+        var target = string.IsNullOrEmpty(vaultRelativePath)
+            ? null
+            : vaultRelativePath.Replace('\\', '/').Trim('/');
+        var prefix = target is { Length: > 0 } ? target + "/" : null;
+
+        bool Matches(string path)
+        {
+            if (path.Length == 0) return false;
+            if (target is null || target.Length == 0) return true;
+            return path.Equals(target, StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(prefix!, StringComparison.OrdinalIgnoreCase);
+        }
+
+        string? matchedPath = null;
+        foreach (var (writePath, session) in _activeWrites)
+        {
+            if (session.IsFaulted || !string.Equals(writePath, session.CurrentVaultPath, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (Matches(writePath))
+            {
+                matchedPath = writePath;
+                break;
+            }
+        }
+        if (matchedPath is null)
+        {
+            lock (_activeWritesLock)
+            {
+                foreach (var move in _movesInFlight)
+                {
+                    if (Matches(move.OldPath))
+                    {
+                        matchedPath = move.OldPath;
+                        break;
+                    }
+                    if (Matches(move.NewPath))
+                    {
+                        matchedPath = move.NewPath;
+                        break;
+                    }
+                }
+            }
+        }
+        if (matchedPath is null)
+        {
+            foreach (var handle in _openHandles.Values)
+            {
+                if (handle.IsDirectory || handle.IsCleanedUp || !handle.HasDataOrDeleteAccess) continue;
+                var path = handle.VaultPath;
+                if (Matches(path))
+                {
+                    matchedPath = path;
+                    break;
+                }
+            }
+        }
+        if (matchedPath is null) return null;
+        var fullPath = letter is { } c
+            ? $"{char.ToUpperInvariant(c)}:\\{matchedPath.Replace('/', '\\')}"
+            : matchedPath.Replace('/', '\\');
+        return new FileInUseInfo(fullPath, LeafName(matchedPath), AppName: null);
+    }
+
+    /// <summary>For unit tests: invokes <see cref="WriteSession.ZeroAndDisposeMemoryStream"/> directly.</summary>
+    internal static void ZeroAndDisposeMemoryStreamForTesting(MemoryStream? stream) =>
+        WriteSession.ZeroAndDisposeMemoryStream(stream);
+
+    /// <summary>For unit tests: invokes <see cref="WriteSession.SetMemoryStreamLengthZeroingTail"/> directly.</summary>
+    internal static void SetMemoryStreamLengthZeroingTailForTesting(MemoryStream stream, long newLength) =>
+        WriteSession.SetMemoryStreamLengthZeroingTail(stream, newLength);
+
+    /// <summary>Number of backend directory list calls executed (for verifying cache hit / fast-reject behavior in tests).</summary>
+    internal int DirectoryListCalls => Volatile.Read(ref _directoryListCalls);
+    private int _directoryListCalls;
+
+    private static string SanitizeVolumeLabel(string displayName)
+    {
+        var clean = (displayName ?? "").Trim();
+        if (clean.Length == 0) return "CryptDrive";
+        return clean.Length > 32 ? clean[..32] : clean;
+    }
+
+    private T Sync<T>(Func<CancellationToken, Task<T>> work)
+    {
+        if (SynchronizationContext.Current is not null)
+            return Task.Run(() => work(_stop), _stop).GetAwaiter().GetResult();
+        return work(_stop).GetAwaiter().GetResult();
+    }
+
+    private void Sync(Func<CancellationToken, Task> work)
+    {
+        if (SynchronizationContext.Current is not null)
+            Task.Run(() => work(_stop), _stop).GetAwaiter().GetResult();
+        else
+            work(_stop).GetAwaiter().GetResult();
+    }
+
+    internal static string ToVaultPath(string fileName) =>
+        string.IsNullOrEmpty(fileName) || fileName == "\\" ? "" : NativeVault.Normalize(fileName);
+
+    private static (string Parent, string Name) SplitParent(string vaultPath)
+    {
+        var slash = vaultPath.LastIndexOf('/');
+        return slash < 0 ? ("", vaultPath) : (vaultPath[..slash], vaultPath[(slash + 1)..]);
+    }
+
+    private static string LeafName(string vaultPath)
+    {
+        var slash = vaultPath.LastIndexOf('/');
+        return slash < 0 ? vaultPath : vaultPath[(slash + 1)..];
+    }
+
+    private static bool PathsOverlap(string a, string b) =>
+        a.Equals(b, StringComparison.OrdinalIgnoreCase)
+        || (a.Length > b.Length && a[b.Length] == '/' && a.StartsWith(b, StringComparison.OrdinalIgnoreCase))
+        || (b.Length > a.Length && b[a.Length] == '/' && b.StartsWith(a, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsBlockedByMoveInFlightLocked(string vaultPath, MoveReservation? ignore = null)
+    {
+        if (vaultPath.Length == 0) return false;
+        foreach (var move in _movesInFlight)
+        {
+            if (ReferenceEquals(move, ignore)) continue;
+            if (PathsOverlap(vaultPath, move.OldPath) || PathsOverlap(vaultPath, move.NewPath))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsValidLeafName(string vaultPath)
+    {
+        var leaf = LeafName(vaultPath);
+        if (leaf.Length == 0) return false;
+        try
+        {
+            VaultFileNames.Validate(leaf);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private void BumpDirGenerationLocked(string dirPath) =>
+        _dirGeneration[dirPath] = (_dirGeneration.TryGetValue(dirPath, out var current) ? current : 0L) + 1L;
+
+    private long CurrentDirGenerationLocked(string dirPath) =>
+        _dirGeneration.TryGetValue(dirPath, out var gen) ? gen : 0L;
+
+    internal void InvalidateAllDirectories()
+    {
+        lock (_dirCacheSync)
+        {
+            _globalDirGeneration++;
+            _dirCache.Clear();
+        }
+    }
+
+    internal void InvalidateDirectory(string dirPath)
+    {
+        var normalized = NativeVault.Normalize(dirPath is "." ? "" : dirPath);
+        lock (_dirCacheSync)
+        {
+            BumpDirGenerationLocked(normalized);
+            _dirCache.Remove(normalized);
+            foreach (var key in _dirCache.Keys.ToArray())
+            {
+                if (key.Equals(normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    BumpDirGenerationLocked(key);
+                    _dirCache.Remove(key);
+                }
+            }
+            foreach (var key in _dirGeneration.Keys.ToArray())
+            {
+                if (key.Equals(normalized, StringComparison.OrdinalIgnoreCase) && !key.Equals(normalized, StringComparison.Ordinal))
+                    BumpDirGenerationLocked(key);
+            }
+        }
+    }
+
+    internal void InvalidateSubtree(string dirPath)
+    {
+        var normalized = NativeVault.Normalize(dirPath is "." ? "" : dirPath);
+        lock (_dirCacheSync)
+        {
+            _globalDirGeneration++;
+            if (normalized.Length == 0)
+            {
+                _dirCache.Clear();
+                return;
+            }
+            BumpDirGenerationLocked(normalized);
+            var prefix = normalized + "/";
+            foreach (var key in _dirCache.Keys.ToArray())
+            {
+                if (key.Equals(normalized, StringComparison.OrdinalIgnoreCase) || key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    BumpDirGenerationLocked(key);
+                    _dirCache.Remove(key);
+                }
+            }
+            foreach (var key in _dirGeneration.Keys.ToArray())
+            {
+                if ((key.Equals(normalized, StringComparison.OrdinalIgnoreCase) || key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    && !key.Equals(normalized, StringComparison.Ordinal))
+                {
+                    BumpDirGenerationLocked(key);
+                }
+            }
+        }
+    }
+
+    private bool HasValidCachedDirectory(string dirPath)
+    {
+        lock (_dirCacheSync)
+            return _dirCache.TryGetValue(dirPath, out var cached) && Environment.TickCount64 < cached.ExpiresAtTicks;
+    }
+
+    private bool TryResolveCachedDirKeyLocked(string dir, out string actualKey, out bool ambiguousCaseMatch)
+    {
+        ambiguousCaseMatch = false;
+        if (_dirCache.ContainsKey(dir))
+        {
+            actualKey = dir;
+            return true;
+        }
+        string? singleMatch = null;
+        foreach (var key in _dirCache.Keys)
+        {
+            if (key.Equals(dir, StringComparison.OrdinalIgnoreCase))
+            {
+                if (singleMatch is not null)
+                {
+                    ambiguousCaseMatch = true;
+                    actualKey = dir;
+                    return false;
+                }
+                singleMatch = key;
+            }
+        }
+        if (singleMatch is not null)
+        {
+            actualKey = singleMatch;
+            return true;
+        }
+        actualKey = dir;
+        return false;
+    }
+
+    private bool DirectoryHasCaseCollision(string parentDir)
+    {
+        var dir = NativeVault.Normalize(parentDir is "." ? "" : parentDir);
+        lock (_dirCacheSync)
+        {
+            if (TryResolveCachedDirKeyLocked(dir, out var key, out var ambiguous))
+                return _dirCache.TryGetValue(key, out var cached) && cached.HasCaseCollision;
+            return ambiguous;
+        }
+    }
+
+    private bool HasOtherCaseSiblingCachedDirLocked(string dir) =>
+        _dirCache.Keys.Any(k => k.Equals(dir, StringComparison.OrdinalIgnoreCase) && !k.Equals(dir, StringComparison.Ordinal));
+
+    private void UpsertCachedEntry(string parentDir, VaultEntry entry)
+    {
+        var dir = NativeVault.Normalize(parentDir is "." ? "" : parentDir);
+        var name = LeafName(entry.Path);
+        lock (_dirCacheSync)
+        {
+            BumpDirGenerationLocked(dir);
+            if (name.Length == 0) return;
+            if (!TryResolveCachedDirKeyLocked(dir, out var actualKey, out var ambiguous))
+            {
+                if (ambiguous)
+                {
+                    foreach (var key in _dirCache.Keys.ToArray())
+                    {
+                        if (key.Equals(dir, StringComparison.OrdinalIgnoreCase))
+                        {
+                            BumpDirGenerationLocked(key);
+                            _dirCache.Remove(key);
+                        }
+                    }
+                }
+                return;
+            }
+            if (!actualKey.Equals(dir, StringComparison.Ordinal))
+            {
+                BumpDirGenerationLocked(actualKey);
+                _dirCache.Remove(actualKey);
+                return;
+            }
+            if (HasOtherCaseSiblingCachedDirLocked(dir))
+            {
+                foreach (var key in _dirCache.Keys.ToArray())
+                {
+                    if (key.Equals(dir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        BumpDirGenerationLocked(key);
+                        _dirCache.Remove(key);
+                    }
+                }
+                return;
+            }
+            if (_dirCache.TryGetValue(dir, out var cached) && Environment.TickCount64 < cached.ExpiresAtTicks)
+            {
+                if (cached.HasCaseCollision)
+                {
+                    _dirCache.Remove(dir);
+                    return;
+                }
+                var copy = new Dictionary<string, VaultEntry>(cached.ByName, StringComparer.OrdinalIgnoreCase);
+                copy.Remove(name);
+                copy[name] = entry;
+                _dirCache[dir] = new CachedDir(cached.ExpiresAtTicks, copy, cached.HasCaseCollision, cached.ByExactName);
+            }
+        }
+    }
+
+    private void RemoveCachedEntry(string parentDir, string entryVaultPath)
+    {
+        var dir = NativeVault.Normalize(parentDir is "." ? "" : parentDir);
+        var name = LeafName(entryVaultPath);
+        lock (_dirCacheSync)
+        {
+            BumpDirGenerationLocked(dir);
+            if (name.Length == 0) return;
+            if (!TryResolveCachedDirKeyLocked(dir, out var actualKey, out var ambiguous))
+            {
+                if (ambiguous)
+                {
+                    foreach (var key in _dirCache.Keys.ToArray())
+                    {
+                        if (key.Equals(dir, StringComparison.OrdinalIgnoreCase))
+                        {
+                            BumpDirGenerationLocked(key);
+                            _dirCache.Remove(key);
+                        }
+                    }
+                }
+                return;
+            }
+            if (!actualKey.Equals(dir, StringComparison.Ordinal))
+            {
+                BumpDirGenerationLocked(actualKey);
+                _dirCache.Remove(actualKey);
+                return;
+            }
+            if (HasOtherCaseSiblingCachedDirLocked(dir))
+            {
+                foreach (var key in _dirCache.Keys.ToArray())
+                {
+                    if (key.Equals(dir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        BumpDirGenerationLocked(key);
+                        _dirCache.Remove(key);
+                    }
+                }
+                return;
+            }
+            if (_dirCache.TryGetValue(dir, out var cached) && Environment.TickCount64 < cached.ExpiresAtTicks && cached.ByName.ContainsKey(name))
+            {
+                if (cached.HasCaseCollision)
+                {
+                    _dirCache.Remove(dir);
+                    return;
+                }
+                var copy = new Dictionary<string, VaultEntry>(cached.ByName, StringComparer.OrdinalIgnoreCase);
+                copy.Remove(name);
+                _dirCache[dir] = new CachedDir(cached.ExpiresAtTicks, copy, cached.HasCaseCollision, cached.ByExactName);
+            }
+        }
+    }
+
+    private void SeedEmptyDirectoryCache(string dirPath)
+    {
+        var dir = NativeVault.Normalize(dirPath is "." ? "" : dirPath);
+        var fresh = new CachedDir(Environment.TickCount64 + CacheTtlMs, new Dictionary<string, VaultEntry>(StringComparer.OrdinalIgnoreCase));
+        lock (_dirCacheSync)
+        {
+            BumpDirGenerationLocked(dir);
+            _dirCache[dir] = fresh;
+        }
+    }
+
+    private async Task<CachedDir> GetDirectoryAsync(string dirPath, CancellationToken ct)
+    {
+        lock (_dirCacheSync)
+        {
+            if (_dirCache.TryGetValue(dirPath, out var cached) && Environment.TickCount64 < cached.ExpiresAtTicks)
+                return cached;
+        }
+
+        var gate = _dirLocks.GetOrAdd(dirPath, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            long globalGenBefore;
+            long genBefore;
+            lock (_dirCacheSync)
+            {
+                if (_dirCache.TryGetValue(dirPath, out var cached) && Environment.TickCount64 < cached.ExpiresAtTicks)
+                    return cached;
+                globalGenBefore = _globalDirGeneration;
+                if (!_dirGeneration.TryGetValue(dirPath, out genBefore))
+                {
+                    genBefore = 0L;
+                    _dirGeneration[dirPath] = 0L;
+                }
+            }
+
+            Interlocked.Increment(ref _directoryListCalls);
+            var children = await _vault.ListChildrenAsync(dirPath, ct).ConfigureAwait(false);
+            var map = new Dictionary<string, VaultEntry>(children.Count, StringComparer.OrdinalIgnoreCase);
+            var hasCaseCollision = false;
+            foreach (var child in children)
+            {
+                var name = LeafName(child.Path);
+                if (name.Length > 0 && !map.TryAdd(name, child))
+                    hasCaseCollision = true;
+            }
+            Dictionary<string, VaultEntry>? exactMap = null;
+            if (hasCaseCollision)
+            {
+                exactMap = new Dictionary<string, VaultEntry>(children.Count, StringComparer.Ordinal);
+                foreach (var child in children)
+                {
+                    var name = LeafName(child.Path);
+                    if (name.Length > 0) exactMap.TryAdd(name, child);
+                }
+            }
+            var fresh = new CachedDir(Environment.TickCount64 + CacheTtlMs, map, hasCaseCollision, exactMap);
+            lock (_dirCacheSync)
+            {
+                if (_globalDirGeneration == globalGenBefore && CurrentDirGenerationLocked(dirPath) == genBefore)
+                {
+                    _dirCache[dirPath] = fresh;
+                    return fresh;
+                }
+                if (_dirCache.TryGetValue(dirPath, out var newer) && Environment.TickCount64 < newer.ExpiresAtTicks)
+                    return newer;
+                return fresh;
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Resolves a vault path strictly through the in-memory directory cache so missing files (e.g. desktop.ini,
+    /// Thumbs.db, autorun.inf) are rejected in O(1) with 0 extra Drive API calls once the parent directory is cached.
+    /// </summary>
+    private async Task<(VaultEntry? Entry, bool ParentExists)> LookupEntryAsync(string vaultPath, CancellationToken ct)
+    {
+        var (entry, parentExists, _) = await LookupEntryWithParentAsync(vaultPath, ct).ConfigureAwait(false);
+        return (entry, parentExists);
+    }
+
+    private async Task<(VaultEntry? Entry, bool ParentExists, string CanonicalPath)> LookupEntryWithParentAsync(string vaultPath, CancellationToken ct)
+    {
+        if (vaultPath.Length == 0)
+            return (new VaultEntry("", true, 0, _mountedUtc), true, "");
+
+        var (parent, name) = SplitParent(vaultPath);
+        var resolvedParent = parent;
+        if (parent.Length > 0 && !HasValidCachedDirectory(parent))
+        {
+            var (parentEntry, _, _) = await LookupEntryWithParentAsync(parent, ct).ConfigureAwait(false);
+            if (parentEntry is null || !parentEntry.IsDirectory)
+                return (null, false, vaultPath);
+            resolvedParent = parentEntry.Path;
+        }
+
+        var canonicalFromParent = resolvedParent.Length == 0 ? name : resolvedParent + "/" + name;
+
+        if (_activeWrites.TryGetValue(canonicalFromParent, out var activeWrite)
+            && IsVisibleActiveWrite(activeWrite)
+            && string.Equals(canonicalFromParent, activeWrite.CurrentVaultPath, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(SplitParent(activeWrite.CurrentVaultPath).Parent, resolvedParent, StringComparison.Ordinal))
+        {
+            var expected = activeWrite.ExpectedEntry;
+            var activePath = activeWrite.CurrentVaultPath;
+            return (new VaultEntry(activePath, false, activeWrite.CurrentLength, activeWrite.EffectiveLastWriteUtc, expected?.Revision, expected?.ObjectId), true, canonicalFromParent);
+        }
+
+        var dir = await GetDirectoryAsync(resolvedParent, ct).ConfigureAwait(false);
+        if (dir.ByExactName is not null && dir.ByExactName.TryGetValue(name, out var exact))
+            return (exact, true, canonicalFromParent);
+        return dir.ByName.TryGetValue(name, out var entry) ? (entry, true, canonicalFromParent) : (null, true, canonicalFromParent);
+    }
+
+    private static bool IsVisibleActiveWrite(WriteSession session) =>
+        !session.IsFaulted && (session.ExistedInVault || session.IsDirty || session.IsStreaming || session.HasPreSizedReservation);
+
+    private static Task<T> WithTimeoutHeartbeatAsync<T>(IDokanFileInfo info, Func<Task<T>> work)
+    {
+        var task = work();
+        return task.IsCompleted ? task : AwaitWithHeartbeatAsync(info, task);
+    }
+
+    private static async Task<T> AwaitWithHeartbeatAsync<T>(IDokanFileInfo info, Task<T> task)
+    {
+        var gate = new object();
+        var stopped = false;
+        var timer = new Timer(_ =>
+        {
+            lock (gate)
+            {
+                if (stopped) return;
+                try { info.TryResetTimeout(120_000); }
+                catch (Exception) { }
+            }
+        }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+        try
+        {
+            return await task.ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (gate) stopped = true;
+            await timer.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static Task WithTimeoutHeartbeatAsync(IDokanFileInfo info, Func<Task> work)
+    {
+        var task = work();
+        return task.IsCompleted ? task : AwaitWithHeartbeatVoidAsync(info, task);
+    }
+
+    private static async Task AwaitWithHeartbeatVoidAsync(IDokanFileInfo info, Task task)
+    {
+        var gate = new object();
+        var stopped = false;
+        var timer = new Timer(_ =>
+        {
+            lock (gate)
+            {
+                if (stopped) return;
+                try { info.TryResetTimeout(120_000); }
+                catch (Exception) { }
+            }
+        }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (gate) stopped = true;
+            await timer.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private FileHandle RegisterHandle(string vaultPath, bool isDirectory, long fileSize, DateTime modifiedUtc, bool existedInVault, VaultEntry? expectedEntry = null, WriteSession? writeSession = null, bool hasDataOrDeleteAccess = false)
+    {
+        var id = Interlocked.Increment(ref _nextHandleId);
+        var handle = new FileHandle(id, _vault, vaultPath, isDirectory, fileSize, modifiedUtc, existedInVault, _stop, expectedEntry, writeSession, hasDataOrDeleteAccess);
+        _openHandles[id] = handle;
+        return handle;
+    }
+
+    private NtStatus MapError(Exception error, string redactedContext)
+    {
+        if (Cancellation.IsRequested(error, _stop)) return DokanResult.Unsuccessful;
+        return error switch
+        {
+            StreamingSlotsExhaustedException => StatusInsufficientResources,
+            OperationCanceledException => DokanResult.Unsuccessful,
+            StorageConflictException or StorageFileChangedException => DokanResult.SharingViolation,
+            FileNotFoundException => DokanResult.FileNotFound,
+            DirectoryNotFoundException => DokanResult.PathNotFound,
+            UnauthorizedAccessException => DokanResult.AccessDenied,
+            NotSupportedException or NotImplementedException => DokanResult.NotImplemented,
+            ArgumentException => DokanResult.InvalidName,
+            IOException => LogAndReturn(DokanResult.Error, error, redactedContext),
+            _ => LogAndReturn(DokanResult.InternalError, error, redactedContext)
+        };
+    }
+
+    private static NtStatus LogAndReturn(NtStatus status, Exception error, string redactedContext)
+    {
+        Console.Error.WriteLine($"Virtual USB drive operation failed ({AppLog.Redacted(redactedContext)}): {AppLog.Describe(error)}");
+        return status;
+    }
+
+    // ---------------------------------------------------------------- IDokanOperations
+
+    public NtStatus CreateFile(string fileName, DokanFileAccess access, FileShare share, FileMode mode, FileOptions options, FileAttributes attributes, IDokanFileInfo info)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+        if (fileName.Contains(':'))
+            return DokanResult.FileNotFound;
+
+        var vaultPath = ToVaultPath(fileName);
+        if (vaultPath.Length == 0)
+        {
+            if (mode == FileMode.CreateNew) return DokanResult.FileExists;
+            info.IsDirectory = true;
+            info.Context = RegisterHandle("", isDirectory: true, 0, _mountedUtc, existedInVault: true);
+            return DokanResult.Success;
+        }
+
+        try
+        {
+            return Sync(ct => CreateFileAsync(vaultPath, access, mode, info, ct));
+        }
+        catch (Exception error)
+        {
+            return MapError(error, vaultPath);
+        }
+    }
+
+    private async Task<NtStatus> CreateFileAsync(string vaultPath, DokanFileAccess access, FileMode mode, IDokanFileInfo info, CancellationToken ct)
+    {
+        var (entry, parentExists, canonicalPath) = await LookupEntryWithParentAsync(vaultPath, ct).ConfigureAwait(false);
+        if (!parentExists)
+            return DokanResult.PathNotFound;
+
+        if (info.IsDirectory)
+        {
+            switch (mode)
+            {
+                case FileMode.CreateNew:
+                    if (entry is not null) return DokanResult.FileExists;
+                    if (!IsValidLeafName(canonicalPath)) return NtStatus.ObjectNameInvalid;
+                    lock (_activeWritesLock)
+                    {
+                        if (IsBlockedByMoveInFlightLocked(canonicalPath))
+                            return DokanResult.SharingViolation;
+                    }
+                    await _vault.AddDirectoryAsync(canonicalPath, ct).ConfigureAwait(false);
+                    var createdNewEntry = _vault.Index.Entries.TryGetValue(NativeVault.Normalize(canonicalPath), out var indexedNewDir)
+                        && indexedNewDir.Path.Equals(NativeVault.Normalize(canonicalPath), StringComparison.Ordinal)
+                        ? indexedNewDir
+                        : new VaultEntry(canonicalPath, true, 0, DateTimeOffset.UtcNow);
+                    UpsertCachedEntry(SplitParent(createdNewEntry.Path).Parent, createdNewEntry);
+                    SeedEmptyDirectoryCache(createdNewEntry.Path);
+                    info.Context = RegisterHandle(createdNewEntry.Path, isDirectory: true, 0, createdNewEntry.ModifiedUtc.UtcDateTime, existedInVault: true);
+                    return DokanResult.Success;
+
+                case FileMode.Open:
+                    if (entry is null) return DokanResult.PathNotFound;
+                    if (!entry.IsDirectory) return DokanResult.NotADirectory;
+                    info.Context = RegisterHandle(entry.Path, isDirectory: true, 0, entry.ModifiedUtc.UtcDateTime, existedInVault: true);
+                    return DokanResult.Success;
+
+                case FileMode.OpenOrCreate:
+                    if (entry is null)
+                    {
+                        if (!IsValidLeafName(canonicalPath)) return NtStatus.ObjectNameInvalid;
+                        lock (_activeWritesLock)
+                        {
+                            if (IsBlockedByMoveInFlightLocked(canonicalPath))
+                                return DokanResult.SharingViolation;
+                        }
+                        await _vault.AddDirectoryAsync(canonicalPath, ct).ConfigureAwait(false);
+                        var createdDirEntry = _vault.Index.Entries.TryGetValue(NativeVault.Normalize(canonicalPath), out var indexedDir)
+                            && indexedDir.Path.Equals(NativeVault.Normalize(canonicalPath), StringComparison.Ordinal)
+                            ? indexedDir
+                            : new VaultEntry(canonicalPath, true, 0, DateTimeOffset.UtcNow);
+                        UpsertCachedEntry(SplitParent(createdDirEntry.Path).Parent, createdDirEntry);
+                        SeedEmptyDirectoryCache(createdDirEntry.Path);
+                        info.Context = RegisterHandle(createdDirEntry.Path, isDirectory: true, 0, createdDirEntry.ModifiedUtc.UtcDateTime, existedInVault: true);
+                        return DokanResult.Success;
+                    }
+                    if (!entry.IsDirectory) return DokanResult.NotADirectory;
+                    info.Context = RegisterHandle(entry.Path, isDirectory: true, 0, entry.ModifiedUtc.UtcDateTime, existedInVault: true);
+                    return DokanResult.AlreadyExists;
+
+                default:
+                    return DokanResult.AccessDenied;
+            }
+        }
+
+        // Opening an existing directory without FILE_DIRECTORY_FILE (common for Explorer & GetFileAttributes)
+        if (entry is { IsDirectory: true })
+        {
+            if (mode is FileMode.CreateNew or FileMode.Create or FileMode.Truncate)
+                return DokanResult.AccessDenied;
+            info.IsDirectory = true;
+            info.Context = RegisterHandle(entry.Path, isDirectory: true, 0, entry.ModifiedUtc.UtcDateTime, existedInVault: true);
+            return DokanResult.Success;
+        }
+
+        var wantsWrite = (access & (DokanFileAccess.WriteData | DokanFileAccess.AppendData | DokanFileAccess.GenericWrite | DokanFileAccess.GenericAll)) != 0;
+        var hasDataOrDeleteAccess = (access & DataOrDeleteAccess) != 0;
+        var requestsReadWriteOrDelete = hasDataOrDeleteAccess
+            || mode is FileMode.Create or FileMode.CreateNew or FileMode.Truncate;
+        var resolvedPath = entry?.Path ?? canonicalPath;
+        var existed = entry is not null;
+        var expectedEntry = existed ? entry : null;
+
+        // Standard Windows exclusive-write sharing: block second reader, writer, or deleter while a write session or move owns the path.
+        if (requestsReadWriteOrDelete)
+        {
+            lock (_activeWritesLock)
+            {
+                if (_activeWrites.ContainsKey(resolvedPath) || _activeWrites.ContainsKey(vaultPath)
+                    || IsBlockedByMoveInFlightLocked(resolvedPath) || IsBlockedByMoveInFlightLocked(vaultPath))
+                    return DokanResult.SharingViolation;
+            }
+        }
+
+        switch (mode)
+        {
+            case FileMode.Open:
+                if (!existed) return DokanResult.FileNotFound;
+                WriteSession? openWrite = null;
+                if (wantsWrite)
+                {
+                    openWrite = TryCreateWriteSession(resolvedPath, existedInVault: true, existingSize: entry!.PlaintextSize, dirty: false, expectedEntry: expectedEntry);
+                    if (openWrite is null) return DokanResult.SharingViolation;
+                }
+                if (requestsReadWriteOrDelete)
+                {
+                    lock (_activeWritesLock)
+                    {
+                        if (_activeWrites.ContainsKey(resolvedPath) || _activeWrites.ContainsKey(vaultPath)
+                            || IsBlockedByMoveInFlightLocked(resolvedPath) || IsBlockedByMoveInFlightLocked(vaultPath))
+                        {
+                            openWrite?.Dispose();
+                            return DokanResult.SharingViolation;
+                        }
+                        info.Context = RegisterHandle(resolvedPath, isDirectory: false, entry!.PlaintextSize, entry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: expectedEntry, writeSession: openWrite, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                    }
+                }
+                else
+                {
+                    info.Context = RegisterHandle(resolvedPath, isDirectory: false, entry!.PlaintextSize, entry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: expectedEntry, writeSession: openWrite, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                }
+                return DokanResult.Success;
+
+            case FileMode.CreateNew:
+                if (existed) return DokanResult.FileExists;
+                if (!IsValidLeafName(canonicalPath)) return NtStatus.ObjectNameInvalid;
+                var createNewSession = TryCreateWriteSession(canonicalPath, existedInVault: false, existingSize: 0, dirty: true, expectedEntry: null);
+                if (createNewSession is null) return DokanResult.SharingViolation;
+                info.Context = RegisterHandle(canonicalPath, isDirectory: false, 0, DateTime.UtcNow, existedInVault: false, expectedEntry: null, writeSession: createNewSession, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                return DokanResult.Success;
+
+            case FileMode.Create:
+                if (!existed && !IsValidLeafName(resolvedPath)) return NtStatus.ObjectNameInvalid;
+                var createSession = TryCreateWriteSession(resolvedPath, existedInVault: existed, existingSize: 0, dirty: true, expectedEntry: expectedEntry);
+                if (createSession is null) return DokanResult.SharingViolation;
+                info.Context = RegisterHandle(resolvedPath, isDirectory: false, 0, DateTime.UtcNow, existedInVault: existed, expectedEntry: expectedEntry, writeSession: createSession, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                return existed ? DokanResult.AlreadyExists : DokanResult.Success;
+
+            case FileMode.OpenOrCreate:
+                if (existed)
+                {
+                    WriteSession? existingWrite = null;
+                    if (wantsWrite)
+                    {
+                        existingWrite = TryCreateWriteSession(resolvedPath, existedInVault: true, existingSize: entry!.PlaintextSize, dirty: false, expectedEntry: expectedEntry);
+                        if (existingWrite is null) return DokanResult.SharingViolation;
+                    }
+                    if (requestsReadWriteOrDelete)
+                    {
+                        lock (_activeWritesLock)
+                        {
+                            if (_activeWrites.ContainsKey(resolvedPath) || _activeWrites.ContainsKey(vaultPath)
+                                || IsBlockedByMoveInFlightLocked(resolvedPath) || IsBlockedByMoveInFlightLocked(vaultPath))
+                            {
+                                existingWrite?.Dispose();
+                                return DokanResult.SharingViolation;
+                            }
+                            info.Context = RegisterHandle(resolvedPath, isDirectory: false, entry!.PlaintextSize, entry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: expectedEntry, writeSession: existingWrite, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                        }
+                    }
+                    else
+                    {
+                        info.Context = RegisterHandle(resolvedPath, isDirectory: false, entry!.PlaintextSize, entry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: expectedEntry, writeSession: existingWrite, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                    }
+                    return DokanResult.AlreadyExists;
+                }
+                if (!IsValidLeafName(canonicalPath)) return NtStatus.ObjectNameInvalid;
+                var newSession = TryCreateWriteSession(canonicalPath, existedInVault: false, existingSize: 0, dirty: true, expectedEntry: null);
+                if (newSession is null) return DokanResult.SharingViolation;
+                info.Context = RegisterHandle(canonicalPath, isDirectory: false, 0, DateTime.UtcNow, existedInVault: false, expectedEntry: null, writeSession: newSession, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                return DokanResult.Success;
+
+            case FileMode.Truncate:
+                if (!existed) return DokanResult.FileNotFound;
+                var truncateSession = TryCreateWriteSession(resolvedPath, existedInVault: true, existingSize: 0, dirty: true, expectedEntry: expectedEntry);
+                if (truncateSession is null) return DokanResult.SharingViolation;
+                info.Context = RegisterHandle(resolvedPath, isDirectory: false, 0, DateTime.UtcNow, existedInVault: true, expectedEntry: expectedEntry, writeSession: truncateSession, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                return DokanResult.Success;
+
+            case FileMode.Append:
+                if (!existed && !IsValidLeafName(canonicalPath)) return NtStatus.ObjectNameInvalid;
+                if (existed && entry!.PlaintextSize > RamBufferThreshold) return DokanResult.NotImplemented;
+                var appendSession = TryCreateWriteSession(resolvedPath, existedInVault: existed, existingSize: entry?.PlaintextSize ?? 0, dirty: !existed, expectedEntry: expectedEntry);
+                if (appendSession is null) return DokanResult.SharingViolation;
+                if (existed && requestsReadWriteOrDelete)
+                {
+                    lock (_activeWritesLock)
+                    {
+                        if (_activeWrites.ContainsKey(resolvedPath) || _activeWrites.ContainsKey(vaultPath)
+                            || IsBlockedByMoveInFlightLocked(resolvedPath) || IsBlockedByMoveInFlightLocked(vaultPath))
+                        {
+                            appendSession.Dispose();
+                            return DokanResult.SharingViolation;
+                        }
+                        info.Context = RegisterHandle(resolvedPath, isDirectory: false, entry!.PlaintextSize, entry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: expectedEntry, writeSession: appendSession, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                    }
+                }
+                else
+                {
+                    info.Context = RegisterHandle(resolvedPath, isDirectory: false, entry?.PlaintextSize ?? 0, entry?.ModifiedUtc.UtcDateTime ?? DateTime.UtcNow, existedInVault: existed, expectedEntry: expectedEntry, writeSession: appendSession, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                }
+                return existed ? DokanResult.AlreadyExists : DokanResult.Success;
+
+            default:
+                return DokanResult.AccessDenied;
+        }
+    }
+
+    private WriteSession? TryCreateWriteSession(string vaultPath, bool existedInVault, long existingSize, bool dirty, VaultEntry? expectedEntry)
+    {
+        lock (_activeWritesLock)
+        {
+            if (IsBlockedByMoveInFlightLocked(vaultPath) || (dirty && _activeWrites.ContainsKey(vaultPath)))
+                return null;
+            var session = new WriteSession(_vault, vaultPath, existedInVault, existingSize, dirty, expectedEntry, _streamingControl, _stop);
+            if (dirty)
+                _activeWrites[vaultPath] = session;
+            return session;
+        }
+    }
+
+    private bool TryClaimActiveWrite(FileHandle handle, WriteSession session)
+    {
+        lock (_activeWritesLock)
+        {
+            var vaultPath = handle.VaultPath;
+            if (IsBlockedByMoveInFlightLocked(vaultPath))
+                return false;
+            if (_activeWrites.TryGetValue(vaultPath, out var owner) && !ReferenceEquals(owner, session))
+                return false;
+            if (!session.CurrentVaultPath.Equals(vaultPath, StringComparison.Ordinal))
+                session.UpdatePath(vaultPath);
+            _activeWrites[vaultPath] = session;
+            return true;
+        }
+    }
+
+    private void ReleaseActiveWrite(WriteSession session)
+    {
+        lock (_activeWritesLock)
+        {
+            foreach (var kv in _activeWrites)
+            {
+                if (ReferenceEquals(kv.Value, session))
+                    _activeWrites.TryRemove(kv);
+            }
+        }
+    }
+
+    public NtStatus ReadFile(string fileName, byte[] buffer, out int bytesRead, long offset, IDokanFileInfo info)
+    {
+        bytesRead = 0;
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+        if (offset < 0) return DokanResult.InvalidParameter;
+        if (buffer.Length == 0) return DokanResult.Success;
+
+        var vaultPath = ToVaultPath(fileName);
+        try
+        {
+            if (info.Context is FileHandle handle)
+            {
+                if (handle.IsDirectory) return DokanResult.AccessDenied;
+                var (status, count) = Sync(ct => WithTimeoutHeartbeatAsync(info, () => handle.ReadAsync(offset, buffer, ct)));
+                bytesRead = count;
+                return status;
+            }
+            // Paging / handleless read fallback: loop until buffer filled or genuine EOF.
+            var read = Sync(ct => WithTimeoutHeartbeatAsync(info, async () =>
+            {
+                var total = 0;
+                while (total < buffer.Length)
+                {
+                    var n = await _vault.ReadRangeAsync(vaultPath, offset + total, buffer.AsMemory(total), ct).ConfigureAwait(false);
+                    if (n == 0) break;
+                    total += n;
+                }
+                return total;
+            }));
+            bytesRead = read;
+            return DokanResult.Success;
+        }
+        catch (Exception error)
+        {
+            return MapError(error, vaultPath);
+        }
+    }
+
+    public NtStatus WriteFile(string fileName, byte[] buffer, out int bytesWritten, long offset, IDokanFileInfo info)
+    {
+        bytesWritten = 0;
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+        if (info.Context is not FileHandle handle || handle.IsDirectory)
+            return DokanResult.AccessDenied;
+        if (handle.IsCleanedUp)
+            return handle.WriteSession is not null ? DokanResult.AccessDenied : DokanResult.Success;
+
+        var session = handle.EnsureWriteSession(_streamingControl, _stop);
+        try
+        {
+            if (info.PagingIo && offset < 0) return DokanResult.InvalidParameter;
+            var (status, written) = Sync(ct => WithTimeoutHeartbeatAsync(info, async () =>
+            {
+                await session.EnterGateAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    if (handle.IsCleanedUp) return (DokanResult.AccessDenied, 0);
+                    if (session.IsFaulted) return (DokanResult.NotImplemented, 0);
+
+                    ReadOnlyMemory<byte> payload = buffer;
+                    var effectiveOffset = info.WriteToEndOfFile ? -1L : offset;
+                    if (info.PagingIo)
+                    {
+                        var currentLen = session.CurrentLength;
+                        if (offset >= currentLen)
+                            return (DokanResult.Success, 0);
+                        var allowed = (int)Math.Min(buffer.Length, currentLen - offset);
+                        payload = buffer.AsMemory(0, allowed);
+                        effectiveOffset = offset;
+                    }
+
+                    if (!TryClaimActiveWrite(handle, session))
+                        return (DokanResult.SharingViolation, 0);
+
+                    var (writeStatus, writeCount, readyForEagerCommit) = await session.WriteAsync(effectiveOffset, payload, info.PagingIo, ct, gateAlreadyHeld: true).ConfigureAwait(false);
+                    if (writeStatus != DokanResult.Success)
+                    {
+                        if (session.IsFaulted || (!session.IsDirty && !session.IsStreaming && !session.HasCommittedOnHandle))
+                            ReleaseActiveWrite(session);
+                        return (writeStatus, 0);
+                    }
+
+                    if (readyForEagerCommit)
+                    {
+                        await CommitSessionAsync(handle, session, info, keepRamForFurtherWrites: !session.IsStreaming, ct, gateAlreadyHeld: true).ConfigureAwait(false);
+                    }
+
+                    return (DokanResult.Success, writeCount);
+                }
+                catch
+                {
+                    if (session.IsFaulted || (!session.IsDirty && !session.IsStreaming && !session.HasCommittedOnHandle))
+                        ReleaseActiveWrite(session);
+                    throw;
+                }
+                finally
+                {
+                    session.ExitGate();
+                }
+            }));
+            bytesWritten = written;
+            return status;
+        }
+        catch (Exception error)
+        {
+            return MapError(error, handle.VaultPath);
+        }
+    }
+
+    public NtStatus SetEndOfFile(string fileName, long length, IDokanFileInfo info)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+        if (length < 0) return DokanResult.InvalidParameter;
+        if (info.Context is not FileHandle handle || handle.IsDirectory || handle.IsCleanedUp)
+            return DokanResult.AccessDenied;
+
+        var session = handle.EnsureWriteSession(_streamingControl, _stop);
+        try
+        {
+            return Sync(ct => WithTimeoutHeartbeatAsync(info, async () =>
+            {
+                await session.EnterGateAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    if (handle.IsCleanedUp) return DokanResult.AccessDenied;
+                    if (session.IsFaulted) return DokanResult.NotImplemented;
+                    if (!TryClaimActiveWrite(handle, session)) return DokanResult.SharingViolation;
+                    var status = await session.SetEndOfFileAsync(length, ct, gateAlreadyHeld: true).ConfigureAwait(false);
+                    if (session.IsFaulted || (!session.IsDirty && !session.IsStreaming && !session.HasCommittedOnHandle && !session.HasPreSizedReservation))
+                        ReleaseActiveWrite(session);
+                    return status;
+                }
+                catch
+                {
+                    if (session.IsFaulted || (!session.IsDirty && !session.IsStreaming && !session.HasCommittedOnHandle && !session.HasPreSizedReservation))
+                        ReleaseActiveWrite(session);
+                    throw;
+                }
+                finally
+                {
+                    session.ExitGate();
+                }
+            }));
+        }
+        catch (Exception error)
+        {
+            return MapError(error, handle.VaultPath);
+        }
+    }
+
+    public NtStatus SetAllocationSize(string fileName, long length, IDokanFileInfo info)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+        if (length < 0) return DokanResult.InvalidParameter;
+        if (info.Context is not FileHandle handle || handle.IsDirectory)
+            return DokanResult.Success;
+        if (handle.IsCleanedUp)
+            return DokanResult.AccessDenied;
+
+        if (handle.WriteSession is not null || length < handle.CurrentFileSize || length > RamBufferThreshold)
+        {
+            var session = handle.EnsureWriteSession(_streamingControl, _stop);
+            try
+            {
+                return Sync(ct => WithTimeoutHeartbeatAsync(info, async () =>
+                {
+                    await session.EnterGateAsync(ct).ConfigureAwait(false);
+                    try
+                    {
+                        if (handle.IsCleanedUp) return DokanResult.AccessDenied;
+                        if (session.IsFaulted) return DokanResult.NotImplemented;
+                        if (!TryClaimActiveWrite(handle, session)) return DokanResult.SharingViolation;
+                        var status = await session.SetAllocationSizeAsync(length, ct, gateAlreadyHeld: true).ConfigureAwait(false);
+                        if (session.IsFaulted || (!session.IsDirty && !session.IsStreaming && !session.HasCommittedOnHandle && !session.HasPreSizedReservation))
+                            ReleaseActiveWrite(session);
+                        return status;
+                    }
+                    catch
+                    {
+                        if (session.IsFaulted || (!session.IsDirty && !session.IsStreaming && !session.HasCommittedOnHandle && !session.HasPreSizedReservation))
+                            ReleaseActiveWrite(session);
+                        throw;
+                    }
+                    finally
+                    {
+                        session.ExitGate();
+                    }
+                }));
+            }
+            catch (Exception error)
+            {
+                return MapError(error, handle.VaultPath);
+            }
+        }
+        return DokanResult.Success;
+    }
+
+    public NtStatus FlushFileBuffers(string fileName, IDokanFileInfo info)
+    {
+        if (info.Context is FileHandle { WriteSession: { } session } handle)
+        {
+            if (handle.IsCleanedUp) return DokanResult.AccessDenied;
+            try
+            {
+                return Sync(ct => WithTimeoutHeartbeatAsync(info, async () =>
+                {
+                    await session.EnterGateAsync(ct).ConfigureAwait(false);
+                    try
+                    {
+                        if (handle.IsCleanedUp) return DokanResult.AccessDenied;
+                        if (session.IsFaulted) return DokanResult.NotImplemented;
+                        if (session.HasPendingReorderChunks() || session.HasIncompletePreSizedRam() || session.HasIncompletePreSizedStream())
+                        {
+                            if (session.IsStreaming)
+                            {
+                                var pendingFlush = await session.FlushAsync(ct, gateAlreadyHeld: true).ConfigureAwait(false);
+                                if (pendingFlush != DokanResult.Success && session.IsFaulted)
+                                    ReleaseActiveWrite(session);
+                                return pendingFlush;
+                            }
+                            return DokanResult.Success;
+                        }
+                        if (!session.IsStreaming && session.IsDirty)
+                        {
+                            await CommitSessionAsync(handle, session, info, keepRamForFurtherWrites: true, ct, gateAlreadyHeld: true).ConfigureAwait(false);
+                            return DokanResult.Success;
+                        }
+                        if (session.IsStreaming && session.IsDirty)
+                        {
+                            if (session.HasReachedDeclaredStreamEnd())
+                            {
+                                await CommitSessionAsync(handle, session, info, keepRamForFurtherWrites: false, ct, gateAlreadyHeld: true).ConfigureAwait(false);
+                                return DokanResult.Success;
+                            }
+                            var streamFlush = await session.FlushAsync(ct, gateAlreadyHeld: true).ConfigureAwait(false);
+                            if (streamFlush != DokanResult.Success && session.IsFaulted)
+                                ReleaseActiveWrite(session);
+                            return streamFlush;
+                        }
+                        var flushStatus = await session.FlushAsync(ct, gateAlreadyHeld: true).ConfigureAwait(false);
+                        if (flushStatus != DokanResult.Success && session.IsFaulted)
+                            ReleaseActiveWrite(session);
+                        return flushStatus;
+                    }
+                    catch
+                    {
+                        if (session.IsFaulted)
+                            ReleaseActiveWrite(session);
+                        throw;
+                    }
+                    finally
+                    {
+                        session.ExitGate();
+                    }
+                }));
+            }
+            catch (Exception error)
+            {
+                return MapError(error, handle.VaultPath);
+            }
+        }
+        return DokanResult.Success;
+    }
+
+    private async Task CommitSessionAsync(FileHandle handle, WriteSession session, IDokanFileInfo info, bool keepRamForFurtherWrites, CancellationToken ct, bool gateAlreadyHeld = false)
+    {
+        if (!gateAlreadyHeld)
+            await session.EnterGateAsync(ct).ConfigureAwait(false);
+        try
+        {
+            handle.DisposeReadHandle();
+            Interlocked.Increment(ref _committingWrites);
+            var committedPath = session.CurrentVaultPath;
+            var preCommitObjId = session.ExpectedEntry?.ObjectId ?? handle.ExpectedEntry?.ObjectId;
+            var parent = SplitParent(committedPath).Parent;
+            try
+            {
+                var didCommit = await WithTimeoutHeartbeatAsync(info, () => session.CommitAsync(ct, keepRamForFurtherWrites, gateAlreadyHeld: true)).ConfigureAwait(false);
+                if (!didCommit)
+                {
+                    if (session.IsFaulted)
+                        throw new NotSupportedException("Write session is faulted.");
+                    return;
+                }
+                var normalizedPath = NativeVault.Normalize(committedPath);
+                var committedEntry = session.ConsumeLastCommittedEntry();
+                if (committedEntry is null
+                    && _vault.Index.Entries.TryGetValue(normalizedPath, out var exactIndexed)
+                    && !exactIndexed.IsDirectory
+                    && string.Equals(exactIndexed.Path, normalizedPath, StringComparison.Ordinal))
+                    committedEntry = exactIndexed;
+                if (committedEntry is null)
+                    committedEntry = await _vault.CurrentFileAsync(committedPath, ct).ConfigureAwait(false);
+                if (committedEntry is null)
+                {
+                    var leafName = SplitParent(committedPath).Name;
+                    if (leafName.Length > 0)
+                    {
+                        var children = await _vault.ListChildrenNowAsync(parent, ct).ConfigureAwait(false);
+                        committedEntry = children.FirstOrDefault(e => !e.IsDirectory && string.Equals(SplitParent(e.Path).Name, leafName, StringComparison.Ordinal))
+                            ?? children.FirstOrDefault(e => !e.IsDirectory && string.Equals(SplitParent(e.Path).Name, leafName, StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+                if (committedEntry is not null)
+                {
+                    var wantUtc = (session.HasExplicitLastWriteUtc ? (DateTime?)session.LastWriteUtc : null) ?? handle.PendingTimestampSyncUtc;
+                    session.RecordCommitted(committedEntry);
+                    handle.RecordCommitted(committedEntry);
+                    var committedParent = SplitParent(committedEntry.Path).Parent;
+                    foreach (var open in _openHandles.Values)
+                    {
+                        if (!ReferenceEquals(open, handle)
+                            && !open.HasDataOrDeleteAccess
+                            && !open.IsDirectory
+                            && !open.IsCleanedUp
+                            && open.WriteSession is null
+                            && !open.HasActiveReadHandle)
+                        {
+                            var openId = open.ExpectedEntry?.ObjectId;
+                            var sameCommittedTarget = string.Equals(SplitParent(open.VaultPath).Parent, committedParent, StringComparison.Ordinal)
+                                && open.VaultPath.Equals(committedEntry.Path, StringComparison.OrdinalIgnoreCase)
+                                && (!string.IsNullOrEmpty(openId)
+                                    ? (!string.IsNullOrEmpty(preCommitObjId)
+                                        ? string.Equals(openId, preCommitObjId, StringComparison.Ordinal)
+                                        : (!string.IsNullOrEmpty(committedEntry.ObjectId) && string.Equals(openId, committedEntry.ObjectId, StringComparison.Ordinal)))
+                                    : (string.IsNullOrEmpty(preCommitObjId) && string.Equals(open.VaultPath, committedPath, StringComparison.Ordinal)));
+                            if (sameCommittedTarget)
+                                open.UpdateCommittedMetadataOnly(committedEntry);
+                        }
+                    }
+                    UpsertCachedEntry(SplitParent(committedEntry.Path).Parent, committedEntry);
+                    if (wantUtc is { } targetUtc
+                        && Math.Abs((committedEntry.ModifiedUtc.UtcDateTime - targetUtc).TotalMilliseconds) >= 1.0)
+                    {
+                        try
+                        {
+                            await ApplyPendingTimestampAsync(handle, session, targetUtc, ct).ConfigureAwait(false);
+                        }
+                        catch (Exception tsErr) when (tsErr is StorageConflictException or FileNotFoundException)
+                        {
+                            InvalidateDirectory(parent);
+                        }
+                    }
+                }
+                else
+                {
+                    var committedSize = session.CurrentLength;
+                    session.RecordCommittedFallback(committedSize);
+                    handle.UpdateCommittedSizeFallback(committedSize);
+                    InvalidateDirectory(parent);
+                }
+            }
+            catch
+            {
+                InvalidateDirectory(parent);
+                throw;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _committingWrites);
+            }
+        }
+        finally
+        {
+            if (!gateAlreadyHeld)
+                session.ExitGate();
+        }
+    }
+
+    private async Task ApplyPendingTimestampAsync(FileHandle handle, WriteSession? session, DateTime utc, CancellationToken ct, WriteSession? cleanPeerActive = null)
+    {
+        var path = handle.VaultPath;
+        if (path.Length == 0) return;
+        var boundExpected = handle.ExpectedEntry ?? cleanPeerActive?.ExpectedEntry;
+        var expectedRev = boundExpected?.Revision;
+        var expectedObjId = boundExpected?.ObjectId;
+        var updated = await _vault.SetModifiedTimeAsync(path, utc, expectedRev, expectedObjId, ct).ConfigureAwait(false);
+        if (updated is not null)
+        {
+            handle.RecordCommitted(updated);
+            session?.SyncCommittedMetadata(updated);
+            handle.ClearPendingTimestampSync(utc);
+            var updatePeer = cleanPeerActive is not null && !cleanPeerActive.IsDirty && !cleanPeerActive.IsStreaming && !cleanPeerActive.IsFaulted;
+            if (updatePeer)
+                cleanPeerActive!.SyncCommittedMetadata(updated);
+            var pathParent = SplitParent(path).Parent;
+            foreach (var open in _openHandles.Values)
+            {
+                if (ReferenceEquals(open, handle) || open.IsDirectory) continue;
+                if (updatePeer && ReferenceEquals(open.WriteSession, cleanPeerActive))
+                {
+                    open.UpdateCommittedMetadataOnly(updated);
+                    continue;
+                }
+                var openObjId = open.ExpectedEntry?.ObjectId;
+                var sameObj = !string.IsNullOrEmpty(expectedObjId) && !string.IsNullOrEmpty(openObjId)
+                    ? string.Equals(openObjId, expectedObjId, StringComparison.Ordinal)
+                    : (string.IsNullOrEmpty(expectedObjId) && string.IsNullOrEmpty(openObjId)
+                        && string.Equals(open.VaultPath, path, StringComparison.Ordinal));
+                if (!open.IsCleanedUp
+                    && string.Equals(SplitParent(open.VaultPath).Parent, pathParent, StringComparison.Ordinal)
+                    && open.VaultPath.Equals(path, StringComparison.OrdinalIgnoreCase)
+                    && expectedRev is { Length: > 0 }
+                    && open.ExpectedEntry?.Revision == expectedRev
+                    && sameObj
+                    && !open.HasActiveReadHandle
+                    && (open.WriteSession is null || (!open.WriteSession.IsDirty && !open.WriteSession.IsStreaming)))
+                {
+                    open.UpdateCommittedMetadataOnly(updated);
+                    open.WriteSession?.SyncCommittedMetadata(updated);
+                }
+            }
+            if ((!handle.IsCleanedUp || session is not null) && handle.VaultPath.Equals(path, StringComparison.Ordinal))
+                UpsertCachedEntry(SplitParent(updated.Path).Parent, updated);
+        }
+    }
+
+    public void Cleanup(string fileName, IDokanFileInfo info)
+    {
+        if (info.Context is not FileHandle handle) return;
+        if (!handle.TryMarkCleanedUp()) return;
+
+        var ws = handle.WriteSession;
+        var gateHeld = false;
+        var vaultPath = handle.VaultPath;
+        try
+        {
+            if (ws is not null)
+            {
+                if (info.DeletePending)
+                    ws.Abort();
+                Sync(ct => WithTimeoutHeartbeatAsync(info, () => ws.EnterGateAsync(ct)));
+                gateHeld = true;
+            }
+
+            vaultPath = handle.VaultPath;
+
+            if (info.DeletePending)
+            {
+                if (ws is not null)
+                    ReleaseActiveWrite(ws);
+                handle.DisposeReadHandle();
+
+                if ((handle.ExistedInVault || (!handle.IsDirectory && handle.ExpectedEntry is not null)) && vaultPath.Length > 0)
+                {
+                    if (handle.IsDirectory)
+                    {
+                        MoveReservation deleteReservation;
+                        var vaultPrefix = vaultPath + "/";
+                        lock (_activeWritesLock)
+                        {
+                            if (IsBlockedByMoveInFlightLocked(vaultPath)
+                                || _activeWrites.Values.Any(s => !s.IsFaulted
+                                    && (s.CurrentVaultPath.Equals(vaultPath, StringComparison.Ordinal)
+                                        || s.CurrentVaultPath.StartsWith(vaultPrefix, StringComparison.Ordinal))))
+                                return;
+                            deleteReservation = new MoveReservation(vaultPath, vaultPath);
+                            _movesInFlight.Add(deleteReservation);
+                        }
+                        try
+                        {
+                            var deleted = Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.DeleteEmptyDirectoryAsync(vaultPath, ct)));
+                            if (deleted)
+                            {
+                                RemoveCachedEntry(SplitParent(vaultPath).Parent, vaultPath);
+                                InvalidateSubtree(vaultPath);
+                            }
+                            else
+                            {
+                                InvalidateDirectory(SplitParent(vaultPath).Parent);
+                                InvalidateSubtree(vaultPath);
+                            }
+                        }
+                        finally
+                        {
+                            lock (_activeWritesLock)
+                                _movesInFlight.Remove(deleteReservation);
+                        }
+                    }
+                    else if (handle.ExpectedEntry?.Revision is { Length: > 0 } expectedRev)
+                    {
+                        var deleted = Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.DeleteVersionAsync(vaultPath, expectedRev, ct)));
+                        if (deleted)
+                            RemoveCachedEntry(SplitParent(vaultPath).Parent, vaultPath);
+                        else
+                            InvalidateDirectory(SplitParent(vaultPath).Parent);
+                    }
+                    else
+                    {
+                        Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.DeleteAsync(vaultPath, ct)));
+                        RemoveCachedEntry(SplitParent(vaultPath).Parent, vaultPath);
+                    }
+                }
+                return;
+            }
+
+            if (ws is { IsFaulted: true })
+            {
+                ws.Abort();
+                ReleaseActiveWrite(ws);
+            }
+            else if (ws is { IsDirty: true })
+            {
+                try
+                {
+                    Sync(ct => CommitSessionAsync(handle, ws, info, keepRamForFurtherWrites: false, ct, gateAlreadyHeld: true));
+                }
+                finally
+                {
+                    ReleaseActiveWrite(ws);
+                }
+            }
+            else if (ws is not null)
+            {
+                ReleaseActiveWrite(ws);
+            }
+
+            if ((ws is null || !ws.IsFaulted)
+                && handle.PendingTimestampSyncUtc is { } remainingUtc
+                && handle.ExistedInVault
+                && !handle.IsDirectory
+                && vaultPath.Length > 0)
+            {
+                MoveReservation? cleanupTimeReservation = null;
+                var skipTimestampSync = false;
+                lock (_activeWritesLock)
+                {
+                    if (IsBlockedByMoveInFlightLocked(vaultPath)
+                        || !handle.VaultPath.Equals(vaultPath, StringComparison.Ordinal))
+                    {
+                        skipTimestampSync = true;
+                    }
+                    else
+                    {
+                        cleanupTimeReservation = new MoveReservation(vaultPath, vaultPath);
+                        _movesInFlight.Add(cleanupTimeReservation);
+                    }
+                }
+                if (skipTimestampSync)
+                {
+                    InvalidateDirectory(SplitParent(vaultPath).Parent);
+                }
+                else
+                {
+                    try
+                    {
+                        Sync(ct => WithTimeoutHeartbeatAsync(info, () => ApplyPendingTimestampAsync(handle, ws, remainingUtc, ct)));
+                    }
+                    catch (Exception tsErr) when (tsErr is StorageConflictException or FileNotFoundException)
+                    {
+                        InvalidateDirectory(SplitParent(vaultPath).Parent);
+                    }
+                    finally
+                    {
+                        if (cleanupTimeReservation is not null)
+                        {
+                            lock (_activeWritesLock)
+                                _movesInFlight.Remove(cleanupTimeReservation);
+                        }
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException error) when (Cancellation.IsRequested(error, _stop))
+        {
+            ws?.Abort();
+        }
+        catch (Exception error)
+        {
+            ws?.Abort();
+            Console.Error.WriteLine($"Virtual USB drive cleanup failed ({AppLog.Redacted(vaultPath)}): {AppLog.Describe(error)}");
+            if (_vaultId.Length > 0 && vaultPath.Length > 0)
+            {
+                ActivityLog.Shared.Add(new ActivityRecord(
+                    _vaultId, ActivityKind.Failed, ActivityLog.NameOf(vaultPath, onPc: false),
+                    vaultPath, IsDirectory: false, ActivityLog.ParentOf(vaultPath),
+                    ActivityLog.Shared.Now, ErrorMessage: error.Message));
+            }
+        }
+        finally
+        {
+            if (ws is not null)
+                ReleaseActiveWrite(ws);
+            if (gateHeld)
+                ws!.ExitGate();
+            handle.DisposeReadHandle();
+        }
+    }
+
+    public void CloseFile(string fileName, IDokanFileInfo info)
+    {
+        if (info.Context is not FileHandle handle) return;
+        info.Context = null;
+        _openHandles.TryRemove(handle.Id, out _);
+        if (handle.WriteSession is { } session)
+            ReleaseActiveWrite(session);
+        handle.Dispose();
+    }
+
+    public NtStatus GetFileInformation(string fileName, out FileInformation fileInfo, IDokanFileInfo info)
+    {
+        fileInfo = default;
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+
+        if (info.Context is FileHandle handle)
+        {
+            var handlePath = handle.VaultPath;
+            if (handle.IsDirectory)
+            {
+                if (handlePath.Length == 0)
+                {
+                    fileInfo = new FileInformation
+                    {
+                        FileName = fileName,
+                        Attributes = FileAttributes.Directory,
+                        CreationTime = _mountedUtc,
+                        LastAccessTime = _mountedUtc,
+                        LastWriteTime = _mountedUtc,
+                        Length = 0
+                    };
+                    return DokanResult.Success;
+                }
+                var dirModified = handle.ModifiedUtc;
+                fileInfo = new FileInformation
+                {
+                    FileName = LeafName(handlePath),
+                    Attributes = FileAttributes.Directory,
+                    CreationTime = dirModified,
+                    LastAccessTime = dirModified,
+                    LastWriteTime = dirModified,
+                    Length = 0
+                };
+                return DokanResult.Success;
+            }
+            if (handle.WriteSession is { } session && (session.IsDirty || session.IsStreaming || _activeWrites.ContainsKey(handlePath)))
+            {
+                var modified = session.EffectiveLastWriteUtc;
+                fileInfo = new FileInformation
+                {
+                    FileName = LeafName(handlePath),
+                    Attributes = FileAttributes.Normal,
+                    CreationTime = modified,
+                    LastAccessTime = modified,
+                    LastWriteTime = modified,
+                    Length = session.CurrentLength
+                };
+                return DokanResult.Success;
+            }
+            if (handle.ExistedInVault)
+            {
+                var (snapPath, snapSize, snapModified) = handle.SnapshotInfo();
+                fileInfo = new FileInformation
+                {
+                    FileName = LeafName(snapPath),
+                    Attributes = FileAttributes.Normal,
+                    CreationTime = snapModified,
+                    LastAccessTime = snapModified,
+                    LastWriteTime = snapModified,
+                    Length = snapSize
+                };
+                return DokanResult.Success;
+            }
+        }
+
+        var vaultPath = info.Context is FileHandle ctxHandle ? ctxHandle.VaultPath : ToVaultPath(fileName);
+        if (vaultPath.Length == 0)
+        {
+            fileInfo = new FileInformation
+            {
+                FileName = fileName,
+                Attributes = FileAttributes.Directory,
+                CreationTime = _mountedUtc,
+                LastAccessTime = _mountedUtc,
+                LastWriteTime = _mountedUtc,
+                Length = 0
+            };
+            return DokanResult.Success;
+        }
+
+        try
+        {
+            var (entry, _) = Sync(ct => LookupEntryAsync(vaultPath, ct));
+            if (entry is null) return DokanResult.FileNotFound;
+            var ts = entry.ModifiedUtc.UtcDateTime;
+            fileInfo = new FileInformation
+            {
+                FileName = LeafName(entry.Path),
+                Attributes = entry.IsDirectory ? FileAttributes.Directory : FileAttributes.Normal,
+                CreationTime = ts,
+                LastAccessTime = ts,
+                LastWriteTime = ts,
+                Length = entry.IsDirectory ? 0 : entry.PlaintextSize
+            };
+            return DokanResult.Success;
+        }
+        catch (Exception error)
+        {
+            return MapError(error, vaultPath);
+        }
+    }
+
+    public NtStatus FindFiles(string fileName, out IList<FileInformation> files, IDokanFileInfo info) =>
+        FindFilesWithPattern(fileName, "*", out files, info);
+
+    public NtStatus FindFilesWithPattern(string fileName, string searchPattern, out IList<FileInformation> files, IDokanFileInfo info)
+    {
+        files = [];
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+
+        var dirPath = info.Context is FileHandle ctxHandle ? ctxHandle.VaultPath : ToVaultPath(fileName);
+        try
+        {
+            var dir = Sync(async ct =>
+            {
+                if (dirPath.Length > 0 && !HasValidCachedDirectory(dirPath))
+                {
+                    var (dirEntry, _) = await LookupEntryAsync(dirPath, ct).ConfigureAwait(false);
+                    if (dirEntry is { IsDirectory: true })
+                        dirPath = dirEntry.Path;
+                }
+                return await GetDirectoryAsync(dirPath, ct).ConfigureAwait(false);
+            });
+            var list = new List<FileInformation>(dir.ByName.Count);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // Overlay any in-flight write sessions directly inside this directory so Explorer sees them immediately.
+            foreach (var (writePath, session) in _activeWrites)
+            {
+                if (!IsVisibleActiveWrite(session)) continue;
+                var currentPath = session.CurrentVaultPath;
+                if (!string.Equals(writePath, currentPath, StringComparison.OrdinalIgnoreCase)) continue;
+                var (parent, name) = SplitParent(currentPath);
+                if (!parent.Equals(dirPath, StringComparison.Ordinal)) continue;
+                if (!DokanHelper.DokanIsNameInExpression(searchPattern, name, ignoreCase: true)) continue;
+                seen.Add(name);
+                var ts = session.EffectiveLastWriteUtc;
+                list.Add(new FileInformation
+                {
+                    FileName = name,
+                    Attributes = FileAttributes.Normal,
+                    CreationTime = ts,
+                    LastAccessTime = ts,
+                    LastWriteTime = ts,
+                    Length = session.CurrentLength
+                });
+            }
+
+            foreach (var (name, entry) in dir.ByName)
+            {
+                var leaf = LeafName(entry.Path);
+                var displayName = leaf.Length > 0 ? leaf : name;
+                if (!seen.Add(displayName)) continue;
+                if (!DokanHelper.DokanIsNameInExpression(searchPattern, displayName, ignoreCase: true)) continue;
+                var ts = entry.ModifiedUtc.UtcDateTime;
+                list.Add(new FileInformation
+                {
+                    FileName = displayName,
+                    Attributes = entry.IsDirectory ? FileAttributes.Directory : FileAttributes.Normal,
+                    CreationTime = ts,
+                    LastAccessTime = ts,
+                    LastWriteTime = ts,
+                    Length = entry.IsDirectory ? 0 : entry.PlaintextSize
+                });
+            }
+
+            files = list;
+            return DokanResult.Success;
+        }
+        catch (Exception error)
+        {
+            return MapError(error, dirPath);
+        }
+    }
+
+    public NtStatus DeleteFile(string fileName, IDokanFileInfo info)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+
+        var vaultPath = info.Context is FileHandle ctxHandle ? ctxHandle.VaultPath : ToVaultPath(fileName);
+        if (vaultPath.Length == 0) return DokanResult.AccessDenied;
+        lock (_activeWritesLock)
+        {
+            if (IsBlockedByMoveInFlightLocked(vaultPath))
+                return DokanResult.SharingViolation;
+            if (_activeWrites.TryGetValue(vaultPath, out var active)
+                && (info.Context is not FileHandle fh || !ReferenceEquals(fh.WriteSession, active)))
+            {
+                return DokanResult.SharingViolation;
+            }
+        }
+        try
+        {
+            var (entry, _) = Sync(ct => LookupEntryAsync(vaultPath, ct));
+            if (entry is null) return DokanResult.FileNotFound;
+            if (entry.IsDirectory) return DokanResult.AccessDenied;
+            return DokanResult.Success;
+        }
+        catch (Exception error)
+        {
+            return MapError(error, vaultPath);
+        }
+    }
+
+    public NtStatus DeleteDirectory(string fileName, IDokanFileInfo info)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+
+        var vaultPath = info.Context is FileHandle ctxHandle ? ctxHandle.VaultPath : ToVaultPath(fileName);
+        if (vaultPath.Length == 0) return DokanResult.AccessDenied;
+        lock (_activeWritesLock)
+        {
+            if (IsBlockedByMoveInFlightLocked(vaultPath))
+                return DokanResult.SharingViolation;
+        }
+        try
+        {
+            var (entry, _) = Sync(ct => LookupEntryAsync(vaultPath, ct));
+            if (entry is null) return DokanResult.PathNotFound;
+            if (!entry.IsDirectory) return DokanResult.NotADirectory;
+            var children = Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.ListChildrenNowAsync(entry.Path, ct)));
+            if (children.Count > 0) return DokanResult.DirectoryNotEmpty;
+            var prefix = entry.Path + "/";
+            lock (_activeWritesLock)
+            {
+                if (IsBlockedByMoveInFlightLocked(entry.Path))
+                    return DokanResult.SharingViolation;
+                if (_activeWrites.Values.Any(s => !s.IsFaulted && s.CurrentVaultPath.StartsWith(prefix, StringComparison.Ordinal)))
+                    return DokanResult.DirectoryNotEmpty;
+            }
+            return DokanResult.Success;
+        }
+        catch (Exception error)
+        {
+            return MapError(error, vaultPath);
+        }
+    }
+
+    public NtStatus MoveFile(string oldName, string newName, bool replace, IDokanFileInfo info)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+        if (info.Context is FileHandle { IsCleanedUp: true })
+            return DokanResult.AccessDenied;
+
+        var oldPath = info.Context is FileHandle moveCtx && moveCtx.VaultPath.Length > 0
+            ? moveCtx.VaultPath
+            : ToVaultPath(oldName);
+        var newPath = ToVaultPath(newName);
+        if (oldPath.Length == 0 || newPath.Length == 0)
+            return DokanResult.AccessDenied;
+        if (info.Context is not FileHandle { WriteSession: not null } && string.Equals(oldPath, newPath, StringComparison.Ordinal))
+            return DokanResult.Success;
+
+        try
+        {
+            return Sync(ct => WithTimeoutHeartbeatAsync(info, () => MoveFileAsync(oldPath, newPath, replace, info, ct)));
+        }
+        catch (Exception error)
+        {
+            return MapError(error, oldPath);
+        }
+    }
+
+    private async Task<NtStatus> MoveFileAsync(string oldPath, string newPath, bool replace, IDokanFileInfo info, CancellationToken ct)
+    {
+        var ctxSession = (info.Context as FileHandle)?.WriteSession;
+        if (ctxSession is not null)
+            await ctxSession.EnterGateAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (info.Context is FileHandle moveCtx)
+            {
+                if (moveCtx.IsCleanedUp) return DokanResult.AccessDenied;
+                if (moveCtx.VaultPath.Length > 0) oldPath = moveCtx.VaultPath;
+            }
+            if (oldPath.Length == 0 || newPath.Length == 0)
+                return DokanResult.AccessDenied;
+            if (string.Equals(oldPath, newPath, StringComparison.Ordinal))
+                return DokanResult.Success;
+            if (!IsValidLeafName(newPath))
+                return NtStatus.ObjectNameInvalid;
+
+            var caseOnly = string.Equals(oldPath, newPath, StringComparison.OrdinalIgnoreCase);
+
+            // Enforce strict sharing on _activeWrites and in-flight moves: only the owning handle of a non-streaming
+            // uncommitted new file may rename it, and renaming over or across any active write / move is SharingViolation.
+            WriteSession? ownedUncommitted = null;
+            MoveReservation moveReservation;
+            lock (_activeWritesLock)
+            {
+                if (IsBlockedByMoveInFlightLocked(oldPath) || (!caseOnly && IsBlockedByMoveInFlightLocked(newPath)))
+                    return DokanResult.SharingViolation;
+
+                foreach (var (writePath, activeWrite) in _activeWrites)
+                {
+                    if (!caseOnly && PathsOverlap(writePath, newPath))
+                        return DokanResult.SharingViolation;
+
+                    if (writePath.Equals(oldPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (info.Context is FileHandle fh && ReferenceEquals(fh.WriteSession, activeWrite))
+                        {
+                            if (!activeWrite.ExistedInVault && !activeWrite.IsStreaming && !activeWrite.IsFaulted)
+                            {
+                                ownedUncommitted = activeWrite;
+                            }
+                            else if (!activeWrite.IsDirty && !activeWrite.IsStreaming && !activeWrite.IsFaulted)
+                            {
+                                // Already committed cleanly on this handle (e.g. after FlushFileBuffers or Eager Commit):
+                                // fall through to perform server-side Move/Replace in the vault.
+                            }
+                            else
+                            {
+                                return DokanResult.SharingViolation;
+                            }
+                        }
+                        else
+                        {
+                            return DokanResult.SharingViolation;
+                        }
+                    }
+                    else if (PathsOverlap(writePath, oldPath))
+                    {
+                        return DokanResult.SharingViolation;
+                    }
+                }
+
+                moveReservation = new MoveReservation(oldPath, newPath);
+                _movesInFlight.Add(moveReservation);
+            }
+
+            try
+            {
+                if (ownedUncommitted is not null)
+                {
+                    var (destForNew, destParentExistsForNew, canonicalDestForNew) = await LookupEntryWithParentAsync(newPath, ct).ConfigureAwait(false);
+                    if (!destParentExistsForNew) return DokanResult.PathNotFound;
+                    newPath = canonicalDestForNew;
+
+                    var uncommittedSourcePath = ownedUncommitted.CurrentVaultPath;
+                    caseOnly = string.Equals(SplitParent(uncommittedSourcePath).Parent, SplitParent(newPath).Parent, StringComparison.Ordinal)
+                        && string.Equals(uncommittedSourcePath, newPath, StringComparison.OrdinalIgnoreCase);
+                    var sameActiveWriteKey = string.Equals(oldPath, newPath, StringComparison.OrdinalIgnoreCase);
+
+                    if (destForNew is not null && !caseOnly)
+                    {
+                        if (!replace) return DokanResult.AlreadyExists;
+                        if (destForNew.IsDirectory) return DokanResult.AccessDenied;
+                        if (ownedUncommitted.IsFaulted || ownedUncommitted.HasIncompleteLargePreSizedRam())
+                            return DokanResult.NotImplemented;
+
+                        var activeHandle = (FileHandle)info.Context!;
+                        VaultEntry? prevSessionExpected;
+                        VaultEntry? prevHandleExpected;
+                        lock (_activeWritesLock)
+                        {
+                            if (_activeWrites.TryGetValue(newPath, out var existingActive) && !ReferenceEquals(existingActive, ownedUncommitted))
+                                return DokanResult.SharingViolation;
+                            prevSessionExpected = ownedUncommitted.ExpectedEntry;
+                            prevHandleExpected = activeHandle.ExpectedEntry;
+                            // Keep oldPath reserved alongside newPath while CommitSessionAsync runs so no concurrent CreateNew(oldPath) can steal it mid-commit.
+                            ownedUncommitted.UpdatePath(newPath);
+                            ownedUncommitted.UpdateExpectedEntry(destForNew);
+                            _activeWrites[newPath] = ownedUncommitted;
+                            activeHandle.UpdatePath(newPath);
+                            activeHandle.UpdateExpectedEntry(destForNew);
+                        }
+
+                        if (ownedUncommitted.IsDirty || !ownedUncommitted.HasCommittedOnHandle)
+                        {
+                            var wasDirty = ownedUncommitted.IsDirty;
+                            ownedUncommitted.MarkDirtyForCreateIfClean();
+                            try
+                            {
+                                await CommitSessionAsync(activeHandle, ownedUncommitted, info, keepRamForFurtherWrites: true, ct, gateAlreadyHeld: ReferenceEquals(ctxSession, ownedUncommitted)).ConfigureAwait(false);
+                            }
+                            catch
+                            {
+                                if (!wasDirty)
+                                    ownedUncommitted.RestoreCleanAfterFailedCommit();
+                                lock (_activeWritesLock)
+                                {
+                                    if (!sameActiveWriteKey)
+                                        _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(newPath, ownedUncommitted));
+                                    ownedUncommitted.UpdatePath(oldPath);
+                                    ownedUncommitted.UpdateExpectedEntry(prevSessionExpected);
+                                    activeHandle.UpdatePath(oldPath);
+                                    activeHandle.UpdateExpectedEntry(prevHandleExpected);
+                                    if (ownedUncommitted.IsFaulted)
+                                    {
+                                        _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(oldPath, ownedUncommitted));
+                                    }
+                                    else if (sameActiveWriteKey)
+                                    {
+                                        _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(oldPath, ownedUncommitted));
+                                        _activeWrites[oldPath] = ownedUncommitted;
+                                    }
+                                }
+                                throw;
+                            }
+                        }
+
+                        lock (_activeWritesLock)
+                        {
+                            _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(oldPath, ownedUncommitted));
+                            if (sameActiveWriteKey)
+                                _activeWrites[newPath] = ownedUncommitted;
+                        }
+
+                        RemoveCachedEntry(SplitParent(oldPath).Parent, oldPath);
+                        InvalidateDirectory(SplitParent(oldPath).Parent);
+                        InvalidateDirectory(SplitParent(newPath).Parent);
+                        return DokanResult.Success;
+                    }
+
+                    lock (_activeWritesLock)
+                    {
+                        if (_activeWrites.TryGetValue(newPath, out var existingActive) && !ReferenceEquals(existingActive, ownedUncommitted))
+                            return DokanResult.SharingViolation;
+                        if (!caseOnly)
+                        {
+                            ownedUncommitted.UpdateExpectedEntry(null);
+                            if (info.Context is FileHandle fhTarget) fhTarget.UpdateExpectedEntry(null);
+                        }
+                        _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(oldPath, ownedUncommitted));
+                        ownedUncommitted.UpdatePath(newPath);
+                        _activeWrites[newPath] = ownedUncommitted;
+                        if (info.Context is FileHandle activeHandle)
+                            activeHandle.UpdatePath(newPath);
+                    }
+                    return DokanResult.Success;
+                }
+
+                var (source, _) = await LookupEntryAsync(oldPath, ct).ConfigureAwait(false);
+                if (source is null) return DokanResult.FileNotFound;
+                var sourceCanonical = source.Path;
+
+                if (source.IsDirectory)
+                {
+                    var prefix = sourceCanonical + "/";
+                    lock (_activeWritesLock)
+                    {
+                        if (_activeWrites.Keys.Any(p => p.StartsWith(prefix, StringComparison.Ordinal)))
+                            return DokanResult.SharingViolation;
+                        foreach (var open in _openHandles.Values)
+                        {
+                            if (ReferenceEquals(open, info.Context) || open.IsCleanedUp) continue;
+                            if (open.VaultPath.StartsWith(prefix, StringComparison.Ordinal))
+                                return DokanResult.SharingViolation;
+                        }
+                    }
+                }
+
+                var (dest, destParentExists, canonicalDestPath) = await LookupEntryWithParentAsync(newPath, ct).ConfigureAwait(false);
+                if (!destParentExists) return DokanResult.PathNotFound;
+                newPath = canonicalDestPath;
+
+                var caseOnlyRename = string.Equals(SplitParent(sourceCanonical).Parent, SplitParent(newPath).Parent, StringComparison.Ordinal)
+                    && string.Equals(sourceCanonical, newPath, StringComparison.OrdinalIgnoreCase)
+                    && (dest is null || string.Equals(dest.Path, sourceCanonical, StringComparison.Ordinal));
+                if (info.Context is FileHandle handle
+                    && (!handle.HasDataOrDeleteAccess || handle.ExpectedEntry?.Revision == source.Revision))
+                {
+                    handle.DisposeReadHandle();
+                }
+
+                var moved = false;
+                if (dest is not null && !caseOnlyRename)
+                {
+                    if (!replace) return DokanResult.AlreadyExists;
+                    if (dest.IsDirectory || source.IsDirectory) return DokanResult.AccessDenied;
+
+                    if (dest.Revision is { Length: > 0 } targetVersion)
+                    {
+                        moved = await _vault.ReplaceAsync(source.Path, newPath, targetVersion, ct).ConfigureAwait(false);
+                        if (!moved)
+                        {
+                            // NativeVaultBackend implements ReplaceAsync; false means remote conflict or missing entry (never delete!).
+                            if (_vault is NativeVaultBackend)
+                                return DokanResult.SharingViolation;
+
+                            await _vault.DeleteAsync(dest.Path, ct).ConfigureAwait(false);
+                            moved = await _vault.MoveAsync(source.Path, newPath, ct).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                    {
+                        await _vault.DeleteAsync(dest.Path, ct).ConfigureAwait(false);
+                        moved = await _vault.MoveAsync(source.Path, newPath, ct).ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    moved = await _vault.MoveAsync(source.Path, newPath, ct).ConfigureAwait(false);
+                }
+
+                if (!moved) return DokanResult.FileNotFound;
+
+                VaultEntry? movedEntry = null;
+                if (!source.IsDirectory)
+                {
+                    var normalizedNew = NativeVault.Normalize(newPath);
+                    if (_vault.Index.Entries.TryGetValue(normalizedNew, out var indexedMoved)
+                        && string.Equals(indexedMoved.Path, normalizedNew, StringComparison.Ordinal)
+                        && !indexedMoved.IsDirectory
+                        && (source.ObjectId is null || indexedMoved.ObjectId is null || string.Equals(indexedMoved.ObjectId, source.ObjectId, StringComparison.Ordinal)))
+                    {
+                        movedEntry = indexedMoved;
+                    }
+                    else
+                    {
+                        try { movedEntry = await _vault.CurrentFileAsync(newPath, CancellationToken.None).ConfigureAwait(false); }
+                        catch (Exception) { movedEntry = null; }
+                    }
+                }
+
+                bool MatchesMovedSource(FileHandle open)
+                {
+                    if (open.ExpectedEntry is { } exp)
+                    {
+                        if (!source.IsDirectory && source.ObjectId is not null && exp.ObjectId is not null)
+                            return string.Equals(exp.ObjectId, source.ObjectId, StringComparison.Ordinal);
+                        return string.Equals(exp.Path, sourceCanonical, StringComparison.Ordinal);
+                    }
+                    return string.Equals(open.VaultPath, sourceCanonical, StringComparison.Ordinal);
+                }
+
+                lock (_activeWritesLock)
+                {
+                    if (info.Context is FileHandle movedHandle)
+                    {
+                        if (movedHandle.WriteSession is { } ws &&
+                            (_activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(movedHandle.VaultPath, ws))
+                             || _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(oldPath, ws))))
+                        {
+                            ws.UpdatePath(newPath);
+                            _activeWrites[newPath] = ws;
+                        }
+                        movedHandle.UpdatePath(newPath);
+                    }
+
+                    if (!source.IsDirectory)
+                    {
+                        foreach (var open in _openHandles.Values)
+                        {
+                            if (ReferenceEquals(open, info.Context)) continue;
+                            if (!MatchesMovedSource(open)) continue;
+                            var openOldPath = open.VaultPath;
+                            if (open.WriteSession is { } ws && _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(openOldPath, ws)))
+                            {
+                                ws.UpdatePath(newPath);
+                                _activeWrites[newPath] = ws;
+                            }
+                            open.UpdatePath(newPath);
+                            if (!open.IsCleanedUp
+                                && movedEntry is not null
+                                && !open.HasActiveReadHandle
+                                && open.ExpectedEntry?.Revision == source.Revision
+                                && open.ExpectedEntry?.Revision == movedEntry.Revision
+                                && (open.WriteSession is null || (!open.WriteSession.IsDirty && !open.WriteSession.IsStreaming)))
+                            {
+                                open.UpdateCommittedMetadataOnly(movedEntry);
+                                open.WriteSession?.SyncCommittedMetadata(movedEntry);
+                            }
+                            else if (!open.IsCleanedUp)
+                            {
+                                if (open.ExpectedEntry is { } boundOpenEntry)
+                                    open.UpdateExpectedEntry(boundOpenEntry with { Path = newPath });
+                                if (open.WriteSession is { ExpectedEntry: { } boundOpenWsEntry } boundOpenWs)
+                                    boundOpenWs.UpdateExpectedEntry(boundOpenWsEntry with { Path = newPath });
+                            }
+                        }
+                    }
+                    else
+                    {
+                        var oldPrefix = sourceCanonical + "/";
+                        foreach (var open in _openHandles.Values)
+                        {
+                            if (ReferenceEquals(open, info.Context)) continue;
+                            var openOldPath = open.VaultPath;
+                            string? openNewPath = null;
+                            if (openOldPath.Equals(sourceCanonical, StringComparison.Ordinal))
+                                openNewPath = newPath;
+                            else if (openOldPath.StartsWith(oldPrefix, StringComparison.Ordinal))
+                                openNewPath = newPath + openOldPath[sourceCanonical.Length..];
+                            if (openNewPath is null) continue;
+                            if (open.WriteSession is { } ws && _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(openOldPath, ws)))
+                            {
+                                ws.UpdatePath(openNewPath);
+                                _activeWrites[openNewPath] = ws;
+                            }
+                            open.UpdatePath(openNewPath);
+                        }
+                    }
+                }
+
+                if (info.Context is FileHandle movedCtxHandle)
+                {
+                    if (movedEntry is not null && !movedCtxHandle.HasDataOrDeleteAccess)
+                    {
+                        movedCtxHandle.UpdateCommittedMetadataOnly(movedEntry);
+                    }
+                    else if (movedEntry is not null
+                        && movedCtxHandle.ExpectedEntry?.Revision == source.Revision
+                        && movedCtxHandle.ExpectedEntry?.Revision == movedEntry.Revision
+                        && (movedCtxHandle.WriteSession is null || (!movedCtxHandle.WriteSession.IsDirty && !movedCtxHandle.WriteSession.IsStreaming)))
+                    {
+                        movedCtxHandle.WriteSession?.SyncCommittedMetadata(movedEntry);
+                        if (!movedCtxHandle.HasActiveReadHandle)
+                            movedCtxHandle.UpdateCommittedMetadataOnly(movedEntry);
+                    }
+                    else if (!source.IsDirectory)
+                    {
+                        if (movedCtxHandle.ExpectedEntry is { } boundHandleEntry)
+                            movedCtxHandle.UpdateExpectedEntry(boundHandleEntry with { Path = newPath });
+                        if (movedCtxHandle.WriteSession is { ExpectedEntry: { } boundSessionEntry } boundSession)
+                            boundSession.UpdateExpectedEntry(boundSessionEntry with { Path = newPath });
+                    }
+                }
+
+                var oldParent = SplitParent(sourceCanonical).Parent;
+                var newParent = SplitParent(newPath).Parent;
+                if (!source.IsDirectory
+                    && movedEntry is not null
+                    && string.Equals(SplitParent(movedEntry.Path).Parent, newParent, StringComparison.Ordinal)
+                    && !DirectoryHasCaseCollision(oldParent)
+                    && !DirectoryHasCaseCollision(newParent))
+                {
+                    RemoveCachedEntry(oldParent, sourceCanonical);
+                    if (dest is not null && !caseOnlyRename)
+                        RemoveCachedEntry(newParent, dest.Path);
+                    UpsertCachedEntry(newParent, movedEntry);
+                }
+                else
+                {
+                    InvalidateDirectory(oldParent);
+                    InvalidateDirectory(newParent);
+                    if (source.IsDirectory)
+                    {
+                        InvalidateSubtree(sourceCanonical);
+                        InvalidateSubtree(newPath);
+                    }
+                }
+                return DokanResult.Success;
+            }
+            finally
+            {
+                lock (_activeWritesLock)
+                {
+                    _movesInFlight.Remove(moveReservation);
+                }
+            }
+        }
+        finally
+        {
+            ctxSession?.ExitGate();
+        }
+    }
+
+    public NtStatus SetFileAttributes(string fileName, FileAttributes attributes, IDokanFileInfo info) => DokanResult.Success;
+
+    public NtStatus SetFileTime(string fileName, DateTime? creationTime, DateTime? lastAccessTime, DateTime? lastWriteTime, IDokanFileInfo info)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
+            return DokanResult.Unsuccessful;
+        if (lastWriteTime is not { } ts || ts.Year < 1601)
+            return DokanResult.Success;
+        var utc = ts.Kind == DateTimeKind.Utc ? ts : ts.ToUniversalTime();
+        if (utc <= MinValidFileTimeUtc)
+            return DokanResult.Success;
+        if (info.Context is not FileHandle handle || handle.IsDirectory || handle.IsCleanedUp)
+            return DokanResult.Success;
+
+        try
+        {
+            return Sync(ct => WithTimeoutHeartbeatAsync(info, () => SetFileTimeAsync(handle, utc, ct)));
+        }
+        catch (Exception error)
+        {
+            return MapError(error, handle.VaultPath);
+        }
+    }
+
+    private static bool IsSameTargetPeer(FileHandle h, WriteSession peer)
+    {
+        if (!string.Equals(SplitParent(h.VaultPath).Parent, SplitParent(peer.CurrentVaultPath).Parent, StringComparison.Ordinal))
+            return false;
+        var hId = h.ExpectedEntry?.ObjectId;
+        var pId = peer.ExpectedEntry?.ObjectId;
+        if (!string.IsNullOrEmpty(hId) && !string.IsNullOrEmpty(pId))
+            return string.Equals(hId, pId, StringComparison.Ordinal);
+        if (!string.IsNullOrEmpty(hId) || !string.IsNullOrEmpty(pId))
+            return false;
+        return string.Equals(h.VaultPath, peer.CurrentVaultPath, StringComparison.Ordinal);
+    }
+
+    private async Task<NtStatus> SetFileTimeAsync(FileHandle handle, DateTime utc, CancellationToken ct)
+    {
+        WriteSession? gatedSession = null;
+        MoveReservation? timeReservation = null;
+        while (true)
+        {
+            if (handle.IsCleanedUp)
+            {
+                gatedSession?.ExitGate();
+                return DokanResult.Success;
+            }
+            WriteSession? candidate;
+            lock (_activeWritesLock)
+            {
+                if (IsBlockedByMoveInFlightLocked(handle.VaultPath))
+                {
+                    gatedSession?.ExitGate();
+                    return DokanResult.SharingViolation;
+                }
+                var hasMatchingActive = _activeWrites.TryGetValue(handle.VaultPath, out var active)
+                    && (ReferenceEquals(active, handle.WriteSession) || IsSameTargetPeer(handle, active));
+                candidate = hasMatchingActive ? active : handle.WriteSession;
+                if ((candidate is null && gatedSession is null)
+                    || (ReferenceEquals(candidate, gatedSession) && !hasMatchingActive))
+                {
+                    if (handle.IsCleanedUp)
+                    {
+                        gatedSession?.ExitGate();
+                        return DokanResult.Success;
+                    }
+                    var reservePath = handle.VaultPath;
+                    if (reservePath.Length > 0)
+                    {
+                        timeReservation = new MoveReservation(reservePath, reservePath);
+                        _movesInFlight.Add(timeReservation);
+                    }
+                    break;
+                }
+            }
+            if (ReferenceEquals(candidate, gatedSession))
+                break;
+            gatedSession?.ExitGate();
+            gatedSession = candidate;
+            if (gatedSession is not null)
+                await gatedSession.EnterGateAsync(ct).ConfigureAwait(false);
+        }
+
+        try
+        {
+            if (handle.IsCleanedUp)
+                return DokanResult.Success;
+
+            var session = handle.WriteSession;
+            WriteSession? otherActive = null;
+            lock (_activeWritesLock)
+            {
+                var path = handle.VaultPath;
+                if (IsBlockedByMoveInFlightLocked(path, timeReservation))
+                    return DokanResult.SharingViolation;
+                if (_activeWrites.TryGetValue(path, out var active) && !ReferenceEquals(active, session) && IsSameTargetPeer(handle, active))
+                    otherActive = active;
+            }
+            if (otherActive is not null && (otherActive.IsDirty || otherActive.IsStreaming))
+            {
+                handle.SetModifiedUtc(utc);
+                otherActive.SetLastWriteUtc(utc);
+                foreach (var open in _openHandles.Values)
+                {
+                    if (ReferenceEquals(open.WriteSession, otherActive))
+                        open.SetModifiedUtc(utc);
+                }
+                handle.ClearPendingTimestampSync(utc);
+                return DokanResult.Success;
+            }
+
+            if (session is not null && (session.IsDirty || session.IsStreaming))
+            {
+                handle.SetModifiedUtc(utc);
+                return DokanResult.Success;
+            }
+
+            var cleanPeerActive = otherActive is not null && !otherActive.IsDirty && !otherActive.IsStreaming && !otherActive.IsFaulted
+                ? otherActive
+                : null;
+
+            if (handle.ExistedInVault
+                && (session is null || (!session.IsDirty && !session.IsStreaming && !session.IsFaulted)))
+            {
+                var prevModified = handle.ModifiedUtc;
+                var prevPending = handle.PendingTimestampSyncUtc;
+                var prevSessionTs = session?.CaptureLastWriteState();
+                handle.SetModifiedUtc(utc);
+                var expected = handle.ExpectedEntry ?? cleanPeerActive?.ExpectedEntry;
+                if (expected is null || Math.Abs((expected.ModifiedUtc.UtcDateTime - utc).TotalMilliseconds) >= 1.0)
+                {
+                    try
+                    {
+                        await ApplyPendingTimestampAsync(handle, session, utc, ct, cleanPeerActive).ConfigureAwait(false);
+                    }
+                    catch (Exception error)
+                    {
+                        handle.RestorePendingTimestampOnFailure(prevModified, prevPending);
+                        if (prevSessionTs is { } prevTs)
+                            session?.RestoreLastWriteState(prevTs.LastWriteUtc, prevTs.ExplicitLastWriteUtc);
+                        return MapError(error, handle.VaultPath);
+                    }
+                }
+                else
+                {
+                    handle.ClearPendingTimestampSync(utc);
+                }
+            }
+            return DokanResult.Success;
+        }
+        finally
+        {
+            if (timeReservation is not null)
+            {
+                lock (_activeWritesLock)
+                    _movesInFlight.Remove(timeReservation);
+            }
+            gatedSession?.ExitGate();
+        }
+    }
+
+    public NtStatus LockFile(string fileName, long offset, long length, IDokanFileInfo info) => DokanResult.Success;
+
+    public NtStatus UnlockFile(string fileName, long offset, long length, IDokanFileInfo info) => DokanResult.Success;
+
+    private void TriggerQuotaRefreshIfNeeded()
+    {
+        if (_quotaProvider is null || Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested) return;
+        if (Environment.TickCount64 < Volatile.Read(ref _quotaExpiresAtTicks)) return;
+        if (Interlocked.CompareExchange(ref _quotaRefreshing, 1, 0) != 0) return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                var quota = await _quotaProvider(timeout.Token).ConfigureAwait(false);
+                lock (_quotaLock)
+                {
+                    if (quota is { Total: > 0 } valid)
+                        _cachedQuota = (valid.Total, Math.Max(0L, Math.Min(valid.Free, valid.Total)));
+                }
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+            catch (Exception) { }
+            finally
+            {
+                Volatile.Write(ref _quotaExpiresAtTicks, Environment.TickCount64 + (long)QuotaTtl.TotalMilliseconds);
+                Volatile.Write(ref _quotaRefreshing, 0);
+            }
+        });
+    }
+
+    public NtStatus GetDiskFreeSpace(out long freeBytesAvailable, out long totalNumberOfBytes, out long totalNumberOfFreeBytes, IDokanFileInfo info)
+    {
+        TriggerQuotaRefreshIfNeeded();
+        (long Total, long Free)? cached;
+        lock (_quotaLock) cached = _cachedQuota;
+        if (cached is { } quota)
+        {
+            totalNumberOfBytes = quota.Total;
+            freeBytesAvailable = quota.Free;
+            totalNumberOfFreeBytes = quota.Free;
+            return DokanResult.Success;
+        }
+        totalNumberOfBytes = 1L << 40;
+        freeBytesAvailable = 1L << 39;
+        totalNumberOfFreeBytes = 1L << 39;
+        return DokanResult.Success;
+    }
+
+    public NtStatus GetVolumeInformation(out string volumeLabel, out FileSystemFeatures features, out string fileSystemName, out uint maximumComponentLength, IDokanFileInfo info)
+    {
+        volumeLabel = _volumeLabel;
+        features = FileSystemFeatures.CasePreservedNames | FileSystemFeatures.UnicodeOnDisk;
+        fileSystemName = "CryptDrive";
+        maximumComponentLength = 256;
+        return DokanResult.Success;
+    }
+
+    public NtStatus GetFileSecurity(string fileName, out FileSystemSecurity? security, AccessControlSections sections, IDokanFileInfo info)
+    {
+        security = null;
+        return DokanResult.NotImplemented;
+    }
+
+    public NtStatus SetFileSecurity(string fileName, FileSystemSecurity security, AccessControlSections sections, IDokanFileInfo info) =>
+        DokanResult.NotImplemented;
+
+    public NtStatus Mounted(string mountPoint, IDokanFileInfo info)
+    {
+        TriggerQuotaRefreshIfNeeded();
+        return DokanResult.Success;
+    }
+
+    public NtStatus Unmounted(IDokanFileInfo info) => DokanResult.Success;
+
+    public NtStatus FindStreams(string fileName, out IList<FileInformation> streams, IDokanFileInfo info)
+    {
+        streams = [];
+        return DokanResult.NotImplemented;
+    }
+
+    public Task DrainAndDisposeAsync()
+    {
+        lock (_drainLock)
+        {
+            Volatile.Write(ref _disposed, 1);
+            return _drainTask ??= DrainAndDisposeCoreAsync();
+        }
+    }
+
+    private async Task DrainAndDisposeCoreAsync()
+    {
+        var handles = _openHandles.Values.ToArray();
+        var pendingUploads = new List<Task>(handles.Length);
+        foreach (var handle in handles)
+        {
+            if (handle.WriteSession is { } session)
+            {
+                session.Abort();
+                var upload = session.WaitForUploadAsync();
+                if (!upload.IsCompleted) pendingUploads.Add(upload);
+            }
+        }
+        if (pendingUploads.Count > 0)
+        {
+            try { await Task.WhenAll(pendingUploads).ConfigureAwait(false); }
+            catch (Exception) { }
+        }
+        foreach (var handle in handles)
+            handle.Dispose();
+        _openHandles.Clear();
+        lock (_activeWritesLock)
+        {
+            _activeWrites.Clear();
+            _movesInFlight.Clear();
+        }
+        lock (_dirCacheSync)
+        {
+            _dirCache.Clear();
+            _dirGeneration.Clear();
+        }
+        foreach (var (_, gate) in _dirLocks.ToArray())
+            gate.Dispose();
+        _dirLocks.Clear();
+        _streamingSlots.Dispose();
+    }
+
+    public void Dispose()
+    {
+        var task = DrainAndDisposeAsync();
+        if (task.IsCompletedSuccessfully) return;
+        if (SynchronizationContext.Current is not null)
+            Task.Run(() => task).GetAwaiter().GetResult();
+        else
+            task.GetAwaiter().GetResult();
+    }
+
+    // ---------------------------------------------------------------- per-handle read/write state
+
+    private sealed class FileHandle : IDisposable
+    {
+        private sealed class RefCountedReadHandle(VaultReadHandle handle)
+        {
+            private int _refs = 1;
+            public VaultReadHandle Handle { get; } = handle;
+
+            public bool TryAddRef()
+            {
+                while (true)
+                {
+                    var current = Volatile.Read(ref _refs);
+                    if (current <= 0) return false;
+                    if (Interlocked.CompareExchange(ref _refs, current + 1, current) == current)
+                        return true;
+                }
+            }
+
+            public void Release()
+            {
+                if (Interlocked.Decrement(ref _refs) == 0)
+                    Handle.Dispose();
+            }
+        }
+
+        private readonly IVaultBackend _vault;
+        private readonly SemaphoreSlim _openGate = new(1, 1);
+        private readonly object _handleLock = new();
+        private readonly object _sessionLock = new();
+        private RefCountedReadHandle? _readHandle;
+        private string _vaultPath;
+        private bool _existedInVault;
+        private VaultEntry? _expectedEntry;
+        private long _fileSize;
+        private DateTime _modifiedUtc;
+        private DateTime? _pendingTimestampSyncUtc;
+        private bool _emptyHeaderAuthenticated;
+        private int _cleanedUp;
+        private int _disposed;
+
+        public FileHandle(long id, IVaultBackend vault, string vaultPath, bool isDirectory, long fileSize, DateTime modifiedUtc, bool existedInVault, CancellationToken providerStop, VaultEntry? expectedEntry, WriteSession? writeSession, bool hasDataOrDeleteAccess = false)
+        {
+            _ = providerStop;
+            Id = id;
+            _vault = vault;
+            _vaultPath = vaultPath;
+            IsDirectory = isDirectory;
+            _existedInVault = existedInVault;
+            _expectedEntry = expectedEntry;
+            _fileSize = fileSize;
+            _modifiedUtc = modifiedUtc;
+            WriteSession = writeSession;
+            HasDataOrDeleteAccess = hasDataOrDeleteAccess;
+        }
+
+        public long Id { get; }
+        public string VaultPath { get { lock (_handleLock) return _vaultPath; } }
+        public bool IsDirectory { get; }
+        public bool HasDataOrDeleteAccess { get; }
+        public bool HasActiveReadHandle { get { lock (_handleLock) return _readHandle is not null; } }
+        public DateTime ModifiedUtc { get { lock (_handleLock) return _modifiedUtc; } }
+        public bool ExistedInVault { get { lock (_handleLock) return _existedInVault; } }
+        public VaultEntry? ExpectedEntry { get { lock (_handleLock) return _expectedEntry; } }
+        public long CurrentFileSize { get { lock (_handleLock) return _fileSize; } }
+        public DateTime? PendingTimestampSyncUtc { get { lock (_handleLock) return _pendingTimestampSyncUtc; } }
+        public WriteSession? WriteSession { get; private set; }
+        public bool IsCleanedUp => Volatile.Read(ref _cleanedUp) != 0;
+
+        public void UpdatePath(string newPath)
+        {
+            lock (_handleLock) _vaultPath = newPath;
+            WriteSession?.UpdatePath(newPath);
+        }
+
+        public void UpdateExpectedEntry(VaultEntry? entry)
+        {
+            lock (_handleLock) _expectedEntry = entry;
+        }
+
+        public void SetModifiedUtc(DateTime utc)
+        {
+            lock (_handleLock)
+            {
+                _modifiedUtc = utc;
+                _pendingTimestampSyncUtc = utc;
+            }
+            WriteSession?.SetLastWriteUtc(utc);
+        }
+
+        public (string VaultPath, long FileSize, DateTime ModifiedUtc) SnapshotInfo()
+        {
+            lock (_handleLock) return (_vaultPath, _fileSize, _modifiedUtc);
+        }
+
+        public void RestorePendingTimestampOnFailure(DateTime prevModifiedUtc, DateTime? prevPendingUtc)
+        {
+            lock (_handleLock)
+            {
+                _modifiedUtc = prevModifiedUtc;
+                _pendingTimestampSyncUtc = prevPendingUtc;
+            }
+        }
+
+        public void ClearPendingTimestampSync(DateTime appliedUtc)
+        {
+            lock (_handleLock)
+            {
+                if (_pendingTimestampSyncUtc == appliedUtc)
+                    _pendingTimestampSyncUtc = null;
+            }
+        }
+
+        public void UpdateCommittedMetadataOnly(VaultEntry entry)
+        {
+            lock (_handleLock)
+            {
+                _existedInVault = true;
+                _expectedEntry = entry;
+                _fileSize = entry.PlaintextSize;
+                _modifiedUtc = entry.ModifiedUtc.UtcDateTime;
+                _emptyHeaderAuthenticated = false;
+                if (_pendingTimestampSyncUtc is { } pending
+                    && Math.Abs((entry.ModifiedUtc.UtcDateTime - pending).TotalMilliseconds) < 1.0)
+                {
+                    _pendingTimestampSyncUtc = null;
+                }
+            }
+        }
+
+        public void UpdateCommittedSizeFallback(long committedSize)
+        {
+            lock (_handleLock)
+            {
+                _existedInVault = true;
+                _expectedEntry = null;
+                _fileSize = committedSize;
+                _emptyHeaderAuthenticated = false;
+            }
+        }
+
+        public void RecordCommitted(VaultEntry entry)
+        {
+            UpdateCommittedMetadataOnly(entry);
+            DisposeReadHandle();
+        }
+
+        public bool TryMarkCleanedUp() => Interlocked.Exchange(ref _cleanedUp, 1) == 0;
+
+        public WriteSession EnsureWriteSession(StreamingControl streaming, CancellationToken stop)
+        {
+            if (WriteSession is { } existing) return existing;
+            lock (_sessionLock)
+            {
+                if (WriteSession is { } created) return created;
+                bool existed;
+                long size;
+                VaultEntry? expected;
+                DateTime? pendingUtc;
+                lock (_handleLock)
+                {
+                    existed = _existedInVault;
+                    size = _fileSize;
+                    expected = _expectedEntry;
+                    pendingUtc = _pendingTimestampSyncUtc;
+                }
+                var session = new WriteSession(_vault, VaultPath, existed, size, dirty: false, expected, streaming, stop);
+                if (pendingUtc is { } ts) session.SetLastWriteUtc(ts);
+                WriteSession = session;
+                return session;
+            }
+        }
+
+        private async Task<RefCountedReadHandle?> AcquireReadHandleAsync(CancellationToken ct)
+        {
+            lock (_handleLock)
+            {
+                if (Volatile.Read(ref _disposed) != 0) return null;
+                if (_readHandle is { } existing && existing.TryAddRef())
+                    return existing;
+            }
+
+            await _openGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                string vaultPath;
+                long fileSize;
+                string? revision;
+                lock (_handleLock)
+                {
+                    if (Volatile.Read(ref _disposed) != 0) return null;
+                    if (_readHandle is { } existing && existing.TryAddRef())
+                        return existing;
+                    vaultPath = _vaultPath;
+                    fileSize = _fileSize;
+                    revision = _expectedEntry?.Revision;
+                }
+
+                // Contract C: bind this handle to the exact revision observed at CreateFile or last commit; never stitch revisions.
+                var opened = await _vault.OpenReadAsync(vaultPath, fileSize, revision, ct).ConfigureAwait(false);
+                var wrapped = new RefCountedReadHandle(opened);
+                lock (_handleLock)
+                {
+                    if (Volatile.Read(ref _disposed) != 0)
+                    {
+                        wrapped.Release();
+                        return null;
+                    }
+                    wrapped.TryAddRef();
+                    _readHandle = wrapped;
+                    return wrapped;
+                }
+            }
+            finally
+            {
+                _openGate.Release();
+            }
+        }
+
+        public async Task<(NtStatus Status, int BytesRead)> ReadAsync(long offset, byte[] destination, CancellationToken ct)
+        {
+            if (WriteSession is { } session && (session.IsDirty || session.HasRetainedRam))
+            {
+                var (handled, status, count) = await session.ReadAsync(offset, destination, ct).ConfigureAwait(false);
+                if (handled)
+                    return (status, count);
+            }
+
+            if (destination.Length == 0)
+                return (DokanResult.Success, 0);
+
+            bool existed;
+            bool emptyHeaderAuthenticated;
+            long fileSize;
+            lock (_handleLock)
+            {
+                existed = _existedInVault;
+                emptyHeaderAuthenticated = _emptyHeaderAuthenticated;
+                fileSize = _fileSize;
+            }
+
+            if (fileSize == 0 && offset == 0 && existed && !emptyHeaderAuthenticated)
+            {
+                var emptyLease = await AcquireReadHandleAsync(ct).ConfigureAwait(false);
+                if (emptyLease is null)
+                    return (DokanResult.Unsuccessful, 0);
+                try
+                {
+                    var n = await emptyLease.Handle.ReadAsync(0, destination.AsMemory(0, Math.Min(1, destination.Length)), ct).ConfigureAwait(false);
+                    if (n == 0)
+                    {
+                        lock (_handleLock) _emptyHeaderAuthenticated = true;
+                    }
+                    return (DokanResult.Success, n);
+                }
+                finally
+                {
+                    emptyLease.Release();
+                }
+            }
+
+            if (offset >= fileSize)
+                return (DokanResult.Success, 0);
+
+            var lease = await AcquireReadHandleAsync(ct).ConfigureAwait(false);
+            if (lease is null)
+                return (DokanResult.Unsuccessful, 0);
+
+            try
+            {
+                var totalRead = 0;
+                while (totalRead < destination.Length && offset + totalRead < fileSize)
+                {
+                    var n = await lease.Handle.ReadAsync(offset + totalRead, destination.AsMemory(totalRead), ct).ConfigureAwait(false);
+                    if (n == 0) break;
+                    totalRead += n;
+                }
+                return (DokanResult.Success, totalRead);
+            }
+            finally
+            {
+                lease.Release();
+            }
+        }
+
+        public void DisposeReadHandle()
+        {
+            if (Volatile.Read(ref _disposed) != 0) return;
+            RefCountedReadHandle? detached;
+            lock (_handleLock)
+            {
+                detached = _readHandle;
+                _readHandle = null;
+            }
+            detached?.Release();
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            RefCountedReadHandle? detached;
+            lock (_handleLock)
+            {
+                detached = _readHandle;
+                _readHandle = null;
+            }
+            detached?.Release();
+            WriteSession?.Dispose();
+            _openGate.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Zero-local-disk write session: buffers edits up to 16 MiB in RAM (supporting seeks, overwrites, and in-place
+    /// updates), and seamlessly transitions sequential writes past 16 MiB to a bounded <see cref="Pipe"/> feeding
+    /// <see cref="IVaultBackend.PutVersionAsync"/> directly so multi-GB uploads consume 0 disk bytes and bounded RAM.
+    /// </summary>
+    private sealed class WriteSession : IDisposable
+    {
+        private readonly IVaultBackend _vault;
+        private readonly StreamingControl _streaming;
+        private readonly CancellationToken _providerStop;
+        private readonly CancellationTokenSource _abortCts = new();
+        private readonly SemaphoreSlim _gate = new(1, 1);
+        private readonly object _stateLock = new();
+        private readonly SortedDictionary<long, byte[]> _reorderBuffer = new();
+        private readonly List<(long Start, long End)> _ramWrittenRanges = [];
+
+        private bool _existedInVault;
+        private long _existingSize;
+        private string _vaultPath;
+        private VaultEntry? _expectedEntry;
+        private VaultEntry? _lastCommittedEntry;
+        private MemoryStream? _ram;
+        private long _ramLength;
+        private long _ramWrittenEnd;
+        private Pipe? _pipe;
+        private CancellationTokenSource? _uploadCts;
+        private Task? _uploadTask;
+        private long _streamedBytes;
+        private long _highestWrittenEnd;
+        private int _reorderBufferedBytes;
+        private long? _declaredEndOfFile;
+        private long? _preallocatedHint;
+        private DateTime _lastWriteUtc;
+        private DateTime? _committedModifiedUtc;
+        private bool _explicitLastWriteUtc;
+        private bool _preloaded;
+        private bool _dirty;
+        private bool _faulted;
+        private int _hasCommittedOnHandle;
+        private int _committedOrAborted;
+        private int _aborted;
+        private int _disposed;
+
+        public WriteSession(IVaultBackend vault, string vaultPath, bool existedInVault, long existingSize, bool dirty, VaultEntry? expectedEntry, StreamingControl streaming, CancellationToken providerStop)
+        {
+            _vault = vault;
+            _vaultPath = vaultPath;
+            _existedInVault = existedInVault;
+            _existingSize = existingSize;
+            _expectedEntry = expectedEntry;
+            _streaming = streaming;
+            _providerStop = providerStop;
+            _dirty = dirty;
+            _preloaded = dirty || !existedInVault;
+            _ram = new MemoryStream();
+            _committedModifiedUtc = !dirty ? expectedEntry?.ModifiedUtc.UtcDateTime : null;
+            _lastWriteUtc = !dirty && expectedEntry is not null ? expectedEntry.ModifiedUtc.UtcDateTime : DateTime.UtcNow;
+        }
+
+        public bool ExistedInVault { get { lock (_stateLock) return _existedInVault; } }
+        public VaultEntry? ExpectedEntry { get { lock (_stateLock) return _expectedEntry; } }
+        public bool HasRetainedRam { get { lock (_stateLock) return _pipe is null && _ram is not null && _preloaded; } }
+        public bool HasCommittedOnHandle => Volatile.Read(ref _hasCommittedOnHandle) != 0;
+        public bool HasPreSizedReservation { get { lock (_stateLock) return _declaredEndOfFile is not null || _preallocatedHint is not null; } }
+        public bool HasIncompletePreSizedRam()
+        {
+            lock (_stateLock)
+                return _pipe is null && _declaredEndOfFile is { } d && (_ram is null || _ram.Length < d || _ramWrittenEnd < d);
+        }
+        public bool HasIncompleteLargePreSizedRam()
+        {
+            lock (_stateLock)
+                return _pipe is null && _declaredEndOfFile is { } d && d > RamBufferThreshold && (_ram is null || _ram.Length < d);
+        }
+        public VaultEntry? ConsumeLastCommittedEntry()
+        {
+            lock (_stateLock)
+            {
+                var entry = _lastCommittedEntry;
+                _lastCommittedEntry = null;
+                return entry;
+            }
+        }
+        private void RecordRamWrittenRangeLocked(long start, long end)
+        {
+            if (end <= start) return;
+            var i = 0;
+            while (i < _ramWrittenRanges.Count && _ramWrittenRanges[i].End < start) i++;
+            var mergedStart = start;
+            var mergedEnd = end;
+            var removeStart = i;
+            while (i < _ramWrittenRanges.Count && _ramWrittenRanges[i].Start <= mergedEnd)
+            {
+                if (_ramWrittenRanges[i].Start < mergedStart) mergedStart = _ramWrittenRanges[i].Start;
+                if (_ramWrittenRanges[i].End > mergedEnd) mergedEnd = _ramWrittenRanges[i].End;
+                i++;
+            }
+            if (i > removeStart)
+                _ramWrittenRanges.RemoveRange(removeStart, i - removeStart);
+            _ramWrittenRanges.Insert(removeStart, (mergedStart, mergedEnd));
+            _ramWrittenEnd = _ramWrittenRanges.Count > 0 && _ramWrittenRanges[0].Start == 0 ? _ramWrittenRanges[0].End : 0;
+        }
+        private void ClipRamWrittenRangesLocked(long length)
+        {
+            for (var i = _ramWrittenRanges.Count - 1; i >= 0; i--)
+            {
+                var (s, e) = _ramWrittenRanges[i];
+                if (s >= length)
+                    _ramWrittenRanges.RemoveAt(i);
+                else if (e > length)
+                    _ramWrittenRanges[i] = (s, length);
+            }
+            _ramWrittenEnd = _ramWrittenRanges.Count > 0 && _ramWrittenRanges[0].Start == 0 ? _ramWrittenRanges[0].End : 0;
+        }
+        private void ResetRamWrittenRangesLocked(long contiguousEnd)
+        {
+            _ramWrittenRanges.Clear();
+            if (contiguousEnd > 0)
+                _ramWrittenRanges.Add((0, contiguousEnd));
+            _ramWrittenEnd = contiguousEnd;
+        }
+        private async Task<VaultEntry?> RecoverExistingEntryAsync(string vaultPath, CancellationToken ct)
+        {
+            var current = await _vault.CurrentFileAsync(vaultPath, ct).ConfigureAwait(false);
+            if (current is { IsDirectory: false }) return current;
+            var (parent, leafName) = SplitParent(vaultPath);
+            if (leafName.Length == 0) return null;
+            var children = await _vault.ListChildrenNowAsync(parent, ct).ConfigureAwait(false);
+            return children.FirstOrDefault(e => !e.IsDirectory && string.Equals(SplitParent(e.Path).Name, leafName, StringComparison.OrdinalIgnoreCase));
+        }
+        public bool HasIncompletePreSizedStream()
+        {
+            lock (_stateLock)
+                return _pipe is not null && _declaredEndOfFile is { } exp && Volatile.Read(ref _streamedBytes) < exp;
+        }
+        public bool HasReachedDeclaredStreamEnd()
+        {
+            lock (_stateLock)
+                return _pipe is not null && _reorderBuffer.Count == 0 && _declaredEndOfFile is { } exp && exp > 0 && Volatile.Read(ref _streamedBytes) == exp;
+        }
+        public string CurrentVaultPath
+        {
+            get { lock (_stateLock) return _vaultPath; }
+        }
+        public bool IsStreaming
+        {
+            get { lock (_stateLock) return _pipe is not null; }
+        }
+        public bool IsDirty => Volatile.Read(ref _dirty);
+        public bool IsFaulted => Volatile.Read(ref _faulted);
+        public bool HasExplicitLastWriteUtc
+        {
+            get { lock (_stateLock) return _explicitLastWriteUtc; }
+        }
+        public DateTime? CommittedModifiedUtc
+        {
+            get { lock (_stateLock) return _committedModifiedUtc; }
+        }
+        public DateTime LastWriteUtc
+        {
+            get { lock (_stateLock) return _lastWriteUtc; }
+        }
+        public DateTime EffectiveLastWriteUtc
+        {
+            get
+            {
+                lock (_stateLock)
+                {
+                    if (!Volatile.Read(ref _dirty) && _pipe is null)
+                        return _explicitLastWriteUtc ? _lastWriteUtc : (_committedModifiedUtc ?? _lastWriteUtc);
+                    return _lastWriteUtc;
+                }
+            }
+        }
+        private DateTime? ExplicitLastWriteUtc
+        {
+            get { lock (_stateLock) return _explicitLastWriteUtc ? _lastWriteUtc : null; }
+        }
+
+        public long CurrentLength
+        {
+            get
+            {
+                lock (_stateLock)
+                {
+                    var written = _pipe is not null
+                        ? Math.Max(Volatile.Read(ref _streamedBytes), Volatile.Read(ref _highestWrittenEnd))
+                        : Volatile.Read(ref _ramLength);
+                    if (!_preloaded && _existingSize > written) written = _existingSize;
+                    return _declaredEndOfFile is { } declared && declared > written ? declared : written;
+                }
+            }
+        }
+
+        public void UpdatePath(string newVaultPath)
+        {
+            lock (_stateLock) _vaultPath = newVaultPath;
+        }
+
+        public void UpdateExpectedEntry(VaultEntry? expectedEntry)
+        {
+            lock (_stateLock) _expectedEntry = expectedEntry;
+        }
+
+        public void MarkDirtyForCreateIfClean()
+        {
+            Volatile.Write(ref _dirty, true);
+            Volatile.Write(ref _committedOrAborted, 0);
+        }
+
+        public void RestoreCleanAfterFailedCommit()
+        {
+            Volatile.Write(ref _dirty, false);
+        }
+
+        public (DateTime LastWriteUtc, bool ExplicitLastWriteUtc) CaptureLastWriteState()
+        {
+            lock (_stateLock) return (_lastWriteUtc, _explicitLastWriteUtc);
+        }
+
+        public void RestoreLastWriteState(DateTime lastWriteUtc, bool explicitLastWriteUtc)
+        {
+            lock (_stateLock)
+            {
+                if (!Volatile.Read(ref _dirty) && _pipe is null)
+                {
+                    _lastWriteUtc = lastWriteUtc;
+                    _explicitLastWriteUtc = explicitLastWriteUtc;
+                }
+            }
+        }
+
+        public void SyncCommittedMetadata(VaultEntry entry)
+        {
+            lock (_stateLock)
+            {
+                _existedInVault = true;
+                _existingSize = entry.PlaintextSize;
+                _expectedEntry = entry;
+                _committedModifiedUtc = entry.ModifiedUtc.UtcDateTime;
+                if (!Volatile.Read(ref _dirty))
+                {
+                    _explicitLastWriteUtc = false;
+                    _lastWriteUtc = entry.ModifiedUtc.UtcDateTime;
+                }
+                else if (!_explicitLastWriteUtc)
+                {
+                    _lastWriteUtc = entry.ModifiedUtc.UtcDateTime;
+                }
+            }
+        }
+
+        public void RecordCommitted(VaultEntry entry)
+        {
+            Volatile.Write(ref _hasCommittedOnHandle, 1);
+            SyncCommittedMetadata(entry);
+        }
+
+        public void RecordCommittedFallback(long committedSize)
+        {
+            Volatile.Write(ref _hasCommittedOnHandle, 1);
+            lock (_stateLock)
+            {
+                _existedInVault = true;
+                _existingSize = committedSize;
+                _expectedEntry = null;
+            }
+        }
+
+        public Task WaitForUploadAsync()
+        {
+            lock (_stateLock) return _uploadTask ?? Task.CompletedTask;
+        }
+
+        public void SetLastWriteUtc(DateTime utc)
+        {
+            lock (_stateLock)
+            {
+                _lastWriteUtc = utc;
+                _explicitLastWriteUtc = true;
+            }
+        }
+
+        private void TouchLastWriteUtc()
+        {
+            lock (_stateLock)
+            {
+                if (!_explicitLastWriteUtc) _lastWriteUtc = DateTime.UtcNow;
+            }
+        }
+
+        private void Poison()
+        {
+            Volatile.Write(ref _faulted, true);
+            Abort();
+        }
+
+        public async Task<NtStatus> SetAllocationSizeAsync(long length, CancellationToken ct, bool gateAlreadyHeld = false)
+        {
+            if (Volatile.Read(ref _disposed) != 0) return DokanResult.Unsuccessful;
+            if (!gateAlreadyHeld)
+                await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (Volatile.Read(ref _faulted)) return DokanResult.NotImplemented;
+
+                if (_pipe is not null)
+                {
+                    var highWater = Math.Max(Volatile.Read(ref _streamedBytes), Volatile.Read(ref _highestWrittenEnd));
+                    if (length < highWater)
+                    {
+                        Poison();
+                        return DokanResult.NotImplemented;
+                    }
+                    lock (_stateLock)
+                    {
+                        if (_declaredEndOfFile is { } declared && declared > length)
+                            _declaredEndOfFile = length;
+                    }
+                    return DokanResult.Success;
+                }
+
+                // Record or clear large pre-allocation hint (e.g. Explorer CopyFileEx > 16 MiB) on empty/new files without allocating RAM or changing CurrentLength.
+                if (_streamedBytes == 0 && _ramLength == 0 && CurrentLength == 0)
+                {
+                    lock (_stateLock)
+                        _preallocatedHint = length > RamBufferThreshold ? length : null;
+                }
+
+                if (length < CurrentLength)
+                {
+                    if (!_preloaded)
+                    {
+                        if (length == 0)
+                        {
+                            SetMemoryStreamLengthZeroingTail(_ram ??= new MemoryStream(), 0);
+                            _preloaded = true;
+                            Volatile.Write(ref _ramLength, 0);
+                            lock (_stateLock)
+                            {
+                                ResetRamWrittenRangesLocked(0);
+                                _declaredEndOfFile = null;
+                                _preallocatedHint = null;
+                            }
+                            Volatile.Write(ref _dirty, true);
+                            Volatile.Write(ref _committedOrAborted, 0);
+                            TouchLastWriteUtc();
+                            return DokanResult.Success;
+                        }
+                        var preload = await PreloadExistingUnlockedAsync(ct).ConfigureAwait(false);
+                        if (preload != DokanResult.Success)
+                        {
+                            if (Volatile.Read(ref _dirty)) Poison();
+                            return preload;
+                        }
+                    }
+
+                    if (length <= RamBufferThreshold)
+                    {
+                        if (_ram is not null)
+                        {
+                            SetMemoryStreamLengthZeroingTail(_ram, length);
+                            Volatile.Write(ref _ramLength, length);
+                            lock (_stateLock)
+                            {
+                                ClipRamWrittenRangesLocked(length);
+                                _declaredEndOfFile = length > 0 && _ramWrittenEnd < length ? length : null;
+                                _preallocatedHint = null;
+                            }
+                            Volatile.Write(ref _dirty, true);
+                            Volatile.Write(ref _committedOrAborted, 0);
+                            TouchLastWriteUtc();
+                        }
+                    }
+                    else
+                    {
+                        lock (_stateLock)
+                        {
+                            _declaredEndOfFile = length;
+                            _preallocatedHint = length;
+                        }
+                        Volatile.Write(ref _dirty, true);
+                        Volatile.Write(ref _committedOrAborted, 0);
+                        TouchLastWriteUtc();
+                    }
+                }
+                return DokanResult.Success;
+            }
+            finally
+            {
+                if (!gateAlreadyHeld)
+                    _gate.Release();
+            }
+        }
+
+        public async Task<(bool Handled, NtStatus Status, int BytesRead)> ReadAsync(long offset, byte[] destination, CancellationToken ct)
+        {
+            await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (_pipe is not null)
+                    return (true, DokanResult.NotImplemented, 0);
+                if (!_preloaded && !Volatile.Read(ref _dirty))
+                    return (false, DokanResult.Success, 0);
+                if (_ram is null)
+                    return (true, DokanResult.NotImplemented, 0);
+                if (offset >= _ram.Length)
+                    return (true, DokanResult.Success, 0);
+                _ram.Position = offset;
+                var read = _ram.Read(destination, 0, destination.Length);
+                return (true, DokanResult.Success, read);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        public async Task<NtStatus> SetEndOfFileAsync(long length, CancellationToken ct, bool gateAlreadyHeld = false)
+        {
+            if (!gateAlreadyHeld)
+                await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (Volatile.Read(ref _faulted)) return DokanResult.NotImplemented;
+
+                if (_pipe is not null)
+                {
+                    var highWater = Math.Max(Volatile.Read(ref _streamedBytes), Volatile.Read(ref _highestWrittenEnd));
+                    if (length < highWater)
+                    {
+                        Poison();
+                        return DokanResult.NotImplemented;
+                    }
+                    long? existingDeclared;
+                    lock (_stateLock) existingDeclared = _declaredEndOfFile;
+                    if (length > highWater && (existingDeclared is null || length > existingDeclared.Value))
+                        return DokanResult.NotImplemented;
+                    lock (_stateLock) _declaredEndOfFile = length;
+                    TouchLastWriteUtc();
+                    return DokanResult.Success;
+                }
+
+                if (!Volatile.Read(ref _dirty) && length == CurrentLength)
+                {
+                    if (length <= RamBufferThreshold)
+                        lock (_stateLock) _preallocatedHint = null;
+                    return DokanResult.Success;
+                }
+
+                if (!_preloaded)
+                {
+                    if (length == 0)
+                    {
+                        SetMemoryStreamLengthZeroingTail(_ram ??= new MemoryStream(), 0);
+                        _preloaded = true;
+                        Volatile.Write(ref _ramLength, 0);
+                        lock (_stateLock)
+                        {
+                            ResetRamWrittenRangesLocked(0);
+                            _preallocatedHint = null;
+                        }
+                    }
+                    else
+                    {
+                        var preload = await PreloadExistingUnlockedAsync(ct).ConfigureAwait(false);
+                        if (preload != DokanResult.Success)
+                        {
+                            if (Volatile.Read(ref _dirty)) Poison();
+                            return preload;
+                        }
+                    }
+                }
+
+                long ramWrittenEndBeforeEof;
+                lock (_stateLock) ramWrittenEndBeforeEof = _ramWrittenEnd;
+                if (length > RamBufferThreshold && (_ram is { Length: > 0 } || ramWrittenEndBeforeEof > 0))
+                    return DokanResult.NotImplemented;
+
+                Volatile.Write(ref _dirty, true);
+                Volatile.Write(ref _committedOrAborted, 0);
+                TouchLastWriteUtc();
+                if (length <= RamBufferThreshold)
+                {
+                    SetMemoryStreamLengthZeroingTail(_ram!, length);
+                    Volatile.Write(ref _ramLength, length);
+                    lock (_stateLock)
+                    {
+                        ClipRamWrittenRangesLocked(length);
+                        _declaredEndOfFile = length > 0 && _ramWrittenEnd < length ? length : null;
+                        _preallocatedHint = null;
+                    }
+                }
+                else
+                {
+                    // Record large pre-sized EOF (> 16 MiB CopyFileEx / Explorer copy) without pre-allocating RAM.
+                    lock (_stateLock) _declaredEndOfFile = length;
+                }
+                return DokanResult.Success;
+            }
+            finally
+            {
+                if (!gateAlreadyHeld)
+                    _gate.Release();
+            }
+        }
+
+        public async Task<(NtStatus Status, int BytesWritten, bool ReadyForEagerCommit)> WriteAsync(long offset, ReadOnlyMemory<byte> data, bool isPagingIo, CancellationToken ct, bool gateAlreadyHeld = false)
+        {
+            if (!gateAlreadyHeld)
+                await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (Volatile.Read(ref _faulted)) return (DokanResult.NotImplemented, 0, false);
+
+                if (_pipe is null)
+                {
+                    if (!_preloaded)
+                    {
+                        var preload = await PreloadExistingUnlockedAsync(ct).ConfigureAwait(false);
+                        if (preload != DokanResult.Success)
+                        {
+                            if (Volatile.Read(ref _dirty)) Poison();
+                            return (preload, 0, false);
+                        }
+                    }
+
+                    long? declaredEof;
+                    long? preallocHint;
+                    lock (_stateLock)
+                    {
+                        declaredEof = _declaredEndOfFile;
+                        preallocHint = _preallocatedHint;
+                    }
+
+                    var ramLen = _ram!.Length;
+                    var currentEof = declaredEof is { } d && d > ramLen ? d : ramLen;
+                    var targetOffset = offset < 0 ? currentEof : offset;
+                    var endOffset = targetOffset + data.Length;
+                    var preSizedHint = declaredEof ?? preallocHint ?? 0;
+                    // Files <= 16 MiB stay in seekable RAM; pre-sized > 16 MiB copies transition to Pipe on first write
+                    // even when an out-of-order initial chunk arrives at targetOffset > 0 within MaxReorderBytes.
+                    var startStreamingEarly = preSizedHint > RamBufferThreshold
+                        && ramLen == 0
+                        && (targetOffset == 0 || (targetOffset > 0 && endOffset <= MaxReorderBytes));
+                    if (!startStreamingEarly && endOffset <= RamBufferThreshold)
+                    {
+                        _ram.Position = targetOffset;
+                        _ram.Write(data.Span);
+                        Volatile.Write(ref _ramLength, _ram.Length);
+                        long ramWrittenEnd;
+                        lock (_stateLock)
+                        {
+                            if (data.Length > 0)
+                                RecordRamWrittenRangeLocked(targetOffset, endOffset);
+                            ramWrittenEnd = _ramWrittenEnd;
+                        }
+                        Volatile.Write(ref _dirty, true);
+                        Volatile.Write(ref _committedOrAborted, 0);
+                        TouchLastWriteUtc();
+                        var readyRam = !isPagingIo
+                            && declaredEof is { } exactRam && exactRam > 0
+                            && ramWrittenEnd == exactRam
+                            && _ram.Length == exactRam;
+                        return (DokanResult.Success, data.Length, readyRam);
+                    }
+
+                    // Exceeds 16 MiB RAM threshold (or pre-sized > 16 MiB copy): transition to bounded Pipe streaming.
+                    if (!startStreamingEarly && targetOffset != ramLen)
+                    {
+                        if (Volatile.Read(ref _dirty)) Poison();
+                        return (DokanResult.NotImplemented, 0, false);
+                    }
+
+                    await TransitionToPipeUnlockedAsync(ct).ConfigureAwait(false);
+                }
+
+                if (_uploadTask is { IsCompleted: true } completed)
+                {
+                    await completed.ConfigureAwait(false);
+                }
+
+                long? streamDeclaredEof;
+                lock (_stateLock) streamDeclaredEof = _declaredEndOfFile;
+                var currentHighWater = Math.Max(Volatile.Read(ref _streamedBytes), Volatile.Read(ref _highestWrittenEnd));
+                var streamOffset = offset < 0
+                    ? (streamDeclaredEof is { } sd && sd > currentHighWater ? sd : currentHighWater)
+                    : offset;
+                if (streamOffset < _streamedBytes)
+                {
+                    Poison();
+                    return (DokanResult.NotImplemented, 0, false);
+                }
+
+                if (data.Length == 0)
+                {
+                    Volatile.Write(ref _dirty, true);
+                    TouchLastWriteUtc();
+                    return (DokanResult.Success, 0, false);
+                }
+
+                if (streamOffset > _streamedBytes)
+                {
+                    var chunkEnd = streamOffset + data.Length;
+                    lock (_stateLock)
+                    {
+                        if (_reorderBuffer.Count >= MaxReorderChunks
+                            || chunkEnd - _streamedBytes > MaxReorderBytes
+                            || _reorderBufferedBytes + data.Length > MaxReorderBytes
+                            || OverlapsReorderBufferLocked(streamOffset, chunkEnd))
+                        {
+                            Poison();
+                            return (DokanResult.NotImplemented, 0, false);
+                        }
+
+                        var copy = data.ToArray();
+                        _reorderBuffer[streamOffset] = copy;
+                        _reorderBufferedBytes += copy.Length;
+                    }
+                    if (chunkEnd > Volatile.Read(ref _highestWrittenEnd))
+                        Volatile.Write(ref _highestWrittenEnd, chunkEnd);
+                    Volatile.Write(ref _dirty, true);
+                    TouchLastWriteUtc();
+                    return (DokanResult.Success, data.Length, false);
+                }
+
+                // streamOffset == _streamedBytes: reject overlap with any buffered out-of-order chunk ahead.
+                lock (_stateLock)
+                {
+                    foreach (var (firstBufferedOffset, _) in _reorderBuffer)
+                    {
+                        if (streamOffset + data.Length > firstBufferedOffset)
+                        {
+                            Poison();
+                            return (DokanResult.NotImplemented, 0, false);
+                        }
+                        break;
+                    }
+                }
+
+                await WriteToPipeUnlockedAsync(data, ct).ConfigureAwait(false);
+
+                while (true)
+                {
+                    byte[]? nextChunk;
+                    lock (_stateLock)
+                    {
+                        if (!_reorderBuffer.TryGetValue(_streamedBytes, out nextChunk))
+                            break;
+                        _reorderBuffer.Remove(_streamedBytes);
+                        _reorderBufferedBytes -= nextChunk.Length;
+                    }
+                    try
+                    {
+                        await WriteToPipeUnlockedAsync(nextChunk, ct).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(nextChunk);
+                    }
+                }
+
+                Volatile.Write(ref _dirty, true);
+                TouchLastWriteUtc();
+                var readyStream = !isPagingIo
+                    && streamDeclaredEof is { } exactStream && exactStream > 0
+                    && Volatile.Read(ref _streamedBytes) == exactStream
+                    && !HasPendingReorderChunks();
+                return (DokanResult.Success, data.Length, readyStream);
+            }
+            catch
+            {
+                if (_pipe is not null) Poison();
+                throw;
+            }
+            finally
+            {
+                if (!gateAlreadyHeld)
+                    _gate.Release();
+            }
+        }
+
+        private bool OverlapsReorderBufferLocked(long start, long end)
+        {
+            foreach (var (existingStart, existingBytes) in _reorderBuffer)
+            {
+                if (existingStart >= end) break;
+                if (existingStart + existingBytes.Length > start) return true;
+            }
+            return false;
+        }
+
+        public bool HasPendingReorderChunks()
+        {
+            lock (_stateLock) return _reorderBuffer.Count > 0;
+        }
+
+        private void ClearReorderBuffer()
+        {
+            lock (_stateLock)
+            {
+                foreach (var chunk in _reorderBuffer.Values)
+                    CryptographicOperations.ZeroMemory(chunk);
+                _reorderBuffer.Clear();
+                _reorderBufferedBytes = 0;
+            }
+        }
+
+        private async Task WriteToPipeUnlockedAsync(ReadOnlyMemory<byte> bytes, CancellationToken ct)
+        {
+            _streaming.BeginPusher();
+            try
+            {
+                var flush = await _pipe!.Writer.WriteAsync(bytes, ct).ConfigureAwait(false);
+                if (flush.IsCompleted)
+                {
+                    if (_uploadTask is not null) await _uploadTask.ConfigureAwait(false);
+                    throw new IOException("Upload stream ended unexpectedly.");
+                }
+                _streaming.TouchActivity();
+                var next = _streamedBytes + bytes.Length;
+                Volatile.Write(ref _streamedBytes, next);
+                if (next > Volatile.Read(ref _highestWrittenEnd))
+                    Volatile.Write(ref _highestWrittenEnd, next);
+            }
+            finally
+            {
+                _streaming.EndPusher();
+            }
+        }
+
+        private async Task<NtStatus> PreloadExistingUnlockedAsync(CancellationToken ct)
+        {
+            if (_preloaded) return DokanResult.Success;
+            bool existed;
+            long existingSize;
+            string path;
+            string? expectedRevision;
+            lock (_stateLock)
+            {
+                existed = _existedInVault;
+                existingSize = _existingSize;
+                path = _vaultPath;
+                expectedRevision = _expectedEntry?.Revision;
+            }
+            if (existingSize > RamBufferThreshold)
+                return DokanResult.NotImplemented;
+            _ram ??= new MemoryStream();
+            if (existed)
+            {
+                SetMemoryStreamLengthZeroingTail(_ram, 0);
+                var buf = ArrayPool<byte>.Shared.Rent(PipeDrainChunkSize);
+                try
+                {
+                    using var readHandle = await _vault.OpenReadAsync(path, existingSize, expectedRevision, ct).ConfigureAwait(false);
+                    if (existingSize == 0)
+                    {
+                        var n = await readHandle.ReadAsync(0, buf.AsMemory(0, 1), ct).ConfigureAwait(false);
+                        if (n != 0)
+                            throw new StorageFileChangedException(path);
+                    }
+                    else
+                    {
+                        long offset = 0;
+                        while (offset < existingSize)
+                        {
+                            var toRead = (int)Math.Min(buf.Length, existingSize - offset);
+                            var n = await readHandle.ReadAsync(offset, buf.AsMemory(0, toRead), ct).ConfigureAwait(false);
+                            if (n == 0)
+                                throw new StorageFileChangedException(path);
+                            _ram.Write(buf, 0, n);
+                            offset += n;
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is StorageFileChangedException or StorageConflictException)
+                {
+                    SetMemoryStreamLengthZeroingTail(_ram, 0);
+                    return DokanResult.SharingViolation;
+                }
+                catch
+                {
+                    SetMemoryStreamLengthZeroingTail(_ram, 0);
+                    throw;
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(buf);
+                    ArrayPool<byte>.Shared.Return(buf);
+                }
+                Volatile.Write(ref _ramLength, _ram.Length);
+                lock (_stateLock) ResetRamWrittenRangesLocked(_ram.Length);
+            }
+            else
+            {
+                lock (_stateLock) ResetRamWrittenRangesLocked(0);
+            }
+            _preloaded = true;
+            return DokanResult.Success;
+        }
+
+        private async Task TransitionToPipeUnlockedAsync(CancellationToken ct)
+        {
+            if (Volatile.Read(ref _aborted) != 0)
+                throw new OperationCanceledException("Write aborted.");
+
+            // Bound active Pipe streaming uploads to 4 (< NativeVaultBackend._writes' 8 slots) to prevent 9-stream deadlock,
+            // and fail cleanly with InsufficientResources if all 4 slots sit completely idle past StreamingStallTimeoutMs.
+            var stallTimeoutMs = Math.Max(50, _streaming.StallTimeoutMs());
+            var sliceMs = Math.Min(1000, Math.Max(25, stallTimeoutMs / 4));
+            using (var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _providerStop, _abortCts.Token))
+            {
+                while (!await _streaming.Slots.WaitAsync(sliceMs, waitCts.Token).ConfigureAwait(false))
+                {
+                    if (_streaming.ActivePushers() > 0)
+                    {
+                        _streaming.TouchActivity();
+                        continue;
+                    }
+                    if (Environment.TickCount64 - _streaming.LastActivityTicks() >= stallTimeoutMs)
+                    {
+                        if (Volatile.Read(ref _dirty)) Poison();
+                        throw new StreamingSlotsExhaustedException();
+                    }
+                }
+            }
+            _streaming.TouchActivity();
+            var slotHandedToUpload = false;
+            try
+            {
+                if (Volatile.Read(ref _aborted) != 0)
+                    throw new OperationCanceledException("Write aborted.");
+
+                string vaultPath;
+                bool existedInVault;
+                VaultEntry? expectedEntry;
+                DateTime? modifiedUtc;
+                lock (_stateLock)
+                {
+                    vaultPath = _vaultPath;
+                    existedInVault = _existedInVault;
+                    expectedEntry = _expectedEntry;
+                    modifiedUtc = _explicitLastWriteUtc ? _lastWriteUtc : null;
+                }
+                if (existedInVault && expectedEntry is null)
+                {
+                    expectedEntry = await RecoverExistingEntryAsync(vaultPath, ct).ConfigureAwait(false)
+                        ?? throw new StorageFileChangedException(vaultPath);
+                    lock (_stateLock) _expectedEntry = expectedEntry;
+                }
+
+                var pipe = new Pipe(new PipeOptions(
+                    pauseWriterThreshold: PipePauseThreshold,
+                    resumeWriterThreshold: PipeResumeThreshold,
+                    useSynchronizationContext: false));
+                var uploadCts = CancellationTokenSource.CreateLinkedTokenSource(_providerStop);
+                var uploadToken = uploadCts.Token;
+                lock (_stateLock)
+                {
+                    _pipe = pipe;
+                    _uploadCts = uploadCts;
+                }
+
+                if (Volatile.Read(ref _aborted) != 0)
+                {
+                    try { uploadCts.Cancel(); } catch (ObjectDisposedException) { }
+                    try { pipe.Writer.Complete(new OperationCanceledException("Write aborted.")); } catch (Exception) { }
+                    try { pipe.Reader.Complete(new OperationCanceledException("Write aborted.")); } catch (Exception) { }
+                    throw new OperationCanceledException("Write aborted.");
+                }
+
+                var readerStream = new ActivityTrackingReadStream(pipe.Reader.AsStream(), _streaming.TouchActivity);
+                slotHandedToUpload = true;
+                var uploadTask = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, readerStream, expectedEntry, modifiedUtc, uploadToken).ConfigureAwait(false);
+                        lock (_stateLock) _lastCommittedEntry = committedEntry;
+                        await pipe.Reader.CompleteAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        await pipe.Reader.CompleteAsync(ex).ConfigureAwait(false);
+                        throw;
+                    }
+                    finally
+                    {
+                        _streaming.TouchActivity();
+                        try { _streaming.Slots.Release(); }
+                        catch (ObjectDisposedException) { }
+                    }
+                }, CancellationToken.None);
+                lock (_stateLock) _uploadTask = uploadTask;
+
+                // Drain existing <= 16 MiB RAM buffer into the Pipe in bounded chunks, then free RAM immediately.
+                MemoryStream? ram;
+                lock (_stateLock)
+                {
+                    ram = _ram;
+                    _ram = null;
+                    Volatile.Write(ref _ramLength, 0);
+                    ResetRamWrittenRangesLocked(0);
+                }
+                if (ram is not null)
+                {
+                    try
+                    {
+                        if (ram.Length > 0)
+                        {
+                            _streaming.BeginPusher();
+                            ram.Position = 0;
+                            var chunk = new byte[PipeDrainChunkSize];
+                            try
+                            {
+                                int read;
+                                while ((read = ram.Read(chunk, 0, chunk.Length)) > 0)
+                                {
+                                    var flush = await pipe.Writer.WriteAsync(chunk.AsMemory(0, read), ct).ConfigureAwait(false);
+                                    if (flush.IsCompleted)
+                                    {
+                                        await uploadTask.ConfigureAwait(false);
+                                        throw new IOException("Upload stream ended unexpectedly.");
+                                    }
+                                    _streaming.TouchActivity();
+                                    var next = _streamedBytes + read;
+                                    Volatile.Write(ref _streamedBytes, next);
+                                    if (next > Volatile.Read(ref _highestWrittenEnd))
+                                        Volatile.Write(ref _highestWrittenEnd, next);
+                                }
+                            }
+                            finally
+                            {
+                                _streaming.EndPusher();
+                                CryptographicOperations.ZeroMemory(chunk);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        ZeroAndDisposeMemoryStream(ram);
+                    }
+                }
+            }
+            catch
+            {
+                if (!slotHandedToUpload)
+                {
+                    _streaming.TouchActivity();
+                    try { _streaming.Slots.Release(); }
+                    catch (ObjectDisposedException) { }
+                }
+                throw;
+            }
+        }
+
+        public Task EnterGateAsync(CancellationToken ct) => _gate.WaitAsync(ct);
+
+        public void ExitGate() => _gate.Release();
+
+        public async Task<NtStatus> FlushAsync(CancellationToken ct, bool gateAlreadyHeld = false)
+        {
+            if (!gateAlreadyHeld)
+                await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (Volatile.Read(ref _faulted)) return DokanResult.NotImplemented;
+                if (_uploadTask is { IsCompleted: true } completed)
+                    await completed.ConfigureAwait(false);
+                if (HasPendingReorderChunks())
+                    return DokanResult.Success;
+                if (_pipe is not null)
+                {
+                    _streaming.BeginPusher();
+                    try
+                    {
+                        var flush = await _pipe.Writer.FlushAsync(ct).ConfigureAwait(false);
+                        if (flush.IsCompleted && _uploadTask is not null)
+                            await _uploadTask.ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        _streaming.EndPusher();
+                    }
+                }
+                return DokanResult.Success;
+            }
+            catch
+            {
+                if (_pipe is not null) Poison();
+                throw;
+            }
+            finally
+            {
+                if (!gateAlreadyHeld)
+                    _gate.Release();
+            }
+        }
+
+        public async Task<bool> CommitAsync(CancellationToken ct, bool keepRamForFurtherWrites = false, bool gateAlreadyHeld = false)
+        {
+            if (!gateAlreadyHeld)
+                await _gate.WaitAsync(ct).ConfigureAwait(false);
+            var pipeWasActive = false;
+            try
+            {
+                if (Volatile.Read(ref _faulted))
+                {
+                    Abort();
+                    return false;
+                }
+                if (!Volatile.Read(ref _dirty)) return false;
+                if (Interlocked.Exchange(ref _committedOrAborted, 1) != 0) return false;
+
+                if (_pipe is null)
+                {
+                    long? declaredEof;
+                    lock (_stateLock) declaredEof = _declaredEndOfFile;
+                    var ram = _ram!;
+                    // Never zero-fill multi-GB pre-sized files when source crashed or cancelled before writing data.
+                    if (declaredEof is { } targetLen && targetLen > RamBufferThreshold && ram.Length < targetLen)
+                    {
+                        Poison();
+                        throw new IOException("Incomplete pre-sized write stream.");
+                    }
+
+                    string vaultPath;
+                    bool existedInVault;
+                    VaultEntry? expectedEntry;
+                    DateTime? modifiedUtc;
+                    lock (_stateLock)
+                    {
+                        vaultPath = _vaultPath;
+                        existedInVault = _existedInVault;
+                        expectedEntry = _expectedEntry;
+                        modifiedUtc = _explicitLastWriteUtc ? _lastWriteUtc : null;
+                    }
+                    if (existedInVault && expectedEntry is null)
+                    {
+                        expectedEntry = await RecoverExistingEntryAsync(vaultPath, ct).ConfigureAwait(false)
+                            ?? throw new StorageFileChangedException(vaultPath);
+                        lock (_stateLock) _expectedEntry = expectedEntry;
+                    }
+                    ram.Position = 0;
+                    var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, ram, expectedEntry, modifiedUtc, ct).ConfigureAwait(false);
+                    lock (_stateLock) _lastCommittedEntry = committedEntry;
+                    Volatile.Write(ref _dirty, false);
+                    if (keepRamForFurtherWrites)
+                    {
+                        lock (_stateLock)
+                        {
+                            _declaredEndOfFile = null;
+                            ResetRamWrittenRangesLocked(ram.Length);
+                        }
+                        Volatile.Write(ref _committedOrAborted, 0);
+                    }
+                    return true;
+                }
+
+                pipeWasActive = true;
+                _streaming.BeginPusher();
+                try
+                {
+                    if (HasPendingReorderChunks())
+                    {
+                        ClearReorderBuffer();
+                        Poison();
+                        Task? abortedUpload;
+                        lock (_stateLock) abortedUpload = _uploadTask;
+                        if (abortedUpload is not null)
+                        {
+                            try { await abortedUpload.ConfigureAwait(false); }
+                            catch (Exception) { }
+                        }
+                        throw new IOException("Incomplete non-contiguous write stream.");
+                    }
+
+                    // Abort instead of zero-padding if source crashed or cancelled before reaching declared EOF.
+                    long? pipeDeclaredEof;
+                    lock (_stateLock) pipeDeclaredEof = _declaredEndOfFile;
+                    if (pipeDeclaredEof is { } expectedLen && Volatile.Read(ref _streamedBytes) < expectedLen)
+                    {
+                        Poison();
+                        Task? abortedUpload;
+                        lock (_stateLock) abortedUpload = _uploadTask;
+                        if (abortedUpload is not null)
+                        {
+                            try { await abortedUpload.ConfigureAwait(false); }
+                            catch (Exception) { }
+                        }
+                        throw new IOException("Incomplete pre-sized write stream.");
+                    }
+
+                    await _pipe!.Writer.CompleteAsync().ConfigureAwait(false);
+                    if (_uploadTask is not null)
+                        await _uploadTask.ConfigureAwait(false);
+                }
+                finally
+                {
+                    _streaming.EndPusher();
+                }
+                var committedLen = Volatile.Read(ref _streamedBytes);
+                CancellationTokenSource? doneCts;
+                MemoryStream? staleRam;
+                lock (_stateLock)
+                {
+                    _pipe = null;
+                    _uploadTask = null;
+                    doneCts = _uploadCts;
+                    _uploadCts = null;
+                    _declaredEndOfFile = null;
+                    _preallocatedHint = null;
+                    _existedInVault = true;
+                    _existingSize = committedLen;
+                    _preloaded = false;
+                    staleRam = _ram;
+                    _ram = null;
+                    Volatile.Write(ref _ramLength, 0);
+                    ResetRamWrittenRangesLocked(0);
+                    Volatile.Write(ref _streamedBytes, 0);
+                    Volatile.Write(ref _highestWrittenEnd, 0);
+                }
+                ZeroAndDisposeMemoryStream(staleRam);
+                doneCts?.Dispose();
+                Volatile.Write(ref _hasCommittedOnHandle, 1);
+                Volatile.Write(ref _dirty, false);
+                Volatile.Write(ref _committedOrAborted, 0);
+                return true;
+            }
+            catch
+            {
+                if (pipeWasActive || _pipe is not null)
+                {
+                    Poison();
+                }
+                else if (!Volatile.Read(ref _faulted))
+                {
+                    // Transient RAM commit failure: keep _dirty == true and allow subsequent FlushFileBuffers / Cleanup retry.
+                    Volatile.Write(ref _committedOrAborted, 0);
+                }
+                throw;
+            }
+            finally
+            {
+                if (!gateAlreadyHeld)
+                    _gate.Release();
+            }
+        }
+
+        public void Abort()
+        {
+            if (Interlocked.Exchange(ref _aborted, 1) != 0) return;
+            Volatile.Write(ref _committedOrAborted, 1);
+            ClearReorderBuffer();
+            try { _abortCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+            CancellationTokenSource? cts;
+            Pipe? pipe;
+            lock (_stateLock)
+            {
+                cts = _uploadCts;
+                pipe = _pipe;
+            }
+            try { cts?.Cancel(); }
+            catch (ObjectDisposedException) { }
+            try { pipe?.Writer.Complete(new OperationCanceledException("Write aborted.")); }
+            catch (Exception) { }
+            try { pipe?.Reader.Complete(new OperationCanceledException("Write aborted.")); }
+            catch (Exception) { }
+        }
+
+        internal static void SetMemoryStreamLengthZeroingTail(MemoryStream stream, long newLength)
+        {
+            if (newLength < stream.Length && stream.TryGetBuffer(out var segment) && segment.Array is not null)
+            {
+                var start = checked((int)newLength);
+                var end = Math.Min(stream.Capacity, segment.Array.Length - segment.Offset);
+                if (end > start)
+                    CryptographicOperations.ZeroMemory(segment.Array.AsSpan(segment.Offset + start, end - start));
+            }
+            stream.SetLength(newLength);
+        }
+
+        internal static void ZeroAndDisposeMemoryStream(MemoryStream? stream)
+        {
+            if (stream is null) return;
+            if (stream.TryGetBuffer(out var segment) && segment.Array is not null)
+            {
+                var wipeLen = Math.Min(stream.Capacity, segment.Array.Length - segment.Offset);
+                if (wipeLen > 0)
+                    CryptographicOperations.ZeroMemory(segment.Array.AsSpan(segment.Offset, wipeLen));
+            }
+            stream.Dispose();
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            Abort();
+            ClearReorderBuffer();
+            Task? task;
+            MemoryStream? ram;
+            lock (_stateLock)
+            {
+                task = _uploadTask;
+                ram = _ram;
+                _ram = null;
+                Volatile.Write(ref _ramLength, 0);
+            }
+            if (task is { IsCompleted: false })
+            {
+                try { task.GetAwaiter().GetResult(); }
+                catch (Exception) { }
+            }
+            ZeroAndDisposeMemoryStream(ram);
+            _uploadCts?.Dispose();
+            _uploadCts = null;
+            _abortCts.Dispose();
+            // Do not dispose _gate (SemaphoreSlim without AvailableWaitHandle holds zero unmanaged OS handles);
+            // avoids ObjectDisposedException if a late concurrent caller enters/exits around disposal.
+        }
+    }
+}

@@ -24,5 +24,6 @@ internal static class TestIsolation
         // (the Google API client, the accounts' records and the single-slot sign-in of earlier versions: never this PC's)
         CryptDrive.Google.GoogleAuth.AllTestsFolder = Path.Combine(Root, "google");
         CryptDrive.Google.GoogleAccountStore.AllTestsFolder = Path.Combine(Root, "google", "google-accounts");
+        CryptDrive.Windows.AppIcon.IconFolderForTesting = Path.Combine(Root, "icons");
     }
 }

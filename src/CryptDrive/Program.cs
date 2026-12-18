@@ -14,7 +14,7 @@ args = Program.ApplyDevLaunchFlags(args, MsixPackage.HasStoreIdentity, AppUpdate
 args = WithFullPaths(args);
 Program.ApplySandboxDirectory(Environment.GetEnvironmentVariable(Program.SandboxDirVariable), MsixPackage.HasStoreIdentity, AppUpdater.IsStoreBuild);
 try { Environment.CurrentDirectory = AppContext.BaseDirectory; }
-catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not change the current folder: {error.Message}"); }
+catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not change the current folder: {AppLog.Describe(error)}"); }
 
 if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
 {
@@ -35,11 +35,14 @@ try
         AppLog.Start();
         // (started by the browser, this one may come forward: the running one is let to, as it brings its window up)
         UriProtocol.LetRunningComeForward();
-        return TrayApplication.Run(TrayStartMode.Hidden, RunVaultBridgeAsync, UriProtocol.RequestFor(args[0]));
+        var linkRequest = UriProtocol.RequestFor(args[0]);
+        if (TrayApplication.TryActivateRunningForLink(linkRequest)) return 0;
+        return TrayApplication.Run(TrayStartMode.Hidden, RunVaultBridgeAsync, linkRequest);
     }
     if (args.Length == 0 || args[0] is "gui" or "tray" or "add-vault" or "settings" or "explore")
     {
         AppLog.Start();
+        DokanUsbDriveProvider.CleanupStaleDriveIcons();
         // "cryptdrive:" links (the Google sign-in's page) come back to this CryptDrive.exe: registered for this Windows
         // user when it is not yet, or points elsewhere (not in the Store's package, whose manifest declares it).
         UriProtocol.Register();
@@ -74,10 +77,11 @@ catch (Exception error)
 /// Shows one vault in Explorer, decrypted by CryptDrive with the key unlocked in this session (see NativeUnlock):
 /// it waits until the vault is unlocked and its cloud folder is reachable, and closes when it is locked.
 /// </summary>
-static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, CancellationToken stop, Action<CloudFilesProvider?> changed)
+static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool virtualUsb, CancellationToken stop, Action<CloudFilesProvider?> changed)
 {
-    // A vault is shown in Explorer over one view of the vault while it is unlocked.
-    var explorer = vault.ExplorerSync && vault.SyncFolder.Length > 0;
+    // Exclusive mount mode: TrayApplication is the sole authority deciding virtualUsb vs. deferred Explorer Sync.
+    var usbWanted = virtualUsb;
+    var explorer = !usbWanted && vault.ExplorerSync && vault.SyncFolder.Length > 0;
     var syncRoot = explorer ? Path.GetFullPath(vault.SyncFolder) : "";
     using var wake = new SemaphoreSlim(0);
     // (an event raised from a snapshot of its handlers can still reach this one after the bridge ended: neon M-06)
@@ -101,7 +105,16 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, Canc
     var tornDown = true;
     try
     {
-        Console.WriteLine($"Waiting for {vault.Name} to be unlocked.");
+        if (usbWanted && vault.SyncFolder.Length > 0)
+        {
+            var formerSyncRoot = Path.GetFullPath(vault.SyncFolder);
+            if (ShellSyncRootRegistration.IsRegistered(formerSyncRoot))
+            {
+                try { await Task.Run(() => LockedExplorerFolder.HideWhileLocked(formerSyncRoot, vault.Name, vault.Id)); }
+                catch (Exception error) { Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not hide former Explorer sync root before virtual USB mode: {AppLog.Describe(error)}"); }
+            }
+        }
+        Console.WriteLine($"Waiting for {AppLog.Redacted(vault.Id)} to be unlocked.");
         // Whether the vault's Explorer folder was taken out of Explorer for this time locked (at start too: a registration
         // left by an earlier run, or by one that ended abruptly, does not stay in the navigation pane while locked).
         var hidden = false;
@@ -130,12 +143,84 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, Canc
             }
             // (the folder may have been removed while locked, with nothing of this PC left in it: it is made again, unless
             // its drive is not there yet)
-            if (key is null || !accountReady || explorer && !LockedExplorerFolder.PrepareForUnlock(syncRoot) || !await Task.Run(() => Reachable(vault.EncryptedFolder, session)))
+            var isCloudDrive = VaultStorage.IsGoogleDrive(vault.EncryptedFolder) && session is not null && !VaultStorage.IsRegistered(vault.EncryptedFolder);
+            var ready = key is not null && accountReady && (!explorer || LockedExplorerFolder.PrepareForUnlock(syncRoot));
+            if (ready)
+            {
+                if (isCloudDrive)
+                {
+                    using var unlockProbeCts = CancellationTokenSource.CreateLinkedTokenSource(stop, admission?.Ended ?? CancellationToken.None);
+                    unlockProbeCts.CancelAfter(TimeSpan.FromSeconds(10));
+                    Action<string> cancelUnlockProbeIfLocked = _ =>
+                    {
+                        if (!CryptDrive.Upload.NativeUnlock.HasKeyInMemory(vault))
+                        {
+                            try { unlockProbeCts.Cancel(); } catch (ObjectDisposedException) { }
+                        }
+                    };
+                    CryptDrive.Upload.NativeUnlock.Changed += cancelUnlockProbeIfLocked;
+                    try
+                    {
+                        cancelUnlockProbeIfLocked(vault.Id);
+                        var presence = await CryptDrive.Upload.VaultCloudStatus.ProbeAndRecordAsync(vault, session!, unlockProbeCts.Token);
+                        ready = presence == CryptDrive.Upload.VaultCloudPresence.Available;
+                    }
+                    catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                    {
+                        if (key is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
+                        break;
+                    }
+                    catch (OperationCanceledException) when (unlockProbeCts.IsCancellationRequested)
+                    {
+                        ready = false;
+                    }
+                    finally
+                    {
+                        CryptDrive.Upload.NativeUnlock.Changed -= cancelUnlockProbeIfLocked;
+                    }
+                }
+                else
+                {
+                    ready = await Task.Run(() => Reachable(vault.EncryptedFolder, session));
+                }
+                if (ready && (!CryptDrive.Upload.NativeUnlock.HasKeyInMemory(vault) || (admission is { } adm && adm.Ended.IsCancellationRequested)))
+                    ready = false;
+            }
+            else if (key is null && isCloudDrive && CryptDrive.Upload.VaultCloudStatus.For(vault, CryptDrive.Upload.VaultCloudStatus.AccountScope(session))
+                is CryptDrive.Upload.VaultCloudPresence.InTrash or CryptDrive.Upload.VaultCloudPresence.Missing)
+            {
+                using var lockedProbeCts = CancellationTokenSource.CreateLinkedTokenSource(stop, admission?.Ended ?? CancellationToken.None);
+                lockedProbeCts.CancelAfter(TimeSpan.FromSeconds(10));
+                Action<string> cancelLockedProbeIfUnlocked = _ =>
+                {
+                    if (CryptDrive.Upload.NativeUnlock.HasKeyInMemory(vault))
+                    {
+                        try { lockedProbeCts.Cancel(); } catch (ObjectDisposedException) { }
+                    }
+                };
+                CryptDrive.Upload.NativeUnlock.Changed += cancelLockedProbeIfUnlocked;
+                try
+                {
+                    cancelLockedProbeIfUnlocked(vault.Id);
+                    await CryptDrive.Upload.VaultCloudStatus.ProbeAndRecordAsync(vault, session!, lockedProbeCts.Token);
+                }
+                catch (OperationCanceledException) when (lockedProbeCts.IsCancellationRequested)
+                {
+                    if (stop.IsCancellationRequested) break;
+                    if (CryptDrive.Upload.NativeUnlock.HasKeyInMemory(vault)) continue;
+                }
+                finally
+                {
+                    CryptDrive.Upload.NativeUnlock.Changed -= cancelLockedProbeIfUnlocked;
+                }
+            }
+            if (!ready || key is null)
             {
                 if (key is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
                 // A vault in Google Drive is asked for over the network: less often.
                 try { await wake.WaitAsync(VaultStorage.IsGoogleDrive(vault.EncryptedFolder) ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(5), stop); }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+                if (vault.UsbDriveMount) _ = DokanUsbDriveProvider.IsDriverInstalled;
                 continue;
             }
             // Unlocked: locked again later (or the key proves wrong below), the folder leaves Explorer again.
@@ -143,8 +228,9 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, Canc
             shownSinceHidden = explorer;
             if (CryptDrive.Upload.NativeUnlock.IsWrong(vault, key))
             {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
                 // A key remembered while the cloud drive was not ready is checked now that the vault can be read.
-                Console.Error.WriteLine($"{vault.Name}: the key remembered on this PC does not open this vault; locking it.");
+                Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: the key remembered on this PC does not open this vault; locking it.");
                 CryptDrive.Upload.NativeUnlock.Lock(vault, forgetRemembered: true);
                 continue;
             }
@@ -174,6 +260,19 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, Canc
                         VaultId = vault.Id, Activity = CryptDrive.Upload.ActivityLog.Shared
                     };
                 }
+                DokanUsbDriveProvider? usbProvider = null;
+                if (usbWanted)
+                {
+                    Func<CancellationToken, Task<(long Total, long Free)?>>? quotaProvider = session is null
+                        ? null
+                        : async ct =>
+                        {
+                            var (_, limit, usage) = await session.Api.AboutAsync(ct).ConfigureAwait(false);
+                            if (limit is not > 0) return null;
+                            return (limit.Value, Math.Max(0L, limit.Value - usage));
+                        };
+                    usbProvider = new DokanUsbDriveProvider(backend, vault.Id, vault.Name, vault.UsbDriveLetter, quotaProvider, allowOtherSessions: vault.UsbAllowOtherSessions);
+                }
                 // Whether the bridge is still this account's admitted one (always, outside Google Drive).
                 bool Admitted() => session is null || admission is { } admitted && session.TryAdmit(admitted, () => true, out _);
                 bool StillWanted() => CryptDrive.Upload.NativeUnlock.HasKeyInMemory(vault) && SameAccount(vault, session);
@@ -189,18 +288,108 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, Canc
                             () => provider.Start(canConnect: session is null ? null : Admitted),
                             () => changed(provider));
                     if (provider is not null && current) Console.WriteLine($"{AppLog.Redacted(vault.Id)} is shown in Explorer.");
+                    if (current && usbProvider is not null)
+                    {
+                        try
+                        {
+                            if (!TrayApplication.StartBridgeIfCurrent(session, admission, stop, StillWanted, usbProvider.Start, () => { }))
+                                current = false;
+                        }
+                        catch (Exception error) when (!stop.IsCancellationRequested)
+                        {
+                            Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: virtual USB drive mount failed: {AppLog.Describe(error)}");
+                            await usbProvider.StopAsync();
+                            usbProvider = null;
+                            if (!explorer) throw;
+                        }
+                    }
                     // (a sign-in Google no longer accepts disconnects the folder too: it waits, as at start, for one, fable #13)
                     // (its own account signed out, needing a sign-in again, or another session since: disconnected, Sol P0-2)
+                    var nextPresenceCheck = Environment.TickCount64 + 30_000L;
                     while (current && !stop.IsCancellationRequested && CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) &&
                            SameAccount(vault, session) && Admitted() &&
-                           (VaultStorage.IsGoogleDrive(vault.EncryptedFolder) || Directory.Exists(vault.EncryptedFolder)) && (!explorer || Directory.Exists(syncRoot)))
+                           (VaultStorage.IsGoogleDrive(vault.EncryptedFolder) || Directory.Exists(vault.EncryptedFolder)) &&
+                           (!explorer || Directory.Exists(syncRoot)))
                     {
+                        if (usbProvider is not null && !usbProvider.IsFileSystemRunning)
+                        {
+                            Console.WriteLine($"{AppLog.Redacted(vault.Id)}: virtual USB drive was unmounted externally; cleaning up before remount.");
+                            failed = true;
+                            break;
+                        }
                         try { await wake.WaitAsync(TimeSpan.FromSeconds(2), stop); }
                         catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+                        if (vault.UsbDriveMount) _ = DokanUsbDriveProvider.IsDriverInstalled;
+
+                        if (!CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) || !SameAccount(vault, session) || !Admitted())
+                            break;
+                        if (usbProvider is not null && !usbProvider.IsFileSystemRunning)
+                        {
+                            Console.WriteLine($"{AppLog.Redacted(vault.Id)}: virtual USB drive was unmounted externally; cleaning up before remount.");
+                            failed = true;
+                            break;
+                        }
+
+                        if (isCloudDrive && Environment.TickCount64 >= nextPresenceCheck)
+                        {
+                            nextPresenceCheck = Environment.TickCount64 + 30_000L;
+                            using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(unlocked.Token);
+                            probeCts.CancelAfter(TimeSpan.FromSeconds(10));
+                            Action<string> cancelProbeIfLocked = _ =>
+                            {
+                                if (!CryptDrive.Upload.NativeUnlock.IsUnlocked(vault))
+                                {
+                                    try { probeCts.Cancel(); } catch (ObjectDisposedException) { }
+                                }
+                            };
+                            CryptDrive.Upload.NativeUnlock.Changed += cancelProbeIfLocked;
+                            try
+                            {
+                                cancelProbeIfLocked(vault.Id);
+                                var livePresence = await CryptDrive.Upload.VaultCloudStatus.ProbeFolderAndRecordAsync(vault, session!, probeCts.Token);
+                                if (livePresence is CryptDrive.Upload.VaultCloudPresence.InTrash or CryptDrive.Upload.VaultCloudPresence.Missing)
+                                    break;
+                            }
+                            catch (OperationCanceledException) when (probeCts.IsCancellationRequested)
+                            {
+                                if (!CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) || unlocked.Token.IsCancellationRequested) break;
+                            }
+                            finally
+                            {
+                                CryptDrive.Upload.NativeUnlock.Changed -= cancelProbeIfLocked;
+                            }
+                        }
                     }
                 }
                 finally
                 {
+                    if (usbProvider is not null)
+                    {
+                        try { await usbProvider.StopAsync(); }
+                        catch (Exception error)
+                        {
+                            tornDown = false;
+                            var pendingUsb = usbProvider;
+                            var pendingCloud = provider;
+                            var pendingBackend = backend;
+                            Func<Task> retryTeardown = async () =>
+                            {
+                                try { await pendingUsb.StopAsync().ConfigureAwait(false); }
+                                catch (BridgeTeardownException) { throw; }
+                                catch (Exception retryError) { throw new BridgeTeardownException($"{AppLog.Redacted(vault.Id)}: virtual USB drive could not be unmounted.", retryError); }
+                                if (pendingCloud is not null)
+                                {
+                                    try { await pendingCloud.StopBridgeAsync().ConfigureAwait(false); }
+                                    catch (BridgeTeardownException) { throw; }
+                                    catch (Exception retryError) { throw new BridgeTeardownException($"{AppLog.Redacted(vault.Id)}: the provider could not be stopped.", retryError); }
+                                }
+                                if (pendingBackend is not null) await pendingBackend.DisposeAsync().ConfigureAwait(false);
+                            };
+                            throw error is BridgeTeardownException bte
+                                ? new BridgeTeardownException(bte.Message, bte.InnerException ?? bte, retryTeardown)
+                                : new BridgeTeardownException($"{AppLog.Redacted(vault.Id)}: virtual USB drive could not be unmounted.", error, retryTeardown);
+                        }
+                    }
                     // Disconnected from Windows (tried again until it is confirmed) and every worker drained before the vault
                     // behind it is closed; a teardown that cannot be confirmed keeps the bridge unsettled (post-audit P0-2a).
                     if (provider is not null)
@@ -209,13 +398,30 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, Canc
                         catch (Exception error)
                         {
                             tornDown = false;
-                            throw new BridgeTeardownException($"{AppLog.Redacted(vault.Id)}: the provider could not be stopped.", error);
+                            var pendingCloud = provider;
+                            var pendingBackend = backend;
+                            var hideOnDone = TrayApplication.LeavesExplorerWhenStopped(vault, shownSinceHidden, virtualUsb: usbWanted);
+                            Func<Task> retryTeardown = async () =>
+                            {
+                                try { await pendingCloud.StopBridgeAsync().ConfigureAwait(false); }
+                                catch (BridgeTeardownException) { throw; }
+                                catch (Exception retryError) { throw new BridgeTeardownException($"{AppLog.Redacted(vault.Id)}: the provider could not be stopped.", retryError); }
+                                if (pendingBackend is not null) await pendingBackend.DisposeAsync().ConfigureAwait(false);
+                                if (hideOnDone)
+                                {
+                                    try { await Task.Run(() => LockedExplorerFolder.HideWhileLocked(syncRoot, vault.Name, vault.Id)).ConfigureAwait(false); }
+                                    catch (Exception hideError) { Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: the folder could not be taken out of Explorer: {AppLog.Describe(hideError)}"); }
+                                }
+                            };
+                            throw error is BridgeTeardownException bte
+                                ? new BridgeTeardownException(bte.Message, bte.InnerException ?? bte, retryTeardown)
+                                : new BridgeTeardownException($"{AppLog.Redacted(vault.Id)}: the provider could not be stopped.", error, retryTeardown);
                         }
                     }
                 }
                 await unlocked.CancelAsync();
             }
-            catch (Exception error) when (!stop.IsCancellationRequested)
+            catch (Exception error) when (!stop.IsCancellationRequested && error is not BridgeTeardownException)
             {
                 Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)} unavailable: {AppLog.Describe(error)}");
                 failed = true;
@@ -223,7 +429,7 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, Canc
             finally
             {
                 await unlocked.CancelAsync();
-                if (backend is not null) await backend.DisposeAsync();
+                if (tornDown && backend is not null) await backend.DisposeAsync();
                 changed(null);
             }
             if (failed)
@@ -239,7 +445,7 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, Canc
         // the bridge the moment it begins, before the loop above could look again), its folder leaves Explorer as a locked
         // vault's, its cloud-only placeholders removed (no list of the vault's names is left in it). Only once every
         // provider of this run was confirmed disconnected (a teardown not confirmed leaves the folder as it is).
-        if (tornDown && TrayApplication.LeavesExplorerWhenStopped(vault, shownSinceHidden))
+        if (tornDown && TrayApplication.LeavesExplorerWhenStopped(vault, shownSinceHidden, virtualUsb: usbWanted))
         {
             try { await Task.Run(() => LockedExplorerFolder.HideWhileLocked(syncRoot, vault.Name, vault.Id)); }
             catch (Exception error) { Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: the folder could not be taken out of Explorer: {AppLog.Describe(error)}"); }
@@ -299,7 +505,7 @@ static bool Reachable(string location, CryptDrive.Google.GoogleAccountSession? s
     }
     catch (Exception error) when (error is IOException or HttpRequestException or UnauthorizedAccessException or TaskCanceledException)
     {
-        Console.Error.WriteLine($"Vault not reachable ({location}): {error.Message}");
+        Console.Error.WriteLine($"Vault not reachable ({AppLog.Redacted(location)}): {AppLog.Describe(error)}");
         return false;
     }
 }
@@ -310,7 +516,7 @@ internal partial class Program
     internal const string SandboxDirVariable = "CRYPTDRIVE_SANDBOX_DIR";
 
     /// <summary>
-    /// Strips dev-only launch flags (<c>--dev-relaunch</c>, <c>--dev-clean</c>, <c>--dev-license=*</c>) from
+    /// Strips dev-only launch flags (<c>--dev-relaunch</c>, <c>--dev-clean</c>, <c>--dev-experimental</c>, <c>--dev-no-dokan</c>, <c>--dev-license=*</c>) from
     /// <paramref name="args"/> in all builds, and applies them only in non-Store dev builds without Store identity.
     /// </summary>
     internal static string[] ApplyDevLaunchFlags(string[] args, bool hasStoreIdentity, bool storeBuild)
@@ -321,6 +527,8 @@ internal partial class Program
 #if !STORE_BUILD
         var devRelaunch = false;
         var devClean = false;
+        var devExperimental = false;
+        var devNoDokan = false;
         string? devLicense = null;
 #endif
         for (var i = 0; i < args.Length; i++)
@@ -328,6 +536,8 @@ internal partial class Program
             var arg = args[i];
             var isDevFlag = arg.Equals("--dev-relaunch", StringComparison.OrdinalIgnoreCase)
                 || arg.Equals("--dev-clean", StringComparison.OrdinalIgnoreCase)
+                || arg.Equals("--dev-experimental", StringComparison.OrdinalIgnoreCase)
+                || arg.Equals("--dev-no-dokan", StringComparison.OrdinalIgnoreCase)
                 || arg.StartsWith("--dev-license=", StringComparison.OrdinalIgnoreCase);
 
             if (!isDevFlag)
@@ -351,6 +561,14 @@ internal partial class Program
             {
                 devClean = true;
             }
+            else if (arg.Equals("--dev-experimental", StringComparison.OrdinalIgnoreCase))
+            {
+                devExperimental = true;
+            }
+            else if (arg.Equals("--dev-no-dokan", StringComparison.OrdinalIgnoreCase))
+            {
+                devNoDokan = true;
+            }
             else if (arg.StartsWith("--dev-license=", StringComparison.OrdinalIgnoreCase))
             {
                 var value = arg["--dev-license=".Length..].Trim().ToLowerInvariant();
@@ -365,23 +583,36 @@ internal partial class Program
 #if !STORE_BUILD
         if (!hasStoreIdentity && !storeBuild)
         {
+            Environment.SetEnvironmentVariable("CRYPTDRIVE_DEV_MODE", "1");
+
+            if (devExperimental)
+            {
+                Environment.SetEnvironmentVariable("CRYPTDRIVE_EXPERIMENTAL", "1");
+            }
+
+            if (devNoDokan)
+            {
+                DokanUsbDriveProvider.SimulateDriverMissing = true;
+            }
+
             if (devLicense is not null)
             {
                 Environment.SetEnvironmentVariable("CRYPTDRIVE_LICENSE_MODE", devLicense);
             }
 
+            if (devRelaunch)
+            {
+                StopOtherDevInstances();
+            }
+
             if (devClean)
             {
+                PruneStaleCleanTestFolders();
                 var cleanDir = Path.Combine(
                     Path.GetTempPath(),
                     "cryptdrive-clean-test-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
                 Directory.CreateDirectory(cleanDir);
                 Environment.SetEnvironmentVariable(SandboxDirVariable, cleanDir);
-            }
-
-            if (devRelaunch)
-            {
-                StopOtherDevInstances();
             }
         }
 #endif
@@ -390,29 +621,65 @@ internal partial class Program
     }
 
 #if !STORE_BUILD
+    internal static bool HoldsModeOwnerMutex(string prefix, int pid)
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(prefix + pid, out var existing)) return false;
+            existing.Dispose();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static void StopOtherDevInstances()
     {
-        if (EventWaitHandle.TryOpenExisting(@"Local\CryptDrive.Quit", out var quitEvent))
+        var normalOwnerPrefix = TrayApplication.DevOwnerMutexPrefix(false);
+        var sandboxOwnerPrefix = TrayApplication.DevOwnerMutexPrefix(true);
+        var selfId = Environment.ProcessId;
+        int currentSessionId;
+        using (var current = System.Diagnostics.Process.GetCurrentProcess())
+            currentSessionId = current.SessionId;
+        var selfPath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(selfPath)) return;
+
+        static (bool Normal, bool Sandbox) MatchDevModes(
+            System.Diagnostics.Process process,
+            int selfId,
+            int sessionId,
+            string selfPath,
+            string normalOwnerPrefix,
+            string sandboxOwnerPrefix)
         {
-            using (quitEvent)
-            {
-                try { quitEvent.Set(); }
-                catch (Exception) { }
-            }
+            if (process.Id == selfId || process.HasExited || process.SessionId != sessionId)
+                return (false, false);
+            var isNormal = HoldsModeOwnerMutex(normalOwnerPrefix, process.Id);
+            var isSandbox = HoldsModeOwnerMutex(sandboxOwnerPrefix, process.Id);
+            if (!isNormal && !isSandbox) return (false, false);
+            var modulePath = process.MainModule?.FileName;
+            if (string.IsNullOrEmpty(modulePath) || !modulePath.Equals(selfPath, StringComparison.OrdinalIgnoreCase))
+                return (false, false);
+            return (isNormal, isSandbox);
         }
 
-        var selfId = Environment.ProcessId;
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (sw.Elapsed < TimeSpan.FromMilliseconds(2500))
+        static List<(int Pid, bool Normal, bool Sandbox)> FindRunningTargets(
+            int selfId,
+            int sessionId,
+            string selfPath,
+            string normalOwnerPrefix,
+            string sandboxOwnerPrefix)
         {
-            var others = System.Diagnostics.Process.GetProcessesByName("CryptDrive");
-            var anyOther = false;
-            foreach (var p in others)
+            var targets = new List<(int Pid, bool Normal, bool Sandbox)>();
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("CryptDrive"))
             {
                 try
                 {
-                    if (p.Id != selfId && !p.HasExited)
-                        anyOther = true;
+                    var (normal, sandbox) = MatchDevModes(p, selfId, sessionId, selfPath, normalOwnerPrefix, sandboxOwnerPrefix);
+                    if (normal || sandbox)
+                        targets.Add((p.Id, normal, sandbox));
                 }
                 catch (Exception) { }
                 finally
@@ -420,25 +687,58 @@ internal partial class Program
                     p.Dispose();
                 }
             }
-            if (!anyOther) return;
-            Thread.Sleep(50);
+            return targets;
         }
 
-        int currentSessionId;
-        using (var current = System.Diagnostics.Process.GetCurrentProcess())
-            currentSessionId = current.SessionId;
-        var selfPath = Environment.ProcessPath;
+        static bool SignalQuitEvent(string quitEventName)
+        {
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(quitEventName, out var quitEvent))
+                {
+                    using (quitEvent)
+                    {
+                        try { return quitEvent.Set(); }
+                        catch (Exception) { return false; }
+                    }
+                }
+            }
+            catch (UnauthorizedAccessException) { }
+            return false;
+        }
+
+        // Never signal Quit or kill anything if zero matching dev instances of this executable are running
+        // (protects running Store apps and instances launched from other directories).
+        var targets = FindRunningTargets(selfId, currentSessionId, selfPath, normalOwnerPrefix, sandboxOwnerPrefix);
+        if (targets.Count == 0) return;
+
+        // Signal only the verified target dev PID's per-PID Quit event; never open or signal NormalKernelPrefix + "Quit"
+        // (shared with Store). Pre-upgrade sandbox targets may still fall back to SandboxKernelPrefix + "Quit" (never
+        // listened to by Store), while any legacy normal dev binary without DevQuit.<pid> is terminated after 2500 ms.
+        var needLegacySandboxQuit = false;
+        foreach (var (targetPid, _, sandbox) in targets)
+        {
+            var signaled = SignalQuitEvent(TrayApplication.DevQuitEventName(targetPid));
+            if (!signaled && sandbox)
+                needLegacySandboxQuit = true;
+        }
+        if (needLegacySandboxQuit)
+            SignalQuitEvent(TrayApplication.SandboxKernelPrefix + "Quit");
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (sw.Elapsed < TimeSpan.FromMilliseconds(2500))
+        {
+            if (FindRunningTargets(selfId, currentSessionId, selfPath, normalOwnerPrefix, sandboxOwnerPrefix).Count == 0)
+                return;
+            Thread.Sleep(50);
+        }
 
         foreach (var p in System.Diagnostics.Process.GetProcessesByName("CryptDrive"))
         {
             try
             {
-                if (p.Id == selfId || p.HasExited || p.SessionId != currentSessionId) continue;
-                var modulePath = p.MainModule?.FileName;
-                var isSameApp = !string.IsNullOrEmpty(modulePath)
-                    && ((!string.IsNullOrEmpty(selfPath) && modulePath.Equals(selfPath, StringComparison.OrdinalIgnoreCase))
-                        || modulePath.Contains(@"\CryptDriveApp\", StringComparison.OrdinalIgnoreCase));
-                if (!isSameApp) continue;
+                var (normal, sandbox) = MatchDevModes(p, selfId, currentSessionId, selfPath, normalOwnerPrefix, sandboxOwnerPrefix);
+                if (!normal && !sandbox) continue;
                 p.Kill();
                 p.WaitForExit(1500);
             }
@@ -448,6 +748,112 @@ internal partial class Program
                 p.Dispose();
             }
         }
+    }
+
+    internal static bool HasActiveSandboxProcess()
+    {
+        var sandboxOwnerPrefix = TrayApplication.DevOwnerMutexPrefix(true);
+        int currentSessionId;
+        using (var current = System.Diagnostics.Process.GetCurrentProcess())
+            currentSessionId = current.SessionId;
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("CryptDrive"))
+        {
+            try
+            {
+                if (p.HasExited || p.SessionId != currentSessionId) continue;
+                if (HoldsModeOwnerMutex(sandboxOwnerPrefix, p.Id)) return true;
+            }
+            catch (Exception) { }
+            finally
+            {
+                p.Dispose();
+            }
+        }
+        return false;
+    }
+
+    internal static void PruneStaleCleanTestFolders(string? tempRoot = null, TimeSpan? maxAge = null, Func<bool>? hasActiveSandbox = null)
+    {
+        try
+        {
+            if ((hasActiveSandbox ?? HasActiveSandboxProcess)()) return;
+            var root = tempRoot ?? Path.GetTempPath();
+            var cutoff = DateTime.UtcNow - (maxAge ?? TimeSpan.FromHours(2));
+            foreach (var dir in Directory.EnumerateDirectories(root, "cryptdrive-clean-test-*"))
+            {
+                try
+                {
+                    var longPath = CryptDrive.Windows.FileHandles.LongPath(dir);
+                    FileAttributes attr;
+                    try { attr = File.GetAttributes(longPath); }
+                    catch (Exception) { continue; }
+                    if ((attr & FileAttributes.ReparsePoint) != 0) continue;
+                    if (Directory.GetLastWriteTimeUtc(longPath) >= cutoff) continue;
+                    TryDeleteStaleDirectory(longPath);
+                }
+                catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+    }
+
+    private static void TryDeleteStaleDirectory(string longDir)
+    {
+        FileAttributes attr;
+        try { attr = File.GetAttributes(longDir); }
+        catch (Exception) { return; }
+
+        if ((attr & FileAttributes.ReparsePoint) != 0)
+        {
+            try
+            {
+                if ((attr & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(longDir, attr & ~FileAttributes.ReadOnly);
+                Directory.Delete(longDir, recursive: false);
+            }
+            catch (Exception) { }
+            return;
+        }
+
+        if ((attr & (FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System)) != 0)
+        {
+            try { File.SetAttributes(longDir, FileAttributes.Directory); }
+            catch (Exception) { }
+        }
+
+        try
+        {
+            foreach (var longFile in Directory.EnumerateFiles(longDir))
+            {
+                try
+                {
+                    FileAttributes fileAttr;
+                    try { fileAttr = File.GetAttributes(longFile); }
+                    catch (Exception) { continue; }
+                    if ((fileAttr & FileAttributes.ReparsePoint) == 0
+                        && (fileAttr & (FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System)) != 0)
+                    {
+                        File.SetAttributes(longFile, FileAttributes.Normal);
+                    }
+                    File.Delete(longFile);
+                }
+                catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+
+        try
+        {
+            foreach (var sub in Directory.EnumerateDirectories(longDir))
+                TryDeleteStaleDirectory(sub);
+        }
+        catch (Exception) { }
+
+        try
+        {
+            Directory.Delete(longDir, recursive: false);
+        }
+        catch (Exception) { }
     }
 #endif
 
@@ -492,7 +898,7 @@ internal partial class Program
         switch (args[0].ToLowerInvariant())
         {
             case "quit":
-                if (EventWaitHandle.TryOpenExisting(@"Local\CryptDrive.Quit", out var quit))
+                if (EventWaitHandle.TryOpenExisting(TrayApplication.QuitEventName, out var quit))
                 {
                     using (quit) quit.Set();
                 }
@@ -589,6 +995,8 @@ internal partial class Program
 #if !STORE_BUILD
             case "--build-demo-vault":
             {
+                if (MsixPackage.HasStoreIdentity || AppUpdater.IsStoreBuild)
+                    throw new ArgumentException($"Unknown command: {args[0]}");
                 if (args.Length < 3)
                     throw new ArgumentException("--build-demo-vault requires: <input-plaintext-dir> <output-encrypted-vault-dir> [--prefetch <relative-plaintext-path>]...");
                 var prefetch = new List<string>();

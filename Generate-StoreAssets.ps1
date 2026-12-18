@@ -26,13 +26,13 @@ function Save-Png([Windows.Media.DrawingVisual]$visual, [int]$width, [int]$heigh
 }
 
 # The icon $iconSize pixels wide, centered on a transparent $width x $height image (rounded to whole pixels, so it stays sharp).
-function Write-Tile([int]$width, [int]$height, [double]$iconSize, [string]$path) {
+function Write-Tile([int]$width, [int]$height, [double]$iconSize, [string]$path, [bool]$explorer = $false) {
     $visual = [Windows.Media.DrawingVisual]::new()
     $dc = $visual.RenderOpen()
     $x = [Math]::Round(($width - $iconSize) / 2)
     $y = [Math]::Round(($height - $iconSize) / 2)
     $dc.PushTransform([Windows.Media.TranslateTransform]::new($x, $y))
-    Draw-Icon $dc $iconSize $false
+    if ($explorer) { Draw-ExplorerIcon $dc $iconSize } else { Draw-Icon $dc $iconSize $false }
     $dc.Pop()
     $dc.Close()
     Save-Png $visual $width $height $path
@@ -48,15 +48,20 @@ foreach ($scale in $scales) {
         $side = [int][Math]::Round($tile[1] * $f)
         Write-Tile $side $side ($side - 2 * [Math]::Round($side / 24.0)) (Join-Path $packageAssets "$($tile[0]).scale-$scale.png")
     }
+    $explorer44 = [int][Math]::Round(44 * $f)
+    Write-Tile $explorer44 $explorer44 ($explorer44 - 2 * [Math]::Round($explorer44 / 24.0)) (Join-Path $packageAssets "ExplorerSquare44x44Logo.scale-$scale.png") $true
     # The tiles: the icon in the middle, as Windows' own tiles have it (about 60 % of the small side), the name below it.
     Write-Tile ([int][Math]::Round(71 * $f)) ([int][Math]::Round(71 * $f)) ([Math]::Round(48 * $f)) (Join-Path $packageAssets "Square71x71Logo.scale-$scale.png")
     Write-Tile ([int][Math]::Round(150 * $f)) ([int][Math]::Round(150 * $f)) ([Math]::Round(88 * $f)) (Join-Path $packageAssets "Square150x150Logo.scale-$scale.png")
     Write-Tile ([int][Math]::Round(310 * $f)) ([int][Math]::Round(150 * $f)) ([Math]::Round(88 * $f)) (Join-Path $packageAssets "Wide310x150Logo.scale-$scale.png")
+    Write-Tile ([int][Math]::Round(71 * $f)) ([int][Math]::Round(71 * $f)) ([Math]::Round(48 * $f)) (Join-Path $packageAssets "ExplorerSquare71x71Logo.scale-$scale.png") $true
+    Write-Tile ([int][Math]::Round(150 * $f)) ([int][Math]::Round(150 * $f)) ([Math]::Round(88 * $f)) (Join-Path $packageAssets "ExplorerSquare150x150Logo.scale-$scale.png") $true
 }
 # The taskbar's and Settings' icons (unplated): the icon itself at its full size, 1:1 with OneDrive's and File Explorer's.
 foreach ($size in @(16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)) {
     foreach ($suffix in @('', '_altform-unplated', '_altform-lightunplated')) {
         Write-Tile $size $size $size (Join-Path $packageAssets "Square44x44Logo.targetsize-$size$suffix.png")
+        Write-Tile $size $size $size (Join-Path $packageAssets "ExplorerSquare44x44Logo.targetsize-$size$suffix.png") $true
     }
 }
 "Package images: $((Get-ChildItem -LiteralPath $packageAssets -Filter *.png).Count) in $packageAssets"

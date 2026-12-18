@@ -94,6 +94,9 @@ public interface IVaultFileSystem : IAsyncDisposable
     /// <summary>A folder is to be looked at again by the next search ("最新の情報に更新", a change made elsewhere).</summary>
     void InvalidateSearch(string folder) { }
 
+    /// <summary>Learns the vault's encrypted folder tree in bulk so deep folder scans avoid per-folder round-trips.</summary>
+    Task WarmTreeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     /// <summary>
     /// Which directory the folder at <paramref name="folder"/> is now, read from its name entries (contract A); null when
     /// there is no such folder, or the file system cannot tell (then nothing is compared).
@@ -400,6 +403,8 @@ public sealed class NativeVaultFileSystem : IVaultFileSystem
 
     public void InvalidateSearch(string folder) => _vault.InvalidateSearch(folder);
 
+    public Task WarmTreeAsync(CancellationToken cancellationToken = default) => _vault.WarmTreeAsync(cancellationToken);
+
     public async Task CreateFolderAsync(string path, CancellationToken cancellationToken = default)
     {
         path = NativeVault.Normalize(path);
@@ -482,6 +487,7 @@ public sealed class NativeVaultFileSystem : IVaultFileSystem
 
     private Task TellAsync(string folder)
     {
+        Windows.DokanUsbDriveProvider.InvalidateVaultDirectory(FsId, folder);
         Changed?.Invoke(folder);
         if (_folderChanged is null || !_telling.TryAdd(folder, 0)) return Task.CompletedTask;
         _ = Task.Run(async () =>
@@ -555,7 +561,11 @@ public sealed class VaultReadStream(NativeVault vault, NativeVault.VaultFile fil
     public override long Position
     {
         get => _position;
-        set => _position = Math.Clamp(value, 0, length);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _position = value;
+        }
     }
 
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
@@ -573,12 +583,19 @@ public sealed class VaultReadStream(NativeVault vault, NativeVault.VaultFile fil
 
     public override int Read(byte[] buffer, int offset, int count) => Task.Run(() => ReadAsync(buffer, offset, count)).GetAwaiter().GetResult();
 
-    public override long Seek(long offset, SeekOrigin origin) => Position = origin switch
+    public override long Seek(long offset, SeekOrigin origin)
     {
-        SeekOrigin.Begin => offset,
-        SeekOrigin.Current => _position + offset,
-        _ => length + offset
-    };
+        var target = origin switch
+        {
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => checked(_position + offset),
+            SeekOrigin.End => checked(length + offset),
+            _ => throw new ArgumentException(null, nameof(origin))
+        };
+        if (target < 0) throw new IOException("An attempt was made to move the position before the beginning of the stream.");
+        _position = target;
+        return _position;
+    }
 
     public override void Flush() { }
     public override void SetLength(long value) => throw new NotSupportedException();

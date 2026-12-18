@@ -41,6 +41,7 @@ Copyright (c) hinatamaxxx. All rights reserved.
    本ソフトウェアの利用または利用不能から生じた損害（データの消失・破損、業務の中断、Google ドライブ等の外部サービスにおける制限やアカウント措置を含みます）について、
    著作権者は法令で許される最大限の範囲で責任を負いません。
    ただし、著作権者の故意または重大な過失による損害、および消費者契約法その他の法令により免責や責任制限が認められない場合は、この限りではありません。
+   消費者契約法その他の適用法令により著作権者が軽過失に基づく損害賠償責任を負う場合、著作権者の賠償責任は、利用者が本ソフトウェアのライセンスに対して現実に支払った対価の額を上限とします。
 
 4. バックアップの責任
    本ソフトウェアは、暗号化された保管庫データを取り扱います。
@@ -48,8 +49,8 @@ Copyright (c) hinatamaxxx. All rights reserved.
    重要なデータは、利用者自身の責任で必ず別の媒体や手段にもバックアップを保管してください。
 
 5. 第三者ソフトウェア
-   本ソフトウェアは、MIT License に基づく第三者ソフトウェア（.NET Runtime、Vanara、GitHub Octicons）を利用しています。
-   これらの部品には本ライセンスではなく、各ソフトウェアの MIT License（THIRD-PARTY-NOTICES.txt 参照）が適用されます。
+   本ソフトウェアは、MIT License に基づく第三者ソフトウェア（.NET Runtime、Vanara、GitHub Octicons、DokanNet、LTRData.Extensions）を利用しています。
+   これらのオープンソース部品には本ライセンスではなく、各ソフトウェアの MIT License（THIRD-PARTY-NOTICES.txt 参照）が適用されます。また、自己完結型パッケージに含まれる Windows ネイティブ ランタイム バイナリ（coreclr.dll、wpfgfx_cor3.dll、D3DCompiler_47_cor3.dll 等）は、それぞれ対応する Microsoft の再配布ライセンス（THIRD-PARTY-NOTICES.txt 参照）に基づき再配布されます。
 
 6. 終了および優先言語
    本ライセンスの条件に違反した場合、本ライセンスに基づく利用許諾は自動的に終了します。
@@ -103,7 +104,10 @@ copyright holder.
    INTERRUPTION, OR RESTRICTIONS OR ACCOUNT ACTIONS BY EXTERNAL SERVICES SUCH AS GOOGLE DRIVE).
    HOWEVER, THIS EXCLUSION DOES NOT APPLY TO DAMAGES CAUSED BY THE COPYRIGHT HOLDER'S WILLFUL
    MISCONDUCT OR GROSS NEGLIGENCE, OR WHERE EXCLUSION OR LIMITATION OF LIABILITY IS NOT PERMITTED
-   UNDER THE CONSUMER CONTRACT ACT OF JAPAN OR OTHER APPLICABLE LAW.
+   UNDER THE CONSUMER CONTRACT ACT OF JAPAN OR OTHER APPLICABLE LAW. WHERE THE COPYRIGHT HOLDER IS
+   LIABLE FOR SLIGHT NEGLIGENCE UNDER THE CONSUMER CONTRACT ACT OF JAPAN OR OTHER APPLICABLE LAW,
+   THE COPYRIGHT HOLDER'S AGGREGATE LIABILITY SHALL BE CAPPED AT THE AMOUNT ACTUALLY PAID BY YOU
+   FOR THE SOFTWARE LICENSE.
 
 4. Backup Responsibility
    The Software manages encrypted vault data. If you lose both your password and recovery key, your
@@ -111,9 +115,11 @@ copyright holder.
    important data.
 
 5. Third-Party Software
-   The Software uses third-party components (.NET Runtime, Vanara, and GitHub Octicons) provided
-   under the MIT License. Those components are governed by their respective MIT Licenses (see
-   THIRD-PARTY-NOTICES.txt), not by this license.
+   The Software uses third-party components (.NET Runtime, Vanara, GitHub Octicons, DokanNet, and
+   LTRData.Extensions) provided under the MIT License. Those open-source components are governed by
+   their respective MIT Licenses (see THIRD-PARTY-NOTICES.txt), not by this license; self-contained
+   Windows native runtime binaries (such as coreclr.dll, wpfgfx_cor3.dll, and D3DCompiler_47_cor3.dll)
+   are redistributed under their respective Microsoft redistribution licenses (see THIRD-PARTY-NOTICES.txt).
 
 6. Termination and Governing Text
    Any breach of these terms automatically terminates your rights under this license. If there is any
@@ -158,6 +164,7 @@ copyright holder.
    著作权人不提供任何明示或默示的担保，包括但不限于适销性、特定用途适用性及无缺陷担保。
    在法律允许的最大范围内，著作权人对因使用或无法使用本软件而造成的任何损害（包括但不限于数据丢失或损坏、业务中断，以及 Google 云端硬盘等外部服务的限制或账户处置）不承担任何责任。
    但是，因著作权人的故意或重大过失导致的损害，以及依据日本《消费者契约法》或其他相关法律法规不允许免责或限制责任的情形，不在此限。
+   若依据日本《消费者契约法》或其他适用法律法规，著作权人须就轻过失承担损害赔偿责任，则著作权人的赔偿责任上限为用户就本软件许可实际支付的对价金额。
 
 4. 备份责任
    本软件处理经加密的保险库数据。
@@ -165,8 +172,8 @@ copyright holder.
    重要数据请务必由用户自行负责，在独立介质或通过其他方式妥善备份。
 
 5. 第三方软件
-   本软件使用了基于 MIT License 发布的第三方软件（.NET Runtime、Vanara、GitHub Octicons）。
-   这些组件不适用本许可协议，而分别适用各自的 MIT License（详见 THIRD-PARTY-NOTICES.txt）。
+   本软件使用了基于 MIT License 发布的第三方软件（.NET Runtime、Vanara、GitHub Octicons、DokanNet、LTRData.Extensions）。
+   这些开源组件不适用本许可协议，而分别适用各自的 MIT License（详见 THIRD-PARTY-NOTICES.txt）；随自包含安装包一同提供的 Windows 原生运行时二进制文件（coreclr.dll、wpfgfx_cor3.dll、D3DCompiler_47_cor3.dll 等）则依据各自适用的 Microsoft 再分发许可协议进行再分发（详见 THIRD-PARTY-NOTICES.txt）。
 
 6. 终止与优先语言
    若违反本许可协议的任何条款，依据本许可协议授予的使用许可将自动终止。
@@ -212,6 +219,7 @@ copyright holder.
    因使用或無法使用本軟體所生之任何損害（包括資料遺失或毀損、業務中斷，以及 Google 雲端硬碟等外部服務之限制或帳戶處分），
    著作權人於法令允許之最大範圍內概不負責。
    惟因著作權人之故意或重大過失所致之損害，以及依日本《消費者契約法》或其他法令不得免責或限制責任者，不在此限。
+   若依日本《消費者契約法》或其他適用法令，著作權人須就輕過失負損害賠償責任時，著作權人之賠償責任以使用者就本軟體授權實際支付之對價金額為上限。
 
 4. 備份責任
    本軟體處理經加密之保管庫資料。
@@ -219,8 +227,8 @@ copyright holder.
    重要資料請務必由使用者自行負責，另行備份至其他媒體或管道妥善保存。
 
 5. 第三方軟體
-   本軟體使用依據 MIT License 授權之第三方軟體（.NET Runtime、Vanara、GitHub Octicons）。
-   該等元件不適用本授權條款，而各自適用其 MIT License（請參閱 THIRD-PARTY-NOTICES.txt）。
+   本軟體使用依據 MIT License 授權之第三方軟體（.NET Runtime、Vanara、GitHub Octicons、DokanNet、LTRData.Extensions）。
+   該等開源元件不適用本授權條款，而各自適用其 MIT License（請參閱 THIRD-PARTY-NOTICES.txt）；隨獨立式套件一併包含之 Windows 原生執行階段二進位檔（coreclr.dll、wpfgfx_cor3.dll、D3DCompiler_47_cor3.dll 等）則依其各自適用之 Microsoft 再散布授權條款進行再散布（請參閱 THIRD-PARTY-NOTICES.txt）。
 
 6. 終止與優先語言
    若違反本授權條款之規定，依本授權條款授予之使用權將自動終止。
@@ -267,6 +275,7 @@ copyright holder.
    본 소프트웨어의 사용 또는 사용 불가로 인해 발생한 손해(데이터 손실·손상, 업무 중단, Google 드라이브 등 외부 서비스의 제한이나 계정 조치 포함)에 대해
    저작권자는 법령이 허용하는 최대 범위 내에서 책임을 지지 않습니다.
    단, 저작권자의 고의 또는 중대한 과실로 인한 손해 및 일본 소비자계약법 기타 법령에 따라 면책이나 책임 제한이 인정되지 않는 경우에는 그러하지 아니합니다.
+   일본 소비자계약법 기타 적용 법령에 따라 저작권자가 경과실에 따른 손해배상 책임을 지는 경우, 저작권자의 배상 책임은 이용자가 본 소프트웨어 라이선스에 대해 실제로 지급한 대가 금액을 상한으로 합니다.
 
 4. 백업의 책임
    본 소프트웨어는 암호화된 보관함 데이터를 취급합니다.
@@ -274,8 +283,8 @@ copyright holder.
    중요한 데이터는 이용자 본인의 책임하에 반드시 다른 매체나 수단에도 백업을 보관해 주십시오.
 
 5. 제3자 소프트웨어
-   본 소프트웨어는 MIT License에 기반한 제3자 소프트웨어(.NET Runtime, Vanara, GitHub Octicons)를 사용합니다.
-   이러한 구성 요소에는 본 라이선스가 아닌 각 소프트웨어의 MIT License(THIRD-PARTY-NOTICES.txt 참조)가 적용됩니다.
+   본 소프트웨어는 MIT License에 기반한 제3자 소프트웨어(.NET Runtime, Vanara, GitHub Octicons, DokanNet, LTRData.Extensions)를 사용합니다.
+   이러한 오픈 소스 구성 요소에는 본 라이선스가 아닌 각 소프트웨어의 MIT License(THIRD-PARTY-NOTICES.txt 참조)가 적용되며, 자체 포함 패키지에 포함된 Windows 네이티브 런타임 바이너리(coreclr.dll, wpfgfx_cor3.dll, D3DCompiler_47_cor3.dll 등)는 각각 해당하는 Microsoft 재배포 라이선스(THIRD-PARTY-NOTICES.txt 참조)에 따라 재배포됩니다.
 
 6. 종료 및 우선 언어
    본 라이선스의 조건을 위반한 경우, 본 라이선스에 따른 이용 허가는 자동으로 종료됩니다.
@@ -318,6 +327,7 @@ Todos los derechos no concedidos expresamente en esta licencia quedan reservados
    No se ofrece ninguna garantía, expresa ni implícita, incluidas las garantías de comerciabilidad, idoneidad para un fin determinado o ausencia de defectos.
    En la máxima medida permitida por la ley, el titular de los derechos de autor no será responsable de ningún daño derivado del uso o la imposibilidad de uso del Software (incluidos pérdida o daño de datos, interrupción del negocio y restricciones o medidas de cuenta en servicios externos como Google Drive).
    Sin embargo, esta limitación no se aplicará a los daños causados por dolo o negligencia grave del titular de los derechos de autor, ni en los casos en que la exención o limitación de responsabilidad no esté permitida por la Ley de Contratos de Consumo de Japón u otras leyes aplicables.
+   Cuando el titular de los derechos de autor sea responsable por negligencia leve conforme a la Ley de Contratos de Consumo de Japón u otras leyes aplicables, su responsabilidad total estará limitada al importe efectivamente pagado por el usuario por la licencia del Software.
 
 4. Responsabilidad sobre copias de seguridad
    El Software maneja datos de bóvedas cifradas.
@@ -325,8 +335,8 @@ Todos los derechos no concedidos expresamente en esta licencia quedan reservados
    Es responsabilidad exclusiva del usuario mantener siempre copias de seguridad de los datos importantes en otros medios o ubicaciones.
 
 5. Software de terceros
-   El Software utiliza software de terceros bajo la licencia MIT (.NET Runtime, Vanara y GitHub Octicons).
-   Estos componentes no se rigen por la presente licencia, sino por la licencia MIT correspondiente a cada uno (consulta THIRD-PARTY-NOTICES.txt).
+   El Software utiliza software de terceros bajo la licencia MIT (.NET Runtime, Vanara, GitHub Octicons, DokanNet y LTRData.Extensions).
+   Estos componentes de código abierto no se rigen por la presente licencia, sino por la licencia MIT correspondiente a cada uno (consulta THIRD-PARTY-NOTICES.txt); los binarios nativos del tiempo de ejecución de Windows incluidos en el paquete autónomo (como coreclr.dll, wpfgfx_cor3.dll y D3DCompiler_47_cor3.dll) se redistribuyen bajo sus respectivas licencias de redistribución de Microsoft (consulta THIRD-PARTY-NOTICES.txt).
 
 6. Terminación e idioma prevaleciente
    Si incumples las condiciones de esta licencia, los derechos concedidos en virtud de ella terminarán automáticamente.
@@ -369,6 +379,7 @@ Todos os direitos não expressamente concedidos por esta licença são reservado
    Não há nenhuma garantia, expressa ou implícita, incluindo garantias de comercialização, adequação a uma finalidade específica ou ausência de defeitos.
    Na máxima extensão permitida pela legislação aplicável, o titular dos direitos autorais não se responsabiliza por quaisquer danos decorrentes do uso ou da impossibilidade de uso deste Software (incluindo perda ou corrupção de dados, interrupção de atividades comerciais, restrições ou medidas aplicadas a contas em serviços externos como o Google Drive).
    Contudo, esta limitação não se aplica a danos causados por dolo ou negligência grave do titular dos direitos autorais, nem nos casos em que a isenção ou limitação de responsabilidade não seja permitida pela Lei de Contratos de Consumo do Japão ou por outras leis aplicáveis.
+   Caso o titular dos direitos autorais seja responsabilizado por negligência leve nos termos da Lei de Contratos de Consumo do Japão ou de outra legislação aplicável, sua responsabilidade total por indenização será limitada ao valor efetivamente pago pelo usuário pela licença deste Software.
 
 4. Responsabilidade por backups
    Este Software lida com dados de cofres criptografados.
@@ -376,8 +387,8 @@ Todos os direitos não expressamente concedidos por esta licença são reservado
    É sua responsabilidade manter backups dos dados importantes em outras mídias ou por outros meios.
 
 5. Software de terceiros
-   Este Software utiliza software de terceiros sob a licença MIT (.NET Runtime, Vanara e GitHub Octicons).
-   A esses componentes não se aplica esta licença, mas sim a licença MIT de cada software (consulte THIRD-PARTY-NOTICES.txt).
+   Este Software utiliza software de terceiros sob a licença MIT (.NET Runtime, Vanara, GitHub Octicons, DokanNet e LTRData.Extensions).
+   A esses componentes de código aberto não se aplica esta licença, mas sim a licença MIT de cada software (consulte THIRD-PARTY-NOTICES.txt); os binários nativos de tempo de execução do Windows incluídos no pacote autônomo (como coreclr.dll, wpfgfx_cor3.dll e D3DCompiler_47_cor3.dll) são redistribuídos sob suas respectivas licenças de redistribuição da Microsoft (consulte THIRD-PARTY-NOTICES.txt).
 
 6. Rescisão e idioma prevalecente
    Em caso de violação dos termos desta licença, a autorização de uso concedida sob esta licença será encerrada automaticamente.
@@ -441,6 +452,9 @@ au titulaire des droits d’auteur.
    Toutefois, cette limitation ne s’applique pas aux dommages causés par une faute intentionnelle ou une
    négligence grave du titulaire des droits d’auteur, ni dans les cas où l’exonération ou la limitation
    de responsabilité n’est pas autorisée par la loi japonaise sur les contrats de consommation ou toute autre loi applicable.
+   Si le titulaire des droits d’auteur engage sa responsabilité pour négligence légère en vertu de la loi japonaise
+   sur les contrats de consommation ou d’une autre loi applicable, sa responsabilité totale est plafonnée au montant
+   effectivement payé par l’utilisateur pour la licence du Logiciel.
 
 4. Responsabilité en matière de sauvegarde
    Le Logiciel manipule des données de coffre chiffrées.
@@ -450,9 +464,10 @@ au titulaire des droits d’auteur.
    un autre moyen, sous votre propre responsabilité.
 
 5. Logiciels tiers
-   Le Logiciel utilise des logiciels tiers distribués sous licence MIT (.NET Runtime, Vanara et GitHub Octicons).
-   Ces composants ne sont pas régis par la présente licence, mais par leurs licences MIT respectives
-   (voir THIRD-PARTY-NOTICES.txt).
+   Le Logiciel utilise des logiciels tiers distribués sous licence MIT (.NET Runtime, Vanara, GitHub Octicons, DokanNet et LTRData.Extensions).
+   Ces composants open source ne sont pas régis par la présente licence, mais par leurs licences MIT respectives
+   (voir THIRD-PARTY-NOTICES.txt) ; les binaires natifs d’exécution Windows inclus dans le paquet autonome
+   (tels que coreclr.dll, wpfgfx_cor3.dll et D3DCompiler_47_cor3.dll) sont redistribués selon leurs licences de redistribution Microsoft respectives (voir THIRD-PARTY-NOTICES.txt).
 
 6. Résiliation et langue faisant foi
    En cas de violation des conditions de la présente licence, les droits accordés en vertu de celle-ci
@@ -501,6 +516,7 @@ Alle Rechte, die in dieser Lizenz nicht ausdrücklich eingeräumt werden, bleibe
    Für Schäden, die aus der Nutzung oder der Unmöglichkeit der Nutzung dieser Software entstehen (einschließlich Datenverlust oder -beschädigung, Betriebsunterbrechung sowie Einschränkungen oder Kontomaßnahmen externer Dienste wie Google Drive),
    haftet der Urheberrechtsinhaber im gesetzlich maximal zulässigen Umfang nicht.
    Dies gilt nicht für Schäden aufgrund von Vorsatz oder grober Fahrlässigkeit des Urheberrechtsinhabers sowie in Fällen, in denen ein Haftungsausschluss oder eine Haftungsbeschränkung nach dem japanischen Verbrauchervertragsgesetz oder anderen zwingenden gesetzlichen Vorschriften unzulässig ist.
+   Soweit der Urheberrechtsinhaber nach dem japanischen Verbrauchervertragsgesetz oder anderen anwendbaren Rechtsvorschriften wegen leichter Fahrlässigkeit schadensersatzpflichtig ist, ist seine Haftung der Höhe nach auf den Betrag begrenzt, den der Nutzer tatsächlich für die Lizenz an dieser Software bezahlt hat.
 
 4. Verantwortung für Datensicherungen
    Diese Software verarbeitet verschlüsselte Tresordaten.
@@ -508,8 +524,8 @@ Alle Rechte, die in dieser Lizenz nicht ausdrücklich eingeräumt werden, bleibe
    Nutzer sind selbst dafür verantwortlich, wichtige Daten zusätzlich auf anderen Datenträgern oder über andere Mittel zu sichern.
 
 5. Software von Drittanbietern
-   Diese Software verwendet Drittanbieter-Software unter der MIT-Lizenz (.NET Runtime, Vanara und GitHub Octicons).
-   Für diese Komponenten gilt nicht diese Lizenz, sondern die jeweilige MIT-Lizenz (siehe THIRD-PARTY-NOTICES.txt).
+   Diese Software verwendet Drittanbieter-Software unter der MIT-Lizenz (.NET Runtime, Vanara, GitHub Octicons, DokanNet und LTRData.Extensions).
+   Für diese Open-Source-Komponenten gilt nicht diese Lizenz, sondern die jeweilige MIT-Lizenz (siehe THIRD-PARTY-NOTICES.txt); im eigenständigen Paket enthaltene native Windows-Laufzeitbinärdateien (wie coreclr.dll, wpfgfx_cor3.dll und D3DCompiler_47_cor3.dll) werden unter ihren jeweiligen Microsoft-Weiterverbreitungslizenzen bereitgestellt (siehe THIRD-PARTY-NOTICES.txt).
 
 6. Beendigung und maßgebliche Sprache
    Bei einem Verstoß gegen die Bedingungen dieser Lizenz endet die hierunter gewährte Nutzungsberechtigung automatisch.
@@ -567,6 +583,7 @@ Semua hak yang tidak diberikan secara tegas dalam Lisensi ini tetap menjadi mili
    gangguan bisnis, serta pembatasan atau tindakan terhadap akun pada layanan eksternal seperti Google Drive).
    Namun, ketentuan ini tidak berlaku atas kerugian yang disebabkan oleh kesengajaan atau kelalaian berat pemegang hak cipta,
    atau apabila penafian maupun pembatasan tanggung jawab tidak diperbolehkan oleh Undang-Undang Kontrak Konsumen Jepang atau peraturan perundang-undangan lainnya.
+   Apabila pemegang hak cipta bertanggung jawab atas kelalaian ringan berdasarkan Undang-Undang Kontrak Konsumen Jepang atau hukum lain yang berlaku, tanggung jawab ganti rugi pemegang hak cipta dibatasi hingga jumlah yang benar-benar telah dibayarkan pengguna untuk lisensi Perangkat Lunak ini.
 
 4. Tanggung Jawab Pencadangan (Backup)
    Perangkat Lunak ini menangani data brankas yang terenkripsi.
@@ -574,8 +591,8 @@ Semua hak yang tidak diberikan secara tegas dalam Lisensi ini tetap menjadi mili
    Anda bertanggung jawab penuh untuk selalu menyimpan cadangan data penting di media atau sarana lain yang terpisah.
 
 5. Perangkat Lunak Pihak Ketiga
-   Perangkat Lunak ini menggunakan perangkat lunak pihak ketiga (.NET Runtime, Vanara, dan GitHub Octicons) yang dilisensikan di bawah MIT License.
-   Komponen-komponen tersebut tidak tunduk pada Lisensi ini, melainkan tunduk pada MIT License masing-masing perangkat lunak (lihat THIRD-PARTY-NOTICES.txt).
+   Perangkat Lunak ini menggunakan perangkat lunak pihak ketiga (.NET Runtime, Vanara, GitHub Octicons, DokanNet, dan LTRData.Extensions) yang dilisensikan di bawah MIT License.
+   Komponen sumber terbuka tersebut tidak tunduk pada Lisensi ini, melainkan tunduk pada MIT License masing-masing perangkat lunak (lihat THIRD-PARTY-NOTICES.txt); biner runtime native Windows yang disertakan dalam paket mandiri (seperti coreclr.dll, wpfgfx_cor3.dll, dan D3DCompiler_47_cor3.dll) didistribusikan ulang berdasarkan lisensi redistribusi Microsoft masing-masing (lihat THIRD-PARTY-NOTICES.txt).
 
 6. Pengakhiran dan Bahasa yang Berlaku
    Jika Anda melanggar ketentuan Lisensi ini, izin penggunaan berdasarkan Lisensi ini akan berakhir secara otomatis.
@@ -632,6 +649,7 @@ Semua hak yang tidak diberikan secara tegas dalam Lisensi ini tetap menjadi mili
    ข้อจำกัดหรือมาตรการเกี่ยวกับบัญชีจากบริการภายนอก เช่น Google Drive)
    อย่างไรก็ตาม ข้อจำกัดนี้ไม่ใช้บังคับกับความเสียหายที่เกิดจากเจตนาหรือความประมาทเลินเล่ออย่างร้ายแรงของเจ้าของลิขสิทธิ์
    และกรณีที่พระราชบัญญัติสัญญาผู้บริโภคของประเทศญี่ปุ่นหรือกฎหมายอื่นที่เกี่ยวข้องไม่อนุญาตให้ยกเว้นหรือจำกัดความรับผิด
+   ในกรณีที่เจ้าของลิขสิทธิ์ต้องรับผิดชดใช้ค่าเสียหายจากความประมาทเลินเล่ออย่างไม่ร้ายแรงตามพระราชบัญญัติสัญญาผู้บริโภคของประเทศญี่ปุ่นหรือกฎหมายอื่นที่เกี่ยวข้อง ความรับผิดของเจ้าของลิขสิทธิ์จะจำกัดไม่เกินจำนวนเงินที่ผู้ใช้ได้ชำระจริงสำหรับสิทธิ์การใช้งานซอฟต์แวร์นี้
 
 4. ความรับผิดชอบในการสำรองข้อมูล
    ซอฟต์แวร์นี้จัดการข้อมูลตู้นิรภัยที่เข้ารหัส
@@ -639,8 +657,8 @@ Semua hak yang tidak diberikan secara tegas dalam Lisensi ini tetap menjadi mili
    โปรดสำรองข้อมูลสำคัญไว้ในสื่อหรือวิธีอื่นแยกต่างหากภายใต้ความรับผิดชอบของคุณเองเสมอ
 
 5. ซอฟต์แวร์ของบุคคลภายนอก
-   ซอฟต์แวร์นี้ใช้ซอฟต์แวร์ของบุคคลภายนอกภายใต้ MIT License (.NET Runtime, Vanara และ GitHub Octicons)
-   ส่วนประกอบเหล่านี้ไม่อยู่ภายใต้สิทธิ์การใช้งานนี้ แต่จะอยู่ภายใต้ MIT License ของซอฟต์แวร์แต่ละรายการ (ดูรายละเอียดใน THIRD-PARTY-NOTICES.txt)
+   ซอฟต์แวร์นี้ใช้ซอฟต์แวร์ของบุคคลภายนอกภายใต้ MIT License (.NET Runtime, Vanara, GitHub Octicons, DokanNet และ LTRData.Extensions)
+   ส่วนประกอบโอเพนซอร์สเหล่านี้ไม่อยู่ภายใต้สิทธิ์การใช้งานนี้ แต่จะอยู่ภายใต้ MIT License ของซอฟต์แวร์แต่ละรายการ (ดูรายละเอียดใน THIRD-PARTY-NOTICES.txt) ทั้งนี้ ไฟล์ไบนารีรันไทม์เนทีฟของ Windows ที่รวมอยู่ในแพ็กเกจแบบรวมในตัว (เช่น coreclr.dll, wpfgfx_cor3.dll และ D3DCompiler_47_cor3.dll) ได้รับการเผยแพร่ซ้ำภายใต้สิทธิ์การใช้งานการเผยแพร่ซ้ำของ Microsoft ที่เกี่ยวข้อง (ดูรายละเอียดใน THIRD-PARTY-NOTICES.txt)
 
 6. การสิ้นสุดสิทธิ์และภาษาที่มีผลบังคับใช้เป็นหลัก
    หากคุณละเมิดเงื่อนไขของสิทธิ์การใช้งานนี้ สิทธิ์การใช้งานที่ได้รับตามสิทธิ์การใช้งานนี้จะสิ้นสุดลงโดยอัตโนมัติ
@@ -684,6 +702,7 @@ Mọi quyền không được cấp phép rõ ràng trong giấy phép này đ�
    Không có bất kỳ bảo hành nào, dù rõ ràng hay ngụ ý, bao gồm nhưng không giới hạn ở khả năng thương mại hóa, sự phù hợp cho một mục đích cụ thể hoặc việc không có lỗi.
    Trong phạm vi tối đa được pháp luật cho phép, chủ sở hữu bản quyền không chịu trách nhiệm đối với bất kỳ thiệt hại nào phát sinh từ việc sử dụng hoặc không thể sử dụng Phần mềm này (bao gồm mất mát hoặc hư hỏng dữ liệu, gián đoạn công việc, cũng như các giới hạn hoặc biện pháp xử lý tài khoản từ dịch vụ bên ngoài như Google Drive).
    Tuy nhiên, điều khoản miễn trừ này không áp dụng đối với thiệt hại do hành vi cố ý hoặc sơ suất nghiêm trọng của chủ sở hữu bản quyền, cũng như các trường hợp pháp luật (bao gồm Luật Hợp đồng Người tiêu dùng của Nhật Bản và các luật liên quan) không cho phép miễn trừ hoặc giới hạn trách nhiệm.
+   Trong trường hợp chủ sở hữu bản quyền phải chịu trách nhiệm bồi thường thiệt hại do sơ suất nhẹ theo Luật Hợp đồng Người tiêu dùng của Nhật Bản hoặc các quy định pháp luật hiện hành khác, mức trách nhiệm bồi thường tối đa của chủ sở hữu bản quyền sẽ không vượt quá số tiền thực tế mà người dùng đã thanh toán cho giấy phép Phần mềm này.
 
 4. Trách nhiệm sao lưu dữ liệu
    Phần mềm này xử lý dữ liệu kho lưu trữ đã được mã hóa.
@@ -691,8 +710,8 @@ Mọi quyền không được cấp phép rõ ràng trong giấy phép này đ�
    Người dùng tự chịu trách nhiệm luôn sao lưu dữ liệu quan trọng sang các thiết bị lưu trữ hoặc phương tiện dự phòng khác.
 
 5. Phần mềm của bên thứ ba
-   Phần mềm này sử dụng các phần mềm của bên thứ ba theo Giấy phép MIT (.NET Runtime, Vanara và GitHub Octicons).
-   Các thành phần này không chịu sự điều chỉnh của giấy phép này mà tuân theo Giấy phép MIT của từng phần mềm tương ứng (xem tệp THIRD-PARTY-NOTICES.txt).
+   Phần mềm này sử dụng các phần mềm của bên thứ ba theo Giấy phép MIT (.NET Runtime, Vanara, GitHub Octicons, DokanNet và LTRData.Extensions).
+   Các thành phần mã nguồn mở này không chịu sự điều chỉnh của giấy phép này mà tuân theo Giấy phép MIT của từng phần mềm tương ứng (xem tệp THIRD-PARTY-NOTICES.txt); các tệp nhị phân runtime gốc của Windows đi kèm trong gói độc lập (như coreclr.dll, wpfgfx_cor3.dll và D3DCompiler_47_cor3.dll) được phân phối lại theo giấy phép phân phối lại tương ứng của Microsoft (xem tệp THIRD-PARTY-NOTICES.txt).
 
 6. Chấm dứt hiệu lực và ngôn ngữ ưu tiên
    Nếu bạn vi phạm bất kỳ điều khoản nào của giấy phép này, quyền sử dụng được cấp theo giấy phép này sẽ tự động chấm dứt.

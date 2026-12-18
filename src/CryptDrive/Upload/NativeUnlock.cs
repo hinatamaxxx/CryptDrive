@@ -205,7 +205,7 @@ public static class NativeUnlock
                 _ = IsNative(vault, generation);
                 if (vault.EncryptedFolder.Length > 0) VaultKeys.WarmUpCache(vault.EncryptedFolder, generation);
             }
-            catch (Exception error) { Console.Error.WriteLine($"{vault.Name}: could not look at the vault ahead: {error.Message}"); }
+            catch (Exception error) { Console.Error.WriteLine($"{Windows.AppLog.Redacted(vault.Id)}: could not look at the vault ahead: {Windows.AppLog.Describe(error)}"); }
         });
     }));
 
@@ -281,7 +281,7 @@ public static class NativeUnlock
     {
         // (fenced as an unlock: a lock and forget since then is never followed by this write)
         try { AtUnlockEpoch(vault, admitted, () => { VaultKeys.Rename(vault.Id, vault.Name); return true; }); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"{vault.Name}: the key kept on this PC could not be renamed: {error.Message}"); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"{Windows.AppLog.Redacted(vault.Id)}: the key kept on this PC could not be renamed: {Windows.AppLog.Describe(error)}"); }
     });
 
     public static bool IsUnlocked(VaultProfile vault) => Key(vault) is { } key && Wipe(key);
@@ -399,7 +399,7 @@ public static class NativeUnlock
         try { VaultKeys.Forget(vault.Id); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"{vault.Name}: the key remembered on this PC could not be deleted: {error.Message}");
+            Console.Error.WriteLine($"{Windows.AppLog.Redacted(vault.Id)}: the key remembered on this PC could not be deleted: {Windows.AppLog.Describe(error)}");
         }
     }
 
@@ -516,7 +516,7 @@ public static class NativeUnlock
             if (forgetRemembered)
             {
                 try { VaultKeys.ForgetAll(); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Some keys remembered on this PC could not be deleted: {error.Message}"); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Some keys remembered on this PC could not be deleted: {Windows.AppLog.Describe(error)}"); }
             }
         }
         foreach (var id in listed.Select(vault => vault.Id).Concat(ids).Distinct(StringComparer.Ordinal)) Changed?.Invoke(id);

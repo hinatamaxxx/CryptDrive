@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>1.0.3</Version>
+    <Version>1.1.0</Version>
     <!-- What Windows shows in the program's properties (Details): the product and who makes it. -->
     <Product>CryptDrive</Product>
     <Company>hinatamaxxx</Company>

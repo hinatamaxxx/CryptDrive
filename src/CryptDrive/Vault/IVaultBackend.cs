@@ -38,16 +38,45 @@ public interface IVaultBackend : IAsyncDisposable
             throw new StorageFileChangedException(vaultPath);
         return new VaultReadHandle((offset, destination, token) => ReadRangeAsync(vaultPath, offset, destination, token));
     }
+
+    Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken cancellationToken = default) =>
+        expectedVersion is not null
+            ? throw new NotSupportedException("Version-bound OpenReadAsync must be overridden by the backend.")
+            : OpenReadAsync(vaultPath, expectedSize, cancellationToken);
     Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken cancellationToken = default);
     Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken cancellationToken = default);
     Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default);
     Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, CancellationToken cancellationToken = default) =>
         PutFileAsync(vaultPath, plaintext, cancellationToken);
+    Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken = default) =>
+        PutVersionAsync(vaultPath, plaintext, expected, cancellationToken);
+
+    async Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken = default)
+    {
+        await PutVersionAsync(vaultPath, plaintext, expected, modifiedUtc, cancellationToken).ConfigureAwait(false);
+        var normalized = NativeVault.Normalize(vaultPath);
+        if (Index.Entries.TryGetValue(normalized, out var indexed) && !indexed.IsDirectory) return indexed;
+        return await CurrentFileAsync(vaultPath, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Updates the last-modified timestamp (UTC) of an existing file without re-uploading its content; returns the updated entry, or null when unsupported, throwing <see cref="StorageConflictException"/> on version conflict or <see cref="FileNotFoundException"/> when missing.</summary>
+    Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult<VaultEntry?>(null);
+
+    Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion, string? expectedObjectId, CancellationToken cancellationToken = default) =>
+        SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, cancellationToken);
 
     Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken cancellationToken = default) =>
         Task.FromResult(false);
     Task AddDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default);
     Task DeleteAsync(string vaultPath, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes <paramref name="vaultPath"/> ONLY when it is currently an empty directory (never deletes children recursively).
+    /// Returns true when the directory was deleted; false when missing or non-empty.
+    /// </summary>
+    Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
 
     /// <summary>
     /// Deletes the file at <paramref name="vaultPath"/> only while it is the version <paramref name="expectedVersion"/>

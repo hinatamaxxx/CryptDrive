@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace CryptDrive.Vault;
 
 /// <summary>
@@ -10,14 +12,78 @@ namespace CryptDrive.Vault;
 /// saved under the old spelling goes into that very item, not into a second one beside it.
 /// </para>
 /// </summary>
-public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
+public sealed class NativeVaultBackend : IVaultBackend
 {
+    private const long ListedFreshMs = 15_000;
+    private readonly NativeVault vault;
     private readonly SemaphoreSlim _changeLock = new(1, 1);
     /// <summary>Files written at once (each waits for its upload when the vault is in Google Drive).</summary>
     private readonly SemaphoreSlim _writes = new(8, 8);
+    private readonly ConcurrentDictionary<string, long> _listedAt = new(StringComparer.Ordinal);
+    private readonly object _indexSync = new();
+    private long _mutationEpoch;
+
+    public NativeVaultBackend(NativeVault vault)
+    {
+        this.vault = vault;
+        this.vault.RemoteDirectoryChanged += OnRemoteDirectoryChanged;
+    }
 
     public VaultIndex Index { get; } = new();
     public NativeVault Vault => vault;
+
+    private void InvalidateListedDirectory(string directory)
+    {
+        var norm = NativeVault.Normalize(directory);
+        _listedAt.TryRemove(norm, out _);
+        foreach (var key in _listedAt.Keys.Where(k => k.Equals(norm, StringComparison.OrdinalIgnoreCase)).ToArray())
+            _listedAt.TryRemove(key, out _);
+    }
+
+    private void InvalidateListedSubtreeLocked(string? directory)
+    {
+        ++_mutationEpoch;
+        if (directory is null)
+        {
+            _listedAt.Clear();
+            return;
+        }
+        var norm = NativeVault.Normalize(directory);
+        if (norm.Length == 0)
+        {
+            _listedAt.Clear();
+            return;
+        }
+        foreach (var key in _listedAt.Keys.Where(key => key.Equals(norm, StringComparison.OrdinalIgnoreCase) || key.StartsWith(norm + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
+            _listedAt.TryRemove(key, out _);
+    }
+
+    private void IndexCreatedParentsLocked(string vaultPath)
+    {
+        var anc = Parent(NativeVault.Normalize(vaultPath));
+        while (anc.Length > 0)
+        {
+            if (!Index.Entries.TryGetValue(anc, out var knownAnc))
+            {
+                Index.Entries[anc] = new VaultEntry(anc, true, 0, DateTimeOffset.UtcNow);
+            }
+            else if (!string.Equals(knownAnc.Path, anc, StringComparison.Ordinal))
+            {
+                InvalidateListedDirectory(Parent(anc));
+            }
+            else if (!knownAnc.IsDirectory)
+            {
+                Index.Entries[anc] = new VaultEntry(anc, true, 0, DateTimeOffset.UtcNow);
+            }
+            anc = Parent(anc);
+        }
+    }
+
+    private void OnRemoteDirectoryChanged(string? directory)
+    {
+        lock (_indexSync)
+            InvalidateListedSubtreeLocked(directory);
+    }
 
     private static VaultEntry ToEntry(NativeVault.Entry entry) =>
         new(entry.Path, entry.IsDirectory, entry.Size, new DateTimeOffset(entry.ModifiedUtc, TimeSpan.Zero), entry.Version, entry.ObjectId);
@@ -29,7 +95,13 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
     private async Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, bool now, CancellationToken cancellationToken)
     {
         directory = NativeVault.Normalize(directory is "." ? "" : directory);
-        if (now) await vault.AskAgainAsync(directory, cancellationToken);
+        if (now)
+        {
+            OnRemoteDirectoryChanged(directory);
+            await vault.AskAgainAsync(directory, cancellationToken);
+        }
+        long epochBefore;
+        lock (_indexSync) epochBefore = _mutationEpoch;
         if (directory.Length > 0 && await vault.DirectoryIdAsync(directory, cancellationToken) is null)
         {
             // (not as written on this PC: perhaps as the vault writes it)
@@ -38,17 +110,35 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
                 await vault.AskAgainAsync(written, cancellationToken);
             if (written is null || await vault.DirectoryIdAsync(written, cancellationToken) is null)
             {
-                foreach (var stale in Index.Entries.Keys.Where(path => path.Equals(directory, StringComparison.OrdinalIgnoreCase) || path.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
-                    Index.Entries.TryRemove(stale, out _);
+                lock (_indexSync)
+                {
+                    if (_mutationEpoch == epochBefore)
+                    {
+                        foreach (var stale in Index.Entries.Keys.Where(path => path.Equals(directory, StringComparison.OrdinalIgnoreCase) || path.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
+                            Index.Entries.TryRemove(stale, out _);
+                    }
+                    InvalidateListedSubtreeLocked(directory);
+                }
                 return [];
             }
             directory = written;
         }
         var children = (await vault.ListAsync(directory, cancellationToken)).Select(ToEntry).ToList();
-        foreach (var entry in children.DistinctBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase)) Index.Entries[entry.Path] = entry;
+        var distinctByCase = children.DistinctBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        var hasCaseCollision = distinctByCase.Count < children.Count;
         var found = children.Select(entry => entry.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var stale in Index.Entries.Keys.Where(path => Parent(path).Equals(directory, StringComparison.OrdinalIgnoreCase) && !found.Contains(path)).ToArray())
-            Index.Entries.TryRemove(stale, out _);
+        lock (_indexSync)
+        {
+            if (_mutationEpoch == epochBefore)
+            {
+                InvalidateListedDirectory(directory);
+                foreach (var entry in distinctByCase) Index.Entries[entry.Path] = entry;
+                foreach (var stale in Index.Entries.Keys.Where(path => Parent(path).Equals(directory, StringComparison.OrdinalIgnoreCase) && !found.Contains(path)).ToArray())
+                    Index.Entries.TryRemove(stale, out _);
+                if (!hasCaseCollision)
+                    _listedAt[directory] = Environment.TickCount64;
+            }
+        }
         return children;
     }
 
@@ -104,9 +194,13 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
     public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken cancellationToken = default) =>
         ReadAsWrittenAsync(vaultPath, path => vault.ReadRangeAsync(path, offset, destination, cancellationToken), cancellationToken);
 
-    public async Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken cancellationToken = default)
+    public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken cancellationToken = default) =>
+        OpenReadAsync(vaultPath, expectedSize, expectedVersion: null, cancellationToken);
+
+    public async Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken cancellationToken = default)
     {
-        var file = await ReadAsWrittenAsync(vaultPath, path => vault.OpenFileAsync(path, cancellationToken), cancellationToken);
+        var version = string.IsNullOrEmpty(expectedVersion) ? null : expectedVersion;
+        var file = await ReadAsWrittenAsync(vaultPath, path => vault.OpenFileAsync(path, version, cancellationToken), cancellationToken);
         // The placeholder stands for a file of another size: dispose the opened file before failing.
         if (file.Length != expectedSize)
         {
@@ -117,22 +211,41 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
         return new VaultReadHandle((offset, destination, token) => vault.ReadAsync(file, offset, destination, token), file);
     }
 
+    private bool IsListedFresh(string directory) =>
+        _listedAt.TryGetValue(directory, out var listedAt) && Environment.TickCount64 - listedAt < ListedFreshMs;
+
     /// <summary>The path a write goes to: the item the vault has under this name in another spelling, when there is one (never a second item beside it).</summary>
     private async Task<string> ResolvePrefixAsync(string vaultPath, CancellationToken cancellationToken)
     {
         var path = NativeVault.Normalize(vaultPath);
         if (path.Length == 0) return "";
-        if (Index.Entries.TryGetValue(path, out var known) && known.Path == path) return path;
         var parts = path.Split('/');
         var resolved = "";
         for (var i = 0; i < parts.Length; i++)
         {
             var part = parts[i];
             var candidate = resolved.Length == 0 ? part : resolved + "/" + part;
-            if (Index.Entries.TryGetValue(candidate, out var cached) && cached.Path == candidate)
+            bool fresh;
+            bool hasCached;
+            VaultEntry? cached = null;
+            lock (_indexSync)
             {
-                resolved = cached.Path;
-                continue;
+                fresh = IsListedFresh(resolved);
+                hasCached = fresh && Index.Entries.TryGetValue(candidate, out cached);
+            }
+            if (fresh)
+            {
+                if (hasCached && cached!.Path == candidate)
+                {
+                    resolved = cached.Path;
+                    if (!cached.IsDirectory)
+                        return i == parts.Length - 1 ? resolved : resolved + "/" + string.Join('/', parts[(i + 1)..]);
+                    continue;
+                }
+                if (!hasCached)
+                {
+                    return resolved.Length == 0 ? path : resolved + "/" + string.Join('/', parts[i..]);
+                }
             }
             IReadOnlyList<NativeVault.Entry> siblings;
             try { siblings = await vault.ListAsync(resolved, cancellationToken).ConfigureAwait(false); }
@@ -173,12 +286,18 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
     }
 
     public Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default) =>
-        PutCoreAsync(vaultPath, plaintext, null, false, cancellationToken);
+        PutCoreAsync(vaultPath, plaintext, null, false, null, cancellationToken);
 
     public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, CancellationToken cancellationToken = default) =>
-        PutCoreAsync(vaultPath, plaintext, expected, expected is null, cancellationToken);
+        PutCoreAsync(vaultPath, plaintext, expected, expected is null, null, cancellationToken);
 
-    private async Task PutCoreAsync(string vaultPath, Stream plaintext, VaultEntry? expected, bool createOnly, CancellationToken cancellationToken)
+    public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken = default) =>
+        PutCoreAsync(vaultPath, plaintext, expected, expected is null, modifiedUtc, cancellationToken);
+
+    public async Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken = default) =>
+        await PutCoreAsync(vaultPath, plaintext, expected, expected is null, modifiedUtc, cancellationToken).ConfigureAwait(false);
+
+    private async Task<VaultEntry> PutCoreAsync(string vaultPath, Stream plaintext, VaultEntry? expected, bool createOnly, DateTime? modifiedUtc, CancellationToken cancellationToken)
     {
         // Folders are made one at a time; the files themselves are written side by side.
         await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -193,9 +312,22 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
         {
             // (a file of this PC keeps its own time in the vault: Explorer's folder tells by it that the two are the same)
             var binding = new ChangeBinding(ExpectedVersion: expected?.Revision, ExpectedObjectId: expected?.ObjectId);
-            var entry = await vault.WriteConfirmedAsync(vaultPath, plaintext, binding, cancellationToken, SourceModifiedUtc(plaintext), createOnly: createOnly).ConfigureAwait(false)
+            var entry = await vault.WriteConfirmedAsync(vaultPath, plaintext, binding, cancellationToken, modifiedUtc ?? SourceModifiedUtc(plaintext), createOnly: createOnly).ConfigureAwait(false)
                 ?? throw new IOException("Upload content could not be confirmed.");
-            Index.Entries[entry.Path] = ToEntry(entry);
+            var committed = ToEntry(entry);
+            lock (_indexSync)
+            {
+                ++_mutationEpoch;
+                IndexCreatedParentsLocked(entry.Path);
+                if (Index.Entries.TryGetValue(entry.Path, out var existingEntry)
+                    && !string.Equals(existingEntry.Path, entry.Path, StringComparison.Ordinal))
+                {
+                    InvalidateListedDirectory(Parent(entry.Path));
+                    Index.Entries.TryRemove(entry.Path, out _);
+                }
+                Index.Entries[entry.Path] = committed;
+            }
+            return committed;
         }
         finally { _writes.Release(); }
     }
@@ -217,7 +349,18 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
             vaultPath = await ResolvePrefixAsync(vaultPath, cancellationToken).ConfigureAwait(false);
             await EnsureParentsAsync(vaultPath, cancellationToken).ConfigureAwait(false);
             await vault.EnsureDirectoryAsync(vaultPath, cancellationToken).ConfigureAwait(false);
-            Index.Entries[vaultPath] = new VaultEntry(vaultPath, true, 0, DateTimeOffset.UtcNow);
+            lock (_indexSync)
+            {
+                ++_mutationEpoch;
+                IndexCreatedParentsLocked(vaultPath);
+                if (Index.Entries.TryGetValue(vaultPath, out var existingEntry)
+                    && !string.Equals(existingEntry.Path, vaultPath, StringComparison.Ordinal))
+                {
+                    InvalidateListedDirectory(Parent(vaultPath));
+                    Index.Entries.TryRemove(vaultPath, out _);
+                }
+                Index.Entries[vaultPath] = new VaultEntry(vaultPath, true, 0, DateTimeOffset.UtcNow);
+            }
         }
         finally { _changeLock.Release(); }
     }
@@ -226,8 +369,17 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
     /// Creates missing parent folders, as writing into a mounted Cryptomator drive would; before one is made, the name
     /// is asked for as it is now (<see cref="NativeVault.EnsureDirectoryAsync"/>).
     /// </summary>
-    private Task EnsureParentsAsync(string vaultPath, CancellationToken cancellationToken) =>
-        vault.EnsureDirectoryAsync(Parent(NativeVault.Normalize(vaultPath)), cancellationToken);
+    private async Task EnsureParentsAsync(string vaultPath, CancellationToken cancellationToken)
+    {
+        var parent = Parent(NativeVault.Normalize(vaultPath));
+        if (parent.Length == 0) return;
+        await vault.EnsureDirectoryAsync(parent, cancellationToken).ConfigureAwait(false);
+        lock (_indexSync)
+        {
+            ++_mutationEpoch;
+            IndexCreatedParentsLocked(vaultPath);
+        }
+    }
 
     public async Task DeleteAsync(string vaultPath, CancellationToken cancellationToken = default)
     {
@@ -235,14 +387,56 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
         try
         {
             // Asked now: what is remembered may come from a listing older than a move, and nothing would be deleted.
+            var existed = false;
             if (await FindExistingAsync(vaultPath, cancellationToken).ConfigureAwait(false) is { } existing)
             {
+                existed = true;
                 vaultPath = existing.Path;
                 await vault.DeleteAsync(vaultPath, cancellationToken).ConfigureAwait(false);
             }
             vaultPath = NativeVault.Normalize(vaultPath);
-            foreach (var key in Index.Entries.Keys.Where(key => key.Equals(vaultPath, StringComparison.OrdinalIgnoreCase) || key.StartsWith(vaultPath + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
-                Index.Entries.TryRemove(key, out _);
+            lock (_indexSync)
+            {
+                ++_mutationEpoch;
+                if (existed)
+                {
+                    foreach (var entry in Index.Entries.Values.Where(e => e.Path.Equals(vaultPath, StringComparison.Ordinal) || e.Path.StartsWith(vaultPath + "/", StringComparison.Ordinal)).ToArray())
+                        Index.Entries.TryRemove(entry.Path, out _);
+                }
+                else
+                {
+                    foreach (var key in Index.Entries.Keys.Where(key => key.Equals(vaultPath, StringComparison.OrdinalIgnoreCase) || key.StartsWith(vaultPath + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
+                        Index.Entries.TryRemove(key, out _);
+                }
+                InvalidateListedSubtreeLocked(vaultPath);
+                InvalidateListedDirectory(Parent(vaultPath));
+            }
+        }
+        finally { _changeLock.Release(); }
+    }
+
+    public async Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default)
+    {
+        await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (await FindExistingAsync(vaultPath, cancellationToken).ConfigureAwait(false) is not { IsDirectory: true } existing)
+                return false;
+            var deleted = await vault.DeleteEmptyDirectoryAsync(existing.Path, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (deleted)
+            {
+                var normalized = NativeVault.Normalize(existing.Path);
+                lock (_indexSync)
+                {
+                    ++_mutationEpoch;
+                    if (Index.Entries.TryGetValue(normalized, out var idxEntry)
+                        && idxEntry.Path.Equals(normalized, StringComparison.Ordinal))
+                        Index.Entries.TryRemove(normalized, out _);
+                    InvalidateListedSubtreeLocked(normalized);
+                    InvalidateListedDirectory(Parent(normalized));
+                }
+            }
+            return deleted;
         }
         finally { _changeLock.Release(); }
     }
@@ -253,15 +447,23 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
         try
         {
             // (asked now: gone already is what was asked for)
+            var existed = false;
             if (await FindExistingAsync(vaultPath, cancellationToken).ConfigureAwait(false) is { } existing)
             {
+                existed = true;
                 vaultPath = existing.Path;
                 // The storage compares the version with the object it finds at the path itself (never an id remembered).
                 try { await vault.DeleteAsync(vaultPath, expectedVersion, cancellationToken).ConfigureAwait(false); }
                 catch (StorageConflictException) { return false; }
             }
             vaultPath = NativeVault.Normalize(vaultPath);
-            Index.Entries.TryRemove(vaultPath, out _);
+            lock (_indexSync)
+            {
+                ++_mutationEpoch;
+                if (!existed || (Index.Entries.TryGetValue(vaultPath, out var idxEntry) && idxEntry.Path.Equals(vaultPath, StringComparison.Ordinal)))
+                    Index.Entries.TryRemove(vaultPath, out _);
+                InvalidateListedDirectory(Parent(vaultPath));
+            }
             return true;
         }
         finally { _changeLock.Release(); }
@@ -278,26 +480,193 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
         await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (await FindExistingAsync(oldPath, cancellationToken).ConfigureAwait(false) is not { } existing) return false;
+            var origOldPath = oldPath;
+            var candidateOld = NativeVault.Normalize(oldPath);
+            var candidateNew = NativeVault.Normalize(newPath);
+            var isCaseOnlyRequest = string.Equals(candidateOld, candidateNew, StringComparison.OrdinalIgnoreCase);
+            NativeVault.Entry? existing;
+            if (expectedVersion is null && !isCaseOnlyRequest)
+            {
+                existing = await vault.FindAsync(candidateOld, cancellationToken).ConfigureAwait(false)
+                    ?? await FindExistingAsync(oldPath, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                existing = await FindExistingAsync(oldPath, cancellationToken).ConfigureAwait(false);
+            }
+            if (existing is null)
+            {
+                lock (_indexSync)
+                {
+                    ++_mutationEpoch;
+                    foreach (var key in Index.Entries.Keys.Where(k => k.Equals(candidateOld, StringComparison.OrdinalIgnoreCase) || k.StartsWith(candidateOld + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
+                        Index.Entries.TryRemove(key, out _);
+                    InvalidateListedSubtreeLocked(candidateOld);
+                    InvalidateListedDirectory(Parent(candidateOld));
+                }
+                return false;
+            }
             oldPath = existing.Path;
+            var initialOldPath = NativeVault.Normalize(oldPath);
             newPath = await ResolveDestinationAsync(newPath, cancellationToken).ConfigureAwait(false);
+            if (string.Equals(oldPath, newPath, StringComparison.Ordinal))
+            {
+                var canonical = NativeVault.Normalize(newPath);
+                lock (_indexSync)
+                {
+                    ++_mutationEpoch;
+                    IndexCreatedParentsLocked(canonical);
+                    var hasPrevIdx = Index.Entries.TryGetValue(canonical, out var prevIdx);
+                    var hadMismatchedSpelling = !string.Equals(candidateOld, canonical, StringComparison.Ordinal)
+                        || (hasPrevIdx && !string.Equals(prevIdx!.Path, canonical, StringComparison.Ordinal));
+                    if (hadMismatchedSpelling)
+                    {
+                        InvalidateListedDirectory(Parent(candidateOld));
+                        InvalidateListedDirectory(Parent(canonical));
+                        if (existing.IsDirectory)
+                        {
+                            var oldPrefix1 = !string.Equals(candidateOld, canonical, StringComparison.Ordinal) ? candidateOld + "/" : null;
+                            var oldPrefix2 = hasPrevIdx && !string.Equals(prevIdx!.Path, canonical, StringComparison.Ordinal) ? prevIdx!.Path + "/" : null;
+                            foreach (var stale in Index.Entries.Values.Where(e =>
+                                (oldPrefix1 is not null && e.Path.StartsWith(oldPrefix1, StringComparison.Ordinal))
+                                || (oldPrefix2 is not null && e.Path.StartsWith(oldPrefix2, StringComparison.Ordinal))).ToArray())
+                            {
+                                Index.Entries.TryRemove(stale.Path, out _);
+                            }
+                            InvalidateListedSubtreeLocked(candidateOld);
+                        }
+                    }
+                    Index.Entries.TryRemove(canonical, out _);
+                    Index.Entries[canonical] = existing.IsDirectory
+                        ? new VaultEntry(canonical, true, 0, new DateTimeOffset(existing.ModifiedUtc, TimeSpan.Zero))
+                        : ToEntry(existing);
+                }
+                return true;
+            }
             await EnsureParentsAsync(newPath, cancellationToken).ConfigureAwait(false);
             if (expectedVersion is null)
-                await vault.MoveAsync(oldPath, newPath, cancellationToken).ConfigureAwait(false);
+            {
+                try
+                {
+                    await vault.MoveAsync(oldPath, newPath, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is FileNotFoundException or StorageItemGoneException or Google.DriveApiException { StatusCode: System.Net.HttpStatusCode.NotFound })
+                {
+                    var liveExisting = await FindExistingAsync(origOldPath, cancellationToken).ConfigureAwait(false);
+                    if (liveExisting is null)
+                    {
+                        var normalizedOld = NativeVault.Normalize(oldPath);
+                        lock (_indexSync)
+                        {
+                            ++_mutationEpoch;
+                            foreach (var key in Index.Entries.Keys.Where(k =>
+                                k.Equals(candidateOld, StringComparison.OrdinalIgnoreCase)
+                                || k.StartsWith(candidateOld + "/", StringComparison.OrdinalIgnoreCase)
+                                || k.Equals(normalizedOld, StringComparison.OrdinalIgnoreCase)
+                                || k.StartsWith(normalizedOld + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
+                                Index.Entries.TryRemove(key, out _);
+                            InvalidateListedSubtreeLocked(candidateOld);
+                            if (!string.Equals(normalizedOld, candidateOld, StringComparison.OrdinalIgnoreCase))
+                                InvalidateListedSubtreeLocked(normalizedOld);
+                            InvalidateListedDirectory(Parent(candidateOld));
+                            InvalidateListedDirectory(Parent(normalizedOld));
+                        }
+                        return false;
+                    }
+                    if (!string.Equals(liveExisting.Path, oldPath, StringComparison.Ordinal)
+                        && (existing.IsDirectory || liveExisting.IsDirectory || existing.ObjectId is null || !string.Equals(liveExisting.ObjectId, existing.ObjectId, StringComparison.Ordinal)))
+                    {
+                        var normalizedOld = NativeVault.Normalize(oldPath);
+                        lock (_indexSync)
+                        {
+                            ++_mutationEpoch;
+                            foreach (var entry in Index.Entries.Values.Where(e => e.Path.Equals(normalizedOld, StringComparison.Ordinal) || e.Path.StartsWith(normalizedOld + "/", StringComparison.Ordinal)).ToArray())
+                                Index.Entries.TryRemove(entry.Path, out _);
+                            foreach (var key in _listedAt.Keys.Where(k => k.Equals(normalizedOld, StringComparison.Ordinal) || k.StartsWith(normalizedOld + "/", StringComparison.Ordinal)).ToArray())
+                                _listedAt.TryRemove(key, out _);
+                            InvalidateListedDirectory(Parent(normalizedOld));
+                        }
+                        return false;
+                    }
+                    oldPath = liveExisting.Path;
+                    existing = liveExisting;
+                    if (!string.Equals(oldPath, newPath, StringComparison.Ordinal))
+                        await vault.MoveAsync(oldPath, newPath, cancellationToken).ConfigureAwait(false);
+                }
+            }
             else
             {
                 if (await FindExistingAsync(newPath, cancellationToken).ConfigureAwait(false) is not { IsDirectory: false } target) return false;
                 try { await vault.ReplaceAsync(oldPath, newPath, move: true, expectedVersion, cancellationToken: cancellationToken, existingPath: target.Path).ConfigureAwait(false); }
                 catch (StorageConflictException) { return false; }
-                Index.Entries.TryRemove(newPath, out _);
+                lock (_indexSync)
+                {
+                    ++_mutationEpoch;
+                    if (Index.Entries.TryGetValue(target.Path, out var targetIdx)
+                        && targetIdx.Path.Equals(target.Path, StringComparison.Ordinal))
+                        Index.Entries.TryRemove(target.Path, out _);
+                }
             }
             oldPath = NativeVault.Normalize(oldPath);
             newPath = NativeVault.Normalize(newPath);
-            foreach (var entry in Index.Entries.Values.Where(e => e.Path.Equals(oldPath, StringComparison.OrdinalIgnoreCase) || e.Path.StartsWith(oldPath + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
+            NativeVault.Entry? exactMoved = null;
+            if (!existing.IsDirectory)
             {
-                Index.Entries.TryRemove(entry.Path, out _);
-                var movedPath = newPath + entry.Path[oldPath.Length..];
-                Index.Entries[movedPath] = entry with { Path = movedPath };
+                try { exactMoved = await vault.FindAsync(newPath, CancellationToken.None).ConfigureAwait(false); }
+                catch (Exception) { exactMoved = null; }
+            }
+            lock (_indexSync)
+            {
+                ++_mutationEpoch;
+                IndexCreatedParentsLocked(newPath);
+                if (!string.Equals(initialOldPath, oldPath, StringComparison.Ordinal))
+                {
+                    if (Index.Entries.TryGetValue(initialOldPath, out var staleInitial)
+                        && staleInitial.Path.Equals(initialOldPath, StringComparison.Ordinal)
+                        && (existing.ObjectId is null || string.Equals(staleInitial.ObjectId, existing.ObjectId, StringComparison.Ordinal)))
+                    {
+                        Index.Entries.TryRemove(initialOldPath, out _);
+                    }
+                    InvalidateListedDirectory(Parent(initialOldPath));
+                }
+                var hadCaseSiblingAtOld = Index.Entries.TryGetValue(oldPath, out var existingOldIdx)
+                    && !existingOldIdx.Path.Equals(oldPath, StringComparison.Ordinal);
+                var hadCaseSiblingAtNew = Index.Entries.TryGetValue(newPath, out var existingNewIdx)
+                    && !existingNewIdx.Path.Equals(newPath, StringComparison.Ordinal);
+                foreach (var entry in Index.Entries.Values.Where(e => e.Path.Equals(oldPath, StringComparison.Ordinal) || e.Path.StartsWith(oldPath + "/", StringComparison.Ordinal)).ToArray())
+                {
+                    Index.Entries.TryRemove(entry.Path, out _);
+                    var movedPath = newPath + entry.Path[oldPath.Length..];
+                    Index.Entries.TryRemove(movedPath, out _);
+                    Index.Entries[movedPath] = entry with { Path = movedPath };
+                }
+                Index.Entries.TryRemove(newPath, out _);
+                if (exactMoved is not null)
+                    Index.Entries[newPath] = ToEntry(exactMoved);
+                else if (existing.IsDirectory)
+                    Index.Entries[newPath] = new VaultEntry(newPath, true, 0, new DateTimeOffset(existing.ModifiedUtc, TimeSpan.Zero));
+                else
+                {
+                    Index.Entries[newPath] = ToEntry(existing) with { Path = newPath };
+                    InvalidateListedDirectory(Parent(newPath));
+                }
+                foreach (var key in _listedAt.Keys.Where(key => key.Equals(oldPath, StringComparison.Ordinal) || key.StartsWith(oldPath + "/", StringComparison.Ordinal)).ToArray())
+                {
+                    if (_listedAt.TryRemove(key, out var listedAt))
+                    {
+                        var movedKey = newPath + key[oldPath.Length..];
+                        _listedAt[movedKey] = listedAt;
+                    }
+                }
+                if (hadCaseSiblingAtOld)
+                {
+                    InvalidateListedDirectory(Parent(oldPath));
+                    InvalidateListedDirectory(Parent(newPath));
+                }
+                else if (hadCaseSiblingAtNew)
+                {
+                    InvalidateListedDirectory(Parent(newPath));
+                }
             }
             return true;
         }
@@ -314,6 +683,13 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
             destinationPath = await ResolveDestinationAsync(destinationPath, cancellationToken).ConfigureAwait(false);
             await EnsureParentsAsync(destinationPath, cancellationToken).ConfigureAwait(false);
             await vault.CopyAsync(sourcePath, destinationPath, cancellationToken).ConfigureAwait(false);
+            lock (_indexSync)
+            {
+                ++_mutationEpoch;
+                IndexCreatedParentsLocked(destinationPath);
+                InvalidateListedDirectory(Parent(destinationPath));
+                InvalidateListedSubtreeLocked(destinationPath);
+            }
             return true;
         }
         finally { _changeLock.Release(); }
@@ -322,10 +698,145 @@ public sealed class NativeVaultBackend(NativeVault vault) : IVaultBackend
     public async Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken cancellationToken = default) =>
         await FindExistingAsync(vaultPath, cancellationToken).ConfigureAwait(false) is { IsDirectory: false } entry ? ToEntry(entry) : null;
 
-    public Task<IReadOnlyCollection<string>?> ChangedDirectoriesAsync(CancellationToken cancellationToken = default) => vault.ChangedDirectoriesAsync(cancellationToken);
+    public Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken cancellationToken = default) =>
+        SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, expectedObjectId: null, cancellationToken);
+
+    public async Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion, string? expectedObjectId, CancellationToken cancellationToken = default)
+    {
+        var candidate = NativeVault.Normalize(vaultPath);
+        var hasExpectedObj = !string.IsNullOrEmpty(expectedObjectId);
+        NativeVault.Entry? existing = null;
+        string? targetPath = null;
+        var usedCachedLookup = false;
+        long epochBefore = 0;
+        bool hadExact = false;
+        VaultEntry? beforeEntry = null;
+        lock (_indexSync)
+        {
+            if (Index.Entries.TryGetValue(candidate, out var indexed)
+                && indexed.Path == candidate
+                && !indexed.IsDirectory
+                && (string.IsNullOrEmpty(expectedVersion) || string.Equals(indexed.Revision, expectedVersion, StringComparison.Ordinal))
+                && (!hasExpectedObj || (indexed.ObjectId is not null && string.Equals(indexed.ObjectId, expectedObjectId, StringComparison.Ordinal))))
+            {
+                targetPath = indexed.Path;
+                usedCachedLookup = true;
+                epochBefore = _mutationEpoch;
+                hadExact = true;
+                beforeEntry = indexed;
+            }
+        }
+        if (targetPath is null)
+        {
+            existing = await vault.FindAsync(candidate, cancellationToken).ConfigureAwait(false);
+            if (existing is null
+                || existing.IsDirectory
+                || (!string.IsNullOrEmpty(expectedVersion) && !string.Equals(existing.Version, expectedVersion, StringComparison.Ordinal))
+                || (hasExpectedObj && (existing.ObjectId is null || !string.Equals(existing.ObjectId, expectedObjectId, StringComparison.Ordinal))))
+            {
+                existing = await FindExistingAsync(vaultPath, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                usedCachedLookup = true;
+            }
+            if (existing is not { IsDirectory: false })
+                throw new FileNotFoundException("File not found.", vaultPath);
+            if (hasExpectedObj && existing.ObjectId is not null && !string.Equals(existing.ObjectId, expectedObjectId, StringComparison.Ordinal))
+            {
+                if (!string.Equals(existing.Path, candidate, StringComparison.Ordinal))
+                    throw new FileNotFoundException("File not found.", vaultPath);
+                throw new StorageConflictException(existing.Path, "another item");
+            }
+            if (!string.IsNullOrEmpty(expectedVersion) && !string.Equals(existing.Version, expectedVersion, StringComparison.Ordinal))
+                throw new StorageConflictException(existing.Path, "changed");
+            targetPath = existing.Path;
+            lock (_indexSync)
+            {
+                epochBefore = _mutationEpoch;
+                hadExact = Index.Entries.TryGetValue(targetPath, out beforeEntry) && beforeEntry.Path == targetPath;
+            }
+        }
+        NativeVault.Entry? updated;
+        try
+        {
+            updated = await vault.SetModifiedTimeAsync(targetPath, modifiedUtc, expectedVersion, cancellationToken, expectedObjectId).ConfigureAwait(false);
+        }
+        catch (Exception error) when (usedCachedLookup && error is FileNotFoundException or StorageItemGoneException)
+        {
+            lock (_indexSync)
+            {
+                if (Index.Entries.TryGetValue(targetPath, out var staleIdx)
+                    && string.Equals(staleIdx.Path, targetPath, StringComparison.Ordinal))
+                {
+                    ++_mutationEpoch;
+                    Index.Entries.TryRemove(targetPath, out _);
+                    InvalidateListedDirectory(Parent(targetPath));
+                }
+            }
+            var live = await FindExistingAsync(vaultPath, cancellationToken).ConfigureAwait(false);
+            if (live is not { IsDirectory: false })
+                throw new FileNotFoundException("File not found.", vaultPath);
+            var effectiveExpectedObjId = hasExpectedObj ? expectedObjectId : (hadExact ? beforeEntry?.ObjectId : existing?.ObjectId);
+            if (!string.IsNullOrEmpty(effectiveExpectedObjId)
+                && live.ObjectId is not null
+                && !string.Equals(live.ObjectId, effectiveExpectedObjId, StringComparison.Ordinal))
+            {
+                if (!string.Equals(live.Path, targetPath, StringComparison.Ordinal))
+                    throw new FileNotFoundException("File not found.", vaultPath);
+                throw new StorageConflictException(live.Path, "another item");
+            }
+            if (!string.IsNullOrEmpty(expectedVersion)
+                && !string.Equals(live.Version, expectedVersion, StringComparison.Ordinal))
+            {
+                throw new StorageConflictException(live.Path, "changed");
+            }
+            targetPath = live.Path;
+            lock (_indexSync)
+            {
+                epochBefore = _mutationEpoch;
+                hadExact = Index.Entries.TryGetValue(targetPath, out beforeEntry) && beforeEntry.Path == targetPath;
+            }
+            updated = await vault.SetModifiedTimeAsync(targetPath, modifiedUtc, expectedVersion, cancellationToken, expectedObjectId).ConfigureAwait(false);
+        }
+        if (updated is null) return null;
+        var entry = ToEntry(updated);
+        lock (_indexSync)
+        {
+            if (_mutationEpoch == epochBefore
+                || (Index.Entries.TryGetValue(entry.Path, out var current)
+                    && current.Path == entry.Path
+                    && !current.IsDirectory
+                    && ((current.ObjectId is not null && entry.ObjectId is not null && current.ObjectId == entry.ObjectId && current.Revision == entry.Revision)
+                        || (hadExact && current == beforeEntry))))
+            {
+                ++_mutationEpoch;
+                if (Index.Entries.TryGetValue(entry.Path, out var existingEntry)
+                    && !string.Equals(existingEntry.Path, entry.Path, StringComparison.Ordinal))
+                {
+                    InvalidateListedDirectory(Parent(entry.Path));
+                    Index.Entries.TryRemove(entry.Path, out _);
+                }
+                Index.Entries[entry.Path] = entry;
+            }
+        }
+        return entry;
+    }
+
+    public async Task<IReadOnlyCollection<string>?> ChangedDirectoriesAsync(CancellationToken cancellationToken = default)
+    {
+        var changed = await vault.ChangedDirectoriesAsync(cancellationToken).ConfigureAwait(false);
+        lock (_indexSync)
+        {
+            if (changed is null) InvalidateListedSubtreeLocked(null);
+            else foreach (var dir in changed) InvalidateListedSubtreeLocked(dir);
+        }
+        return changed;
+    }
 
     public ValueTask DisposeAsync()
     {
+        vault.RemoteDirectoryChanged -= OnRemoteDirectoryChanged;
         // (the locks are left to the garbage collector: a change still under way releases them when it ends, and must
         // not fail on a lock that was thrown away under it)
         vault.Dispose();

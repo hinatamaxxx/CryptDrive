@@ -1657,6 +1657,25 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
     }
 
     [Fact]
+    public async Task BuildDemoVault_cli_command_is_rejected_at_runtime_under_Store_identity()
+    {
+        var prevKind = MsixPackage.KindForTesting.Value;
+        try
+        {
+            MsixPackage.KindForTesting.Value = PackageKind.Store;
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            var code = await Program.RunCliAsync(["--build-demo-vault", _root, Path.Combine(_root, "out")], stdout, stderr);
+            Assert.Equal(1, code);
+            Assert.Contains("Unknown command: --build-demo-vault", stderr.ToString());
+        }
+        finally
+        {
+            MsixPackage.KindForTesting.Value = prevKind;
+        }
+    }
+
+    [Fact]
     public async Task DemoVault_ja_texts_exclude_deprecated_oshi_and_senrihin_terms()
     {
         var prevDemoUrl = Environment.GetEnvironmentVariable(DemoVault.DemoUrlVariable);

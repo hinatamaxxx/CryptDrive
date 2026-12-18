@@ -1,0 +1,2190 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11</title>
+<meta name="description" content="256GB・512GB ノート PC の SSD を消費せず、Google ドライブ上の Cryptomator 保管庫（Vault Format 8）を仮想 USB ドライブ（D:/Z:）として暗号化マウントする手順と、ドライバー不要の標準モードとの使い分けを解説します。">
+<link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html">
+<link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/CryptDrive/llms.txt">
+<meta name="color-scheme" content="light dark" id="meta-color-scheme">
+<meta name="theme-color" content="#f8fafc" id="meta-theme-color">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11">
+<meta property="og:description" content="256GB・512GB ノート PC の SSD を消費せず、Google ドライブ上の Cryptomator 保管庫（Vault Format 8）を仮想 USB ドライブ（D:/Z:）として暗号化マウントする手順と標準モードとの使い分け。">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html">
+<meta property="og:site_name" content="CryptDrive">
+<meta property="og:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
+<script>
+(function () {
+  var root = document.documentElement;
+  var themeStored = null;
+  try { localStorage.removeItem('cryptdrive-theme'); themeStored = localStorage.getItem('cryptdrive-theme-mode'); } catch (e) {}
+  var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  var mode = (themeStored === 'light' || themeStored === 'dark') ? themeStored : 'auto';
+  var theme = mode === 'auto' ? (mq && mq.matches ? 'dark' : 'light') : mode;
+  root.setAttribute('data-theme', theme);
+  root.setAttribute('data-theme-mode', mode);
+  var mc = document.getElementById('meta-color-scheme');
+  if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
+  var mt = document.getElementById('meta-theme-color');
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('cryptdrive-lang')); } catch (e) {}
+  }
+  if (!lang) {
+    lang = normLang(navigator.language || navigator.userLanguage) || 'en';
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
+})();
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "headline": "Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11",
+      "description": "256GB・512GB ノート PC の SSD を消費せず、Google ドライブ上の Cryptomator 保管庫（Vault Format 8）を仮想 USB ドライブ（D:/Z:）として暗号化マウントする手順と標準モードとの使い分け。",
+      "datePublished": "2026-12-17",
+      "dateModified": "2026-12-18",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
+      "about": {
+        "@type": "SoftwareApplication",
+        "@id": "https://hinatamaxxx.github.io/CryptDrive/#app",
+        "name": "CryptDrive",
+        "sameAs": "https://apps.microsoft.com/detail/9PDQ866BBNL0"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "hinatamaxxx",
+        "url": "https://github.com/hinatamaxxx"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "CryptDrive",
+        "url": "https://hinatamaxxx.github.io/CryptDrive/"
+      },
+      "mainEntityOfPage": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "CryptDrive ホーム",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "活用ガイド一覧",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法",
+          "item": "https://hinatamaxxx.github.io/CryptDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Dokan Library v2 を入れたあと PC の再起動は必要ですか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "不要です。DokanSetup.exe のインストール完了後、CryptDrive が約 2 秒以内に自動検知して仮想 USB ドライブ モードを選べるようになります。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "複数の保管庫で「仮想 USB ドライブ モード」と「標準モード」を混在させられますか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "はい。マウント方式は保管庫ごとに設定できるため、「動画・アーカイブ保管庫は仮想 USB ドライブ（Z:）で SSD 0 バイト」「普段編集する書類保管庫は標準モード（Cloud Files API）」のように使い分けられます。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "パソコン版 Google ドライブや WinFsp は必要ですか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "どちらも不要です。CryptDrive が Google Drive API v3 に直接接続するため、パソコン版 Google ドライブも WinFsp も入れずに完結します。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "仮想 USB ドライブへ上書きコピーすると「使用中のフォルダー／ファイル」と表示されることがあります。どうすればいいですか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "仮想 USB ドライブ上のフォルダー（特に大容量の .exe / .msi インストーラー等を含むフォルダー）をエクスプローラーで開いたままファイルを上書きコピーすると、Windows Defender のスキャンやエクスプローラーのアイコン読み取りと重なって一時的に「使用中のフォルダー／ファイル」と表示されることがあります。数秒〜数十秒待ってからダイアログの「再試行」を押すか、上書き先のフォルダーを閉じてからコピーするとそのまま完了します。"
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f8fafc;
+    --bg-subtle: #f1f5f9;
+    --bg-elevated: #ffffff;
+    --bg-inset: #e2e8f0;
+    --seg-selected: #ffffff;
+    --pill-edge: rgba(15, 23, 42, 0.12);
+    --surface: var(--bg-elevated);
+    --subtle: var(--bg-subtle);
+    --border: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #334155;
+    --muted: var(--text-muted);
+    --btn-primary-bg: #1d4ed8;
+    --btn-primary-fg: #ffffff;
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-soft: rgba(29, 78, 216, 0.065);
+    --accent-border: rgba(29, 78, 216, 0.22);
+    --warn-bg: #fffbeb;
+    --warn-border: #d97706;
+    --warn-text: #92400e;
+    --text-subtle: #475569;
+    --btn-primary-bg-hover: #1e40af;
+    --shield: #047857;
+    --danger: #b91c1c;
+    --danger-bg: #fef2f2;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --text-heading: clamp(1.3rem, 2.3vw, 1.65rem);
+    --text-body: 1rem;
+    --text-sm: 0.875rem;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :root:has(> head > meta[name="color-scheme"][content="light"]),
+  html[data-theme="light"] { color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --bg-elevated: #151e31;
+      --bg-inset: #1e293b;
+      --seg-selected: #283650;
+      --pill-edge: rgba(255, 255, 255, 0.14);
+      --surface: var(--bg-elevated);
+      --subtle: var(--bg-subtle);
+      --border: #27354d;
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
+      --muted: var(--text-muted);
+      --btn-primary-bg: #2563eb;
+      --btn-primary-fg: #ffffff;
+      --accent: #7cb3ff;
+      --accent-hover: #a8ceff;
+      --accent-soft: rgba(124, 179, 255, 0.09);
+      --accent-border: rgba(124, 179, 255, 0.25);
+      --warn-bg: #1c1710;
+      --warn-border: #f59e0b;
+      --warn-text: #fde68a;
+      --text-subtle: #94a3b8;
+      --btn-primary-bg-hover: #1d4ed8;
+      --shield: #34d399;
+      --danger: #f87171;
+      --danger-bg: #2a1416;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
+    }
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]),
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0b0f19;
+    --bg-subtle: #111827;
+    --bg-elevated: #151e31;
+    --bg-inset: #1e293b;
+    --seg-selected: #283650;
+    --pill-edge: rgba(255, 255, 255, 0.14);
+    --surface: var(--bg-elevated);
+    --subtle: var(--bg-subtle);
+    --border: #27354d;
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
+    --muted: var(--text-muted);
+    --btn-primary-bg: #2563eb;
+    --btn-primary-fg: #ffffff;
+    --accent: #7cb3ff;
+    --accent-hover: #a8ceff;
+    --accent-soft: rgba(124, 179, 255, 0.09);
+    --accent-border: rgba(124, 179, 255, 0.25);
+    --warn-bg: #1c1710;
+    --warn-border: #f59e0b;
+    --warn-text: #fde68a;
+    --text-subtle: #94a3b8;
+    --btn-primary-bg-hover: #1d4ed8;
+    --shield: #34d399;
+    --danger: #f87171;
+    --danger-bg: #2a1416;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
+  }
+
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
+  button, select { font: inherit; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); line-height: 1.78; font-size: var(--text-body); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+  a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
+  a:hover { color: var(--accent-hover); text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }
+  .skip-link { position: fixed; top: -100px; left: 16px; z-index: 200; padding: 10px 16px; border-radius: var(--radius-md); background-color: var(--btn-primary-bg); color: var(--btn-primary-fg); font-size: var(--text-sm); font-weight: 600; }
+  .skip-link:focus-visible { top: 12px; color: var(--btn-primary-fg); text-decoration: none; }
+  .icon { display: inline-block; width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; vertical-align: middle; }
+
+  html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .brand, .site-nav, .header-controls { display: flex; align-items: center; }
+  .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
+  .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
+  .brand:hover { color: var(--accent); text-decoration: none; }
+  .brand-mark { display: block; width: 35px; height: 35px; flex-shrink: 0; }
+  .site-nav { justify-self: center; gap: clamp(15px, 1.8vw, 27px); font-size: var(--text-sm); font-weight: 600; overflow-x: auto; scrollbar-width: thin; }
+  .site-nav a { white-space: nowrap; padding-block: 7px; color: var(--text-muted); outline-offset: -2px; }
+  .site-nav a:hover, .site-nav a[aria-current="page"] { color: var(--accent); text-decoration: underline 2px; text-underline-offset: 5px; }
+  .header-controls { justify-self: end; flex: none; gap: 12px; }
+  .lang-select { font: inherit; font-size: var(--text-sm); max-width: 118px; background: var(--bg); color: var(--text); border: 0; padding: 6px 2px; cursor: pointer; }
+  .theme-seg {
+    display: grid; grid-template-columns: repeat(3, 1fr); isolation: isolate;
+    padding: 3px; width: 117px; background: var(--bg-inset); border-radius: 40px;
+  }
+  .theme-seg button, .theme-pill { grid-row: 1; border-radius: 40px; }
+  .theme-seg button {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    min-width: 0; min-height: 31px; padding: 0; color: var(--text-muted);
+    background: transparent; border: 0; cursor: pointer;
+  }
+  .theme-seg button:hover, .theme-seg button[aria-pressed="true"] { color: var(--accent); }
+  .theme-pill {
+    grid-column: 1; z-index: -1; background: var(--seg-selected);
+    box-shadow: 0 1px 4px #081a381c, inset 0 0 0 1px var(--pill-edge);
+    transform: translateX(200%);
+  }
+  .theme-seg button:first-of-type { grid-column: 1; }
+  html[data-theme-mode="light"] .theme-pill { transform: translateX(0); }
+  html[data-theme-mode="dark"] .theme-pill { transform: translateX(100%); }
+  @media (prefers-reduced-motion: no-preference) {
+    .theme-pill { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+  }
+  @media (forced-colors: active) {
+    .theme-seg button[aria-pressed="true"] { outline: 2px solid Highlight; }
+  }
+  footer { border-top: 1px solid var(--border); background: var(--bg-subtle); padding: 32px max(5%, (100% - 1120px) / 2); color: var(--text-muted); font-size: var(--text-sm); }
+  .footer-nav, .footer-inner, .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
+  .footer-inner { justify-content: space-between; }
+  footer a { color: var(--text); padding-block: 5px; font-weight: 600; }
+  .footer-legal { margin: 20px 0 0; color: var(--text-subtle); }
+  @media (max-width: 1060px) {
+    .header-inner { display: flex; flex-wrap: wrap; justify-content: space-between; min-height: 0; padding: 10px 4% 1px; gap: 4px 10px; }
+    .site-nav { order: 3; width: 100%; gap: 20px; }
+    html { scroll-padding-top: 110px; }
+  }
+  @media (max-width: 540px) {
+    .header-inner { padding-inline: 16px; }
+    .brand { gap: 5px; font-size: 19px; }
+    .brand-mark { width: 26px; height: 26px; }
+    .header-controls { gap: 5px; }
+    .header-controls .theme-seg { width: 102px; }
+    .lang-select { font-size: 13px; max-width: 21vw; }
+    .site-nav { font-size: 13px; gap: 12px; justify-content: space-between; }
+  }
+  @media (max-width: 500px) {
+    .site-nav { mask-image: linear-gradient(to right, transparent, black 10px, black calc(100% - 10px), transparent); padding-inline: 10px; margin-inline: -10px; width: calc(100% + 20px); }
+  }
+  @media (max-width: 365px) {
+    .header-inner { padding-inline: 10px; gap: 2px; }
+    .brand { font-size: 16px; }
+    .header-controls .theme-seg { width: 94px; }
+  }
+  @media (max-height: 480px) { .site-header { position: static; } }
+
+  main {
+    overflow-wrap: anywhere;
+    max-width: 840px; margin: 0 auto; padding: clamp(36px, 6vw, 76px) 24px 92px; }
+  .breadcrumb { margin-bottom: 26px; color: var(--muted); font-size: var(--text-sm); }
+  article { padding-block: 18px; }
+  h1::before { content: "CryptDrive  /  GUIDES"; display: block; margin-bottom: 16px; color: var(--accent); font: 700 13px/1.5 ui-monospace, Consolas, monospace; letter-spacing: .065em; }
+  h1 { margin: 0 0 14px; font-size: clamp(1.65rem, 3.6vw, 2.8rem); line-height: 1.34; letter-spacing: -0.02em; color: var(--text); }
+  .meta { font-size: var(--text-sm); color: var(--muted); margin-bottom: 24px; }
+  .tldr { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 10px; padding: 22px; margin: 32px 0; }
+  .tldr strong { display: block; margin-bottom: 8px; font-size: var(--text-body); color: var(--accent); }
+  .tldr ul { margin: 0; padding-left: 20px; }
+  .tldr li { margin-bottom: 6px; font-size: var(--text-body); }
+  h2 { margin: 52px 0 18px; padding-top: 24px; border-top: 1px solid var(--border); font-size: var(--text-heading); line-height: 1.45; }
+  h3 { margin: 22px 0 8px; font-size: var(--text-body); font-weight: 700; color: var(--text); }
+  p { margin: 0 0 14px; color: var(--muted); }
+  ul, ol { margin: 0 0 16px; padding-left: 22px; color: var(--muted); }
+  li { margin-bottom: 8px; }
+  li strong, p strong { color: var(--text); }
+  code { font-family: inherit; font-size: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: inherit; overflow-wrap: anywhere; }
+  pre code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-weight: 400; }
+
+  .table-wrap { overflow-x: auto; margin: 16px 0 22px; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); min-width: 560px; }
+  th, td { text-align: left; padding: 11px 13px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--subtle); color: var(--text); font-weight: 700; }
+  tr:last-child td { border-bottom: 0; }
+
+  .warn { background: var(--warn-bg); border: 1px solid var(--border); border: 1px solid color-mix(in oklab, var(--warn-border) 38%, var(--border)); border-radius: 10px; padding: 16px 20px; margin: 20px 0; color: var(--warn-text); font-size: var(--text-body); }
+  .warn strong { color: var(--warn-text); }
+  .warn ul { color: var(--warn-text); margin-bottom: 0; }
+
+  .cta-box {
+    margin-top: clamp(56px, 6.5vw, 88px);
+    padding: clamp(22px, 4vw, 36px);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
+  .cta-box h2 { margin: 0 0 10px; border: 0; padding: 0; font-size: var(--text-heading); line-height: 1.38; color: var(--text); }
+  .cta-box p { margin: 0 0 16px; color: var(--text-muted); max-width: 64ch; }
+  .cta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .store-badge-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .store-badge-link > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 46px;
+    padding: 10px 20px;
+    border-radius: 10px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    font-weight: 700;
+    line-height: 1.25;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.22);
+    transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .store-badge-link:hover { text-decoration: none; }
+  .store-badge-link:hover > span {
+    background-color: var(--btn-primary-bg-hover);
+    transform: translateY(-1px);
+  }
+  .store-badge-link img {
+    height: 46px;
+    width: auto;
+    display: block;
+    transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .store-badge-link:hover img {
+    opacity: 0.92;
+    transform: translateY(-1px);
+  }
+
+  .related { margin-top: 28px; }
+  .related h2 { font-size: var(--text-heading); }
+
+  @media (max-width: 680px) {
+    main { padding: 22px 14px 56px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .store-badge-link,
+    .store-badge-link > span,
+    .store-badge-link img,
+    .site-nav a { transition: none; }
+    .store-badge-link:hover,
+    .store-badge-link:hover > span,
+    .store-badge-link:hover img { transform: none; }
+  }
+  @media (forced-colors: active) {
+    .cta-box { border: 1px solid CanvasText; }
+    .store-badge-link > span { border: 2px solid ButtonText; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
+
+<svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="bi-d" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#6366F1"/><stop offset="1" stop-color="#312E81"/></linearGradient>
+    <linearGradient id="bi-f" x1=".1" y1=".1" x2=".9" y2="1"><stop offset="0" stop-color="#818CF8"/><stop offset="1" stop-color="#4338CA"/></linearGradient>
+    <linearGradient id="bi-p" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#C7D2FE"/><stop offset="1" stop-color="#6366F1"/></linearGradient>
+    <linearGradient id="bi-l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34D399"/><stop offset="1" stop-color="#059669"/></linearGradient>
+    <linearGradient id="bi-r" x1="0" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#10B981"/><stop offset="1" stop-color="#047857"/></linearGradient>
+    <clipPath id="bi-c"><path d="M7.88 36.38A7.5 7.5 0 0 1 7.71 21.38A13.5 13.5 0 1 1 34.67 19.88A8.25 8.25 0 0 1 34.5 36.38Z"/></clipPath>
+    <clipPath id="bi-s"><path d="M39.26 19.26L45.68 21.91Q47.63 22.71 47.63 24.81L47.63 31.13C47.63 38.27 42.59 42.09 38.52 43.42Q37.13 43.88 35.73 43.42C31.66 42.09 26.63 38.27 26.63 31.13L26.63 24.81Q26.63 22.71 28.57 21.91L34.99 19.26Q37.13 18.38 39.26 19.26Z"/></clipPath>
+    <symbol id="brand-icon" viewBox="0 0 48 48"><circle cx="21.19" cy="20.63" r="13.5" fill="url(#bi-d)"/><path d="M7.88 36.38A7.5 7.5 0 1 1 13.08 23.47A9 9 0 0 1 28.64 22.32A8.25 8.25 0 1 1 34.5 36.38Z" fill="url(#bi-f)"/><path d="M7.88 36.38A7.5 7.5 0 1 1 11.63 22.39A9 9 0 1 1 19.13 36.38Z" fill="url(#bi-p)" clip-path="url(#bi-c)"/><path d="M39.26 19.26L45.68 21.91Q47.63 22.71 47.63 24.81L47.63 31.13C47.63 38.27 42.59 42.09 38.52 43.42Q37.13 43.88 35.73 43.42C31.66 42.09 26.63 38.27 26.63 31.13L26.63 24.81Q26.63 22.71 28.57 21.91L34.99 19.26Q37.13 18.38 39.26 19.26Z" fill="url(#bi-l)"/><rect x="37.13" y="18.38" width="11.25" height="26.25" fill="url(#bi-r)" clip-path="url(#bi-s)"/><circle cx="37.13" cy="29.09" r="3.1" fill="#ECFDF5"/><path d="M36.01 29.09L38.24 29.09L38.98 35.31Q38.98 36.8 37.5 36.8L36.75 36.8Q35.27 36.8 35.27 35.31Z" fill="#ECFDF5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="8.5" rx="1.5"/><path d="M5.5 13.5h5M8 11v2.5"/></symbol>
+  </defs>
+</svg>
+
+<header class="site-header" id="site-header">
+  <div class="header-inner">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
+      <span>CryptDrive</span>
+    </a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
+    </nav>
+    <div class="header-controls">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
+        <span class="theme-pill" aria-hidden="true"></span>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+      </div>
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
+      </select>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <!-- ================= JA ================= -->
+  <div data-pane="ja" lang="ja">
+    <nav class="breadcrumb" aria-label="パンくずリスト">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive ホーム</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法</span>
+    </nav>
+    <article>
+      <h1>Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11</h1>
+      <div class="meta">更新日：2026年12月18日 · 読了目安：約4分 · 開発者：ひなたMAX@hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>この記事の結論（3行まとめ）</strong>
+        <ul>
+          <li>CryptDrive は保管庫ごとに<strong>仮想 USB ドライブ（D:〜Z:）モード</strong>（ファイル本体のローカル SSD 消費 0 バイト・管理データを除く）と、ドライバー不要の<strong>標準モード</strong>（Windows 11 標準 Cloud Files API）を自由に切り替えられます。</li>
+          <li>仮想 USB ドライブ モードは別途導入のオープンソース <code>Dokan</code> Library v2 を使い、32 KiB チャンク単位の RAM 即時復号で 256GB / 512GB ノート PC の SSD を削らずに大容量動画のシーク再生や写真・アーカイブ閲覧を行えます。</li>
+          <li>16 MB 以下のファイルはそのまま直接編集・保存でき、16 MB 超の新規コピーはストリーム暗号化送信に対応（16 MB 超の部分上書き・後方シーク書き出しのみ、一度ローカル保存してからコピーする運用です）。</li>
+        </ul>
+      </div>
+
+      <h2>1. 256GB / 512GB ノート PC の SSD がクラウド同期で圧迫される理由</h2>
+      <p>Google ドライブに 2TB 以上の容量を契約していても、従来の同期アプリやキャッシュ型マウントでは、大きな動画ファイルを開いたり大容量アーカイブを移動したりするたびに内蔵 SSD に一時ファイルやキャッシュが溜まり、256GB・512GB ノート PC の空き容量がすぐ枯渇してしまいます。</p>
+      <p>CryptDrive の<strong>仮想 USB ドライブ（D:〜Z:）モード</strong>は、Google Drive API v3 から必要な 32 KiB 暗号チャンクだけをオンデマンドで取得し、RAM 上で即時復号して Windows エクスプローラー左欄の「PC」外に外付け USB 風ドライブとして見せます。ファイル本体のローカル SSD 消費は <strong>0 バイト</strong>のため、大容量動画の途中シーク再生や数万枚の写真閲覧でも内蔵 SSD の空き容量も書き込み寿命も消費しません（設定・ログ・暗号化検索索引などの小さな管理データのみローカルに保存されます）。</p>
+
+      <h2>2. 仮想 USB ドライブ モード vs 標準モード（Cloud Files API）の使い分け</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="仮想 USB ドライブ モードと標準モードの比較表">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">比較項目</th>
+              <th scope="col">仮想 USB ドライブ モード（D:〜Z:）</th>
+              <th scope="col">標準モード（既定・Cloud Files API）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">追加ドライバー・権限</th>
+              <td>オープンソース <code>Dokan</code> Library v2 を別途導入（再起動不要・約 2 秒で自動検知）</td>
+              <td><strong>完全不要</strong>（Windows 11 標準 <code>cldapi.dll</code> 直結・管理者権限不要）</td>
+            </tr>
+            <tr>
+              <th scope="row">ファイル本体のローカル SSD 消費</th>
+              <td><strong>0 バイト</strong>（RAM 上で 32 KiB チャンク即時復号・キャッシュ残存なし）</td>
+              <td>開いたファイル・常時保持ファイルのみ保持（右クリック「空き領域を増やす」で解放可）</td>
+            </tr>
+            <tr>
+              <th scope="row">エクスプローラー表示</th>
+              <td>左欄の「PC」外に外付け USB 風ドライブ（<code>D:</code>〜<code>Z:</code>）として表示</td>
+              <td>ナビゲーションウィンドウに <code>☁</code>／<code>✓</code> 状態アイコン付きフォルダーとして統合</td>
+            </tr>
+            <tr>
+              <th scope="row">編集・大容量ファイル書き込み</th>
+              <td>16 MB 以下は RAM で直接編集可。16 MB 超の新規コピーはストリーム送信（16 MB 超の部分上書き保存は非対応）</td>
+              <td>オフライン編集・任意サイズの上書き保存に対応</td>
+            </tr>
+            <tr>
+              <th scope="row">向いている用途</th>
+              <td>動画ライブラリ（シーク再生）、自炊した電子書籍・マンガ（PDF / ZIP / CBZ）、生成 AI 画像・写真保管庫、普段触らない大容量バックアップ、256GB / 512GB ノート PC で SSD 消費 0 バイト・復号ファイル残存ゼロにしたいデータ</td>
+              <td>日常的に開いて編集・上書きする書類（Office / PDF / 制作ファイル）、オフライン持ち出し、追加ドライバー不要で使いたい会社の PC</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>迷ったときのおすすめ運用（2 保管庫の使い分け＋大量アップロードのコツ）</strong>
+        <ul>
+          <li><strong>用途別に保管庫を分けて併用：</strong>「日常・編集する書類用」は<strong>標準モード</strong>（ローカルキャッシュで高速読み書き＆16 MB 超の上書き保存も制限なし）、「動画・自炊した電子書籍・普段使わないバックアップ用」は<strong>仮想 USB ドライブ（<code>Z:</code>）</strong>（何十 GB 開いても SSD 消費 0 バイト＆ロック後の復号キャッシュ残存ゼロ）と保管庫を分けて同時利用するのが最も快適です（※保管庫ごとに暗号鍵が独立しているため別保管庫間の移動は再暗号化通信が発生します。同じ用途のデータは 1 つの保管庫内でフォルダー整理するのがおすすめです）。</li>
+          <li><strong>大量ファイルのまとめてアップロードは「CryptDrive 専用エクスプローラー」直結が最速：</strong>数百個の自炊本・動画・画像をまとめて退避するときは、<code>Z:</code> や統合フォルダー経由よりも <strong>CryptDrive 専用エクスプローラーへ直接ドラッグ＆ドロップ（または貼り付け）</strong>するほうが、送り先の既存フォルダー確認を最大 6 並列で行い、Windows エクスプローラーのアイコン読み取りや Windows Defender のスキャン読み戻しにも邪魔されず一番速く安定します。</li>
+        </ul>
+      </div>
+
+      <h2>3. 仮想 USB ドライブ（D:/Z:）のセットアップ手順（約 1 分・再起動不要）</h2>
+      <ol>
+        <li><strong>オープンソースの Dokan Library v2 を導入する：</strong><a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> リリースページ上部の <code>Assets</code> から <code>DokanSetup.exe</code> をダウンロードして実行します。PC の再起動は不要で、インストール完了後 CryptDrive が約 2 秒以内に自動検知します。</li>
+        <li><strong>保管庫の設定を開く：</strong>CryptDrive の「保管庫」画面で対象保管庫カードの「設定」を開き、マウント方式から<strong>「仮想 USB ドライブ（D:〜Z:）」</strong>と好きなドライブ文字（例：<code>Z:</code>）を選びます。</li>
+        <li><strong>保管庫を解錠する：</strong>パスワードを入力して解錠すると、Windows エクスプローラー左欄の「PC」外に外付け USB 風ドライブとして <code>Z:</code> がマウントされます（既存の Cryptomator Vault Format 8 / <code>SIV_GCM</code> 保管庫も変換なしでそのまま使えます）。</li>
+        <li><strong>普段通りに再生・整理し、離席時は 1 クリック施錠：</strong>動画プレーヤーでのシーク再生やエクスプローラーでのファイル整理がローカル SSD 0 バイトで行えます。離席や画面共有時は 1 クリックでロックすればドライブごと即座に消えます。</li>
+      </ol>
+
+      <h2>4. 導入前に知っておくべき技術的な境界と注意点</h2>
+      <div class="warn">
+        <strong>仕様と制限を正確に把握してから使い分けましょう</strong>
+        <ul>
+          <li><strong>16 MB 超の部分上書き・後方シーク直接保存は非対応：</strong>動画編集ソフトの書き出しなど、16 MB を超えるファイルへのランダムアクセス部分上書きや後方シーク保存は仮想 USB ドライブ上ではエラーになります。大容量書き出し時は一度ローカル PC に保存してから <code>Z:</code> へコピーするか、CryptDrive 専用エクスプローラーへドラッグ＆ドロップしてください。</li>
+          <li><strong>フォルダーを開いたまま上書きコピーした際の「使用中のフォルダー／ファイル」表示：</strong>仮想 USB ドライブ上のフォルダー（特に大容量の <code>.exe</code> / <code>.msi</code> インストーラー等を含むフォルダー）をエクスプローラーで開いたままファイルを上書きコピーすると、Windows Defender のスキャンやエクスプローラーのアイコン読み取りと重なって一時的に「使用中のフォルダー／ファイル」と表示されることがあります。数秒〜数十秒待ってからダイアログの<strong>「再試行」</strong>を押すか、上書き先のフォルダーを閉じてからコピーするとそのまま完了します。</li>
+          <li><strong>DLL ハイジャック対策と LGPL 分離：</strong>CryptDrive は Dokan を同梱せず、ユーザーが別途導入した <code>System32</code> 配下の <code>dokan2.dll</code> のみを固定パスで読み込む安全設計です。</li>
+          <li><strong>Cryptomator Vault Format 8（<code>SIV_GCM</code>）互換：</strong>Cryptomator 1.7 以降の保管庫と双方向互換があり、iPhone / Android の Cryptomator アプリからも同じ保管庫を開けます（旧方式 <code>SIV_CTRMAC</code> は非対応）。</li>
+          <li><strong>対応環境と Google ドライブの 1 日 750 GB 上限：</strong>Windows 11（64 ビット）× Google ドライブ専用です。Google Drive API の 1 アカウント 1 日 750 GB 上限に達した場合は約 24 時間後に続きから再開できます。</li>
+        </ul>
+      </div>
+
+      <h2>よくある質問</h2>
+      <h3>Dokan Library v2 を入れたあと PC の再起動は必要ですか？</h3>
+      <p>不要です。<code>DokanSetup.exe</code> のインストール完了後、CryptDrive が約 2 秒以内に自動検知して仮想 USB ドライブ モードを選べるようになります。</p>
+      <h3>複数の保管庫で「仮想 USB ドライブ モード」と「標準モード」を混在させられますか？</h3>
+      <p>はい。マウント方式は保管庫ごとに設定できるため、「動画・アーカイブ保管庫は仮想 USB ドライブ（<code>Z:</code>）で SSD 0 バイト」「普段編集する書類保管庫は標準モード（Cloud Files API）」のように使い分けられます。</p>
+      <h3>パソコン版 Google ドライブや WinFsp は必要ですか？</h3>
+      <p>どちらも不要です。CryptDrive が Google Drive API v3 に直接接続するため、パソコン版 Google ドライブも WinFsp も入れずに完結します。</p>
+
+      <section class="cta-box">
+        <h2>まずは無料体験版で動作を確認する</h2>
+        <p>Microsoft Store から無料ダウンロードし、初回ウィザードの「設定せずにデモ保管庫を試す」を押すと、OAuth 接続キー（JSON）も Google ログインもなしでネット経由の閲覧専用デモ保管庫（パスワード <code>demo</code>）を体験できます。自分の保管庫は購入前に OAuth 接続キー（JSON）の簡易確認を行い、アプリ内の買い切りライセンス（サブスクなし）で全機能を使えます。</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>無料でダウンロード（体験版）</span>
+            <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>関連ガイド</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">CryptDrive 活用ガイド一覧に戻る</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">Cryptomator の保管庫を WinFsp・同期アプリなしで使う方法｜Windows 11</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Windows 向け Google ドライブ暗号化ソフト比較｜CryptDrive・Cryptomator・VeraCrypt</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">生成 AI 画像や動画で埋まる SSD を解放する暗号化保管庫ワークフロー</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">サポート・トラブル解決（Dokan 導入や 16 MB 超保存エラー対処）</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= EN ================= -->
+  <div data-pane="en" lang="en">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive Home</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Mount Encrypted Google Drive as a 0-Byte Local SSD Virtual USB Drive (D:/Z:)</span>
+    </nav>
+    <article>
+      <h1>How to Mount Encrypted Google Drive as a 0-Byte Local SSD Virtual USB Drive (D:/Z:) on Windows 11</h1>
+      <div class="meta">Updated: December 18, 2026 · Reading time: ~4 min · Developer: hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>Key Takeaways (TL;DR)</strong>
+        <ul>
+          <li>CryptDrive lets you choose per vault between <strong>Virtual USB Drive Mode (D:–Z:)</strong> (0 bytes of local SSD file storage) and driver-free <strong>Standard Mode</strong> (Windows 11 native Cloud Files API).</li>
+          <li>Virtual USB Drive Mode pairs with separately installed open-source <code>Dokan</code> Library v2, decrypting 32 KiB chunks in RAM on the fly for smooth large video seeking and photo/archive browsing without touching your 256 GB / 512 GB laptop SSD.</li>
+          <li>Files &le; 16 MB can be edited and saved directly in RAM, while new copies &gt; 16 MB stream-upload via <code>System.IO.Pipelines</code> (for &gt; 16 MB partial-overwrite or backward-seek exports, save locally first then copy).</li>
+        </ul>
+      </div>
+
+      <h2>1. Why 256 GB / 512 GB Laptop SSDs Fill Up with Cloud Sync Caches</h2>
+      <p>Even with a 2 TB+ Google Drive plan, traditional sync clients and cache-based mounters write temporary files and local caches to your internal NVMe SSD whenever you open large videos or move archives—quickly exhausting free space on 256 GB or 512 GB laptops.</p>
+      <p>CryptDrive's <strong>Virtual USB Drive Mode (D:–Z:)</strong> fetches only the needed 32 KiB encrypted chunks from Google Drive API v3 and decrypts them in RAM, presenting your vault outside "This PC" in File Explorer's left sidebar like an external USB drive. File contents consume <strong>0 bytes of local SSD space</strong>—so seeking through multi-gigabyte videos or browsing photo archives leaves zero decrypted file cache on disk (only small local metadata such as settings, logs, and the encrypted search index is stored locally).</p>
+
+      <h2>2. Virtual USB Drive Mode vs. Driver-Free Standard Mode (Cloud Files API)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Comparison between Virtual USB Drive Mode and Standard Mode">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th scope="col">Virtual USB Drive Mode (D:–Z:)</th>
+              <th scope="col">Standard Mode (Default · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Extra Driver / Admin Rights</th>
+              <td>Separately installed open-source <code>Dokan</code> Library v2 (no PC reboot; auto-detected within ~2 sec)</td>
+              <td><strong>None required</strong> (Windows 11 native <code>cldapi.dll</code>; zero admin rights)</td>
+            </tr>
+            <tr>
+              <th scope="row">Local SSD File Storage</th>
+              <td><strong>0 bytes</strong> (real-time 32 KiB RAM chunk decryption; no local file cache)</td>
+              <td>Stores opened / pinned files locally (release anytime via right-click "Free up space")</td>
+            </tr>
+            <tr>
+              <th scope="row">File Explorer Appearance</th>
+              <td>External USB-like drive letter (<code>D:</code>–<code>Z:</code>) outside "This PC" in sidebar</td>
+              <td>Integrated navigation-pane folder with native <code>☁</code> / <code>✓</code> status icons</td>
+            </tr>
+            <tr>
+              <th scope="row">Editing & Large Writes</th>
+              <td>Direct RAM edit for files &le; 16 MB; streaming upload for new copies &gt; 16 MB (&gt; 16 MB partial-overwrite unsupported)</td>
+              <td>Full offline editing and arbitrary-size in-place overwrites</td>
+            </tr>
+            <tr>
+              <th scope="row">Best For</th>
+              <td>Video libraries (smooth seeking), scanned/digitized e-books &amp; comics (PDF / ZIP / CBZ), generative AI image &amp; photo vaults, cold backups, and 256 GB / 512 GB laptops needing 0-byte SSD usage &amp; zero decrypted leftovers</td>
+              <td>Everyday editable documents &amp; active work files (Office / PDF / projects), offline travel access, and work PCs where extra drivers aren’t allowed</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>Recommended Workflow When Unsure (Dual-Vault Split + Bulk Upload Tip)</strong>
+        <ul>
+          <li><strong>Split into two purpose-built vaults and unlock both:</strong> Put everyday editable documents in <strong>Standard Mode</strong> (SSD-fast local cache and unrestricted overwrites &gt; 16 MB), and put videos, scanned/digitized e-books, and cold backups in <strong>Virtual USB Drive Mode (<code>Z:</code>)</strong> (0 bytes of local SSD usage even for tens of GB and zero decrypted cache left after locking). (Each vault has an independent master key, so moving files across two vaults requires decrypt-and-re-encrypt transfer—keep related files in folders inside one vault.)</li>
+          <li><strong>Use CryptDrive’s built-in Explorer directly for bulk uploads:</strong> When offloading hundreds of e-books, videos, or images at once, <strong>drag &amp; drop (or paste) directly into CryptDrive Explorer</strong> rather than copying via <code>Z:</code> or an integrated folder. It checks existing destination folders in parallel (up to 6 at a time) without local SSD double-writes and avoids Windows Explorer icon reads or Windows Defender read-back scans mid-upload.</li>
+        </ul>
+      </div>
+
+      <h2>3. Setup in Under 1 Minute (No PC Reboot Required)</h2>
+      <ol>
+        <li><strong>Install open-source Dokan Library v2:</strong> Download and run <code>DokanSetup.exe</code> from the top <code>Assets</code> section of <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. No PC reboot is required—CryptDrive automatically detects it within ~2 seconds.</li>
+        <li><strong>Choose Virtual USB Drive Mode per vault:</strong> Open Settings on your vault card in CryptDrive, select <strong>Virtual USB Drive (D:–Z:)</strong>, and pick a drive letter (e.g., <code>Z:</code>).</li>
+        <li><strong>Unlock your vault:</strong> Enter your password to mount <code>Z:</code> as an external USB-like drive outside "This PC" in File Explorer (existing Cryptomator Vault Format 8 / <code>SIV_GCM</code> vaults work directly with zero conversion).</li>
+        <li><strong>Play, browse, and 1-click lock:</strong> Seek through large videos or organize folders with 0 bytes of local SSD file usage. Click Lock anytime before stepping away or screen-sharing to unmount the drive instantly.</li>
+      </ol>
+
+      <h2>4. Technical Boundaries & Important Caveats</h2>
+      <div class="warn">
+        <strong>Know the exact boundaries before choosing your mode</strong>
+        <ul>
+          <li><strong>&gt; 16 MB partial-overwrite / backward-seek direct save is unsupported:</strong> Exporting a large video render directly onto <code>Z:</code> returns unsupported. Export large files to a local PC folder first, then copy to <code>Z:</code> or drag into CryptDrive's built-in Explorer.</li>
+          <li><strong>"Folder in Use" / "File in Use" when overwriting into an open folder:</strong> Overwriting files into a Virtual USB Drive folder (especially one containing large <code>.exe</code> / <code>.msi</code> installers) while that folder is open in File Explorer may briefly show "Folder in Use" / "File in Use" due to Windows Defender scanning or Explorer icon/property extraction. Wait a few seconds (up to a few dozen seconds for large installers) and click <strong>Try Again</strong> in the dialog—or close the destination folder in File Explorer before copying—and the overwrite completes cleanly.</li>
+          <li><strong>DLL hijacking protection &amp; clean LGPL separation:</strong> CryptDrive does not bundle Dokan; it loads your separately installed <code>dokan2.dll</code> strictly from <code>System32</code> (<code>Environment.SystemDirectory</code>).</li>
+          <li><strong>Cryptomator Vault Format 8 (<code>SIV_GCM</code>) compatible:</strong> Works bidirectionally with Cryptomator 1.7+ on macOS, Linux, iOS, and Android (legacy <code>SIV_CTRMAC</code> vaults are not supported).</li>
+          <li><strong>Windows 11 &amp; Google Drive only (750 GB/day cap):</strong> Built for Windows 11 (64-bit) and Google Drive. If you hit Google's 750 GB daily upload cap, resume after ~24 hours.</li>
+        </ul>
+      </div>
+
+      <h2>Frequently Asked Questions</h2>
+      <h3>Do I need to reboot Windows after installing Dokan Library v2?</h3>
+      <p>No. After running <code>DokanSetup.exe</code>, CryptDrive auto-detects Dokan within ~2 seconds with zero reboot needed.</p>
+      <h3>Can I mix Virtual USB Drive Mode and Standard Mode across different vaults?</h3>
+      <p>Yes. Mount mode is configured per vault—for example, mount your media archive vault as <code>Z:</code> (0-byte SSD) while keeping your work documents vault in driver-free Standard Mode.</p>
+      <h3>Do I need Google Drive for Desktop or WinFsp?</h3>
+      <p>Neither is required. CryptDrive connects directly to Google Drive API v3.</p>
+
+      <section class="cta-box">
+        <h2>Try the Free Demo Vault First</h2>
+        <p>Download CryptDrive free from the Microsoft Store and click "Try Demo Vault without setup" to explore a real read-only encrypted vault (password: <code>demo</code>) with zero OAuth setup or Google sign-in. Unlock unlimited personal vaults with a single one-time purchase (no subscription).</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>Free Download (Trial)</span>
+            <img data-store-badge src="../assets/badges/ms-store-en-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>Related Guides</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">Back to all CryptDrive guides</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">How to Use Cryptomator Vaults on Windows Without WinFsp or Sync Apps</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Google Drive Encryption Software Comparison for Windows</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">Encrypted Vault Workflow to Free Up SSD Space Filled with AI Images & Videos</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">Support & Troubleshooting (Dokan Setup & > 16 MB Save FAQ)</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= ZH-HANS ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+    <nav class="breadcrumb" aria-label="面包屑导航">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive 首页</a> &gt; <a href="./index.html" data-nav-page="./index.html">使用指南目录</a> &gt; <span aria-current="page">将加密 Google 云端硬盘挂载为 0 字节本机 SSD 虚拟 USB 驱动器（D:/Z:）</span>
+    </nav>
+    <article>
+      <h1>在 Windows 11 上将加密 Google 云端硬盘挂载为 0 字节本机 SSD 虚拟 USB 驱动器（D:/Z:）</h1>
+      <div class="meta">更新日期：2026年12月18日 · 阅读约需 4 分钟 · 开发者：hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>核心结论（3 句话总结）</strong>
+        <ul>
+          <li>CryptDrive 支持按保险库自由切换<strong>虚拟 USB 驱动器（D:–Z:）模式</strong>（本机 SSD 文件占用 0 字节）与免驱动的<strong>标准模式</strong>（Windows 11 原生 Cloud Files API）。</li>
+          <li>虚拟 USB 模式搭配另行安装的开源 <code>Dokan</code> Library v2，在内存中按 32 KiB 块实时解密，不消耗 256 GB / 512 GB 笔记本 SSD 即可流畅拖动播放大视频与浏览照片/压缩包。</li>
+          <li>&le; 16 MB 文件可在内存中直接编辑保存，&gt; 16 MB 新建复制采用流式加密上传（超过 16 MB 的局部覆盖或回退写入请先导出到本地再复制）。</li>
+        </ul>
+      </div>
+
+      <h2>1. 为什么 256 GB / 512 GB 笔记本的 SSD 会被云同步缓存迅速占满</h2>
+      <p>即便订阅了 2 TB 以上 Google 云端硬盘空间，传统同步客户端或缓存挂载工具在打开大视频或整理文件时仍会在本机 SSD 写入大量临时缓存，迅速耗尽轻薄本空间。</p>
+      <p>CryptDrive 的<strong>虚拟 USB 驱动器（D:–Z:）模式</strong>直接通过 Google Drive API v3 按需拉取 32 KiB 加密块并在 RAM 中实时解密，在资源管理器左侧栏“此电脑”外显示为外接 USB 样式磁盘。文件内容占用本机 SSD <strong>0 字节</strong>，播放大视频或浏览图库也不会留下本机缓存文件（仅设置、日志与加密搜索索引等少量管理数据保存在本地）。</p>
+
+      <h2>2. 虚拟 USB 驱动器模式 vs 免驱动标准模式对比</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="虚拟 USB 驱动器模式与标准模式对比表">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">对比项目</th>
+              <th scope="col">虚拟 USB 驱动器模式（D:–Z:）</th>
+              <th scope="col">标准模式（默认 · Cloud Files API）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">额外驱动与权限</th>
+              <td>另行安装开源 <code>Dokan</code> Library v2（免重启，约 2 秒自动识别）</td>
+              <td><strong>完全免驱动</strong>（Windows 11 原生 <code>cldapi.dll</code>，无需管理员权限）</td>
+            </tr>
+            <tr>
+              <th scope="row">本机 SSD 文件占用</th>
+              <td><strong>0 字节</strong>（内存 32 KiB 块实时解密，无本地文件缓存）</td>
+              <td>仅保留已打开/固定文件（随时右键“释放空间”）</td>
+            </tr>
+            <tr>
+              <th scope="row">资源管理器显示</th>
+              <td>左侧栏“此电脑”外的外接 USB 盘符（<code>D:</code>–<code>Z:</code>）</td>
+              <td>导航窗格集成文件夹，带原生 <code>☁</code> / <code>✓</code> 状态图标</td>
+            </tr>
+            <tr>
+              <th scope="row">编辑与大文件写入</th>
+              <td>&le; 16 MB 内存直接编辑；&gt; 16 MB 新建复制流式上传（不支持 &gt; 16 MB 局部覆盖）</td>
+              <td>支持离线编辑与任意大小原位覆盖保存</td>
+            </tr>
+            <tr>
+              <th scope="row">适用场景</th>
+              <td>视频库（流畅拖动播放）、自扫电子书／漫画（PDF / ZIP / CBZ）、生成式 AI 图片与照片归档、平时不常改动的大容量备份、256/512 GB 轻薄本追求 0 字节 SSD 占用且不留明文缓存</td>
+              <td>日常打开编辑与覆盖保存的文档（Office / PDF / 项目文件）、离线携带、无需额外驱动的公司电脑</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>拿不准时的推荐用法（双保险库分工＋批量上传技巧）</strong>
+        <ul>
+          <li><strong>按用途拆分为两个保险库同时使用：</strong>“日常编辑文档”用<strong>标准模式</strong>（本机缓存读写飞快，覆盖保存超过 16 MB 无限制），“视频・自扫电子书・冷备份”用<strong>虚拟 USB 驱动器（<code>Z:</code>）</strong>（浏览数十 GB 也只占 0 字节 SSD，锁定后零明文缓存残留）是最省心的搭配（※每个保险库拥有独立主密钥，跨保险库移动需要解密再重新加密传输，同类数据建议放同一保险库内分文件夹整理）。</li>
+          <li><strong>批量上传大量文件时直连「CryptDrive 资源管理器」最快：</strong>一次迁移数百本自扫电子书、视频或图片时，比通过 <code>Z:</code> 或集成文件夹复制更推荐<strong>直接拖放（或粘贴）到 CryptDrive 专用资源管理器</strong>——可最大 6 并发检查目标现有文件夹，避免本机 SSD 重复写入，也不会被 Windows 资源管理器图标读取或 Windows Defender 回读扫描干扰。</li>
+        </ul>
+      </div>
+
+      <h2>3. 1 分钟启用虚拟 USB 驱动器（无需重启电脑）</h2>
+      <ol>
+        <li><strong>安装开源 Dokan Library v2：</strong>前往 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> 发布页顶部的 <code>Assets</code> 下载并运行 <code>DokanSetup.exe</code>。无需重启电脑，CryptDrive 约 2 秒内自动检测。</li>
+        <li><strong>为保险库选择挂载模式：</strong>在 CryptDrive 中打开目标保险库设置，选择<strong>虚拟 USB 驱动器（D:–Z:）</strong>并指定盘符（如 <code>Z:</code>）。</li>
+        <li><strong>解锁挂载：</strong>输入密码解锁后，<code>Z:</code> 立即出现在资源管理器左侧栏“此电脑”外（现有 Cryptomator Vault Format 8 / <code>SIV_GCM</code> 保险库免转换直开）。</li>
+        <li><strong>流畅使用与一键锁定：</strong>大视频拖动与文件整理全程 0 字节占用本机 SSD；离席或共享屏幕时一键锁定即可立即卸载隐藏。</li>
+      </ol>
+
+      <h2>4. 技术边界与注意事项</h2>
+      <div class="warn">
+        <strong>了解边界后再选择最适合的模式</strong>
+        <ul>
+          <li><strong>不支持 &gt; 16 MB 局部覆盖／回退写入：</strong>视频剪辑软件直接渲染到 <code>Z:</code> 会报错；请先导出到本地 PC 文件夹，再复制到 <code>Z:</code> 或拖入 CryptDrive 专属资源管理器。</li>
+          <li><strong>打开文件夹时覆盖复制弹出“文件夹/文件正在使用”提示：</strong>如果在文件资源管理器中打开着虚拟 USB 驱动器上的文件夹（尤其是包含大型 <code>.exe</code> / <code>.msi</code> 安装包等的文件夹）并向其中覆盖复制文件，可能会与 Windows Defender 扫描或资源管理器图标读取重叠，暂时弹出“文件夹/文件正在使用”提示。等待数秒至数十秒后点击对话框中的<strong>“重试”</strong>，或先关闭目标文件夹再复制，即可正常完成。</li>
+          <li><strong>DLL 劫持防护与 LGPL 独立分离：</strong>CryptDrive 不捆绑 Dokan，仅从 <code>System32</code> 固定路径加载用户自行安装的 <code>dokan2.dll</code>。</li>
+          <li><strong>兼容 Cryptomator Vault Format 8（<code>SIV_GCM</code>）：</strong>可与手机及 Mac 端 Cryptomator 1.7+ 双向互通（不支持旧版 <code>SIV_CTRMAC</code>）。</li>
+          <li><strong>仅限 Windows 11 与 Google 云端硬盘：</strong>受 Google Drive API 每日 750 GB 上传限额约束，触发后约 24 小时可续传。</li>
+        </ul>
+      </div>
+
+      <h2>常见问题</h2>
+      <h3>安装 Dokan Library v2 后需要重启电脑吗？</h3>
+      <p>不需要。安装 <code>DokanSetup.exe</code> 后约 2 秒内 CryptDrive 即可自动识别并启用。</p>
+      <h3>不同保险库可以分别使用虚拟 USB 模式和标准模式吗？</h3>
+      <p>可以。挂载方式按保险库独立设置，影音库用 <code>Z:</code> 零占用，文档库用免驱动标准模式，互不干扰。</p>
+      <h3>还需要安装 Google 云端硬盘桌面版或 WinFsp 吗？</h3>
+      <p>均不需要。CryptDrive 直连 Google Drive API v3。</p>
+
+      <section class="cta-box">
+        <h2>先下载免费体验版试用</h2>
+        <p>前往 Microsoft Store 免费下载，点击“免设置试用演示保险库”（密码 <code>demo</code>）即可免密钥、免登录体验真实加密文件。使用个人保险库仅需应用内一次性买断，无订阅费。</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>免费下载（体验版）</span>
+            <img data-store-badge src="../assets/badges/ms-store-zh-Hans-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>相关指南</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">返回 CryptDrive 使用指南目录</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">无需 WinFsp 和同步应用在 Windows 上使用 Cryptomator 保险库</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Windows 平台 Google 云端硬盘加密软件对比</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">释放被生成 AI 图片与大视频占满的 SSD 的加密保险库工作流</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">支持与故障排查（Dokan 安装与 > 16 MB 保存说明）</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= ZH-HANT ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+    <nav class="breadcrumb" aria-label="階層導覽">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive 首頁</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用指南目錄</a> &gt; <span aria-current="page">將加密 Google 雲端硬碟掛載為 0 位元組本機 SSD 虛擬 USB 磁碟機（D:/Z:）</span>
+    </nav>
+    <article>
+      <h1>在 Windows 11 上將加密 Google 雲端硬碟掛載為 0 位元組本機 SSD 虛擬 USB 磁碟機（D:/Z:）</h1>
+      <div class="meta">更新日期：2026年12月18日 · 閱讀約需 4 分鐘 · 開發者：hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>核心結論（3 句話摘要）</strong>
+        <ul>
+          <li>CryptDrive 支援依保管庫自由切換<strong>虛擬 USB 磁碟機（D:–Z:）模式</strong>（本機 SSD 檔案佔用 0 位元組）與免驅動的<strong>標準模式</strong>（Windows 11 原生 Cloud Files API）。</li>
+          <li>虛擬 USB 模式搭配另行安裝的開源 <code>Dokan</code> Library v2，在記憶體中以 32 KiB 區塊即時解密，不消耗 256 GB / 512 GB 筆電 SSD 即可流暢跳轉播放大影片與瀏覽照片／壓縮檔。</li>
+          <li>&le; 16 MB 檔案可在記憶體直接編輯儲存，&gt; 16 MB 新複製採用串流加密上傳（超過 16 MB 的局部覆寫或回退寫入請先匯出至本機再複製）。</li>
+        </ul>
+      </div>
+
+      <h2>1. 為什麼 256 GB / 512 GB 筆電 SSD 容易被雲端同步快取塞滿</h2>
+      <p>即使訂閱了 2 TB 以上 Google 雲端硬碟容量，傳統同步用戶端或快取型掛載工具在開啟大影片或移動壓縮檔時，仍會不斷在內建 SSD 寫入暫存快取，讓筆電空間迅速告急。</p>
+      <p>CryptDrive 的<strong>虛擬 USB 磁碟機（D:–Z:）模式</strong>直接向 Google Drive API v3 按需讀取 32 KiB 加密區塊並於 RAM 即時解密，在檔案總管左側欄「本機」外顯示為外接 USB 樣式磁碟。檔案本體佔用本機 SSD <strong>0 位元組</strong>，大影片跳轉播放或大量照片瀏覽皆不留本機檔案快取（僅設定、日誌與加密搜尋索引等少量管理資料保存在本機）。</p>
+
+      <h2>2. 虛擬 USB 磁碟機模式 vs 免驅動標準模式比較</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="虛擬 USB 磁碟機模式與標準模式比較表">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">比較項目</th>
+              <th scope="col">虛擬 USB 磁碟機模式（D:–Z:）</th>
+              <th scope="col">標準模式（預設 · Cloud Files API）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">額外驅動與權限</th>
+              <td>另行安裝開源 <code>Dokan</code> Library v2（免重開機，約 2 秒自動偵測）</td>
+              <td><strong>完全免驅動</strong>（Windows 11 原生 <code>cldapi.dll</code>，免管理員權限）</td>
+            </tr>
+            <tr>
+              <th scope="row">本機 SSD 檔案佔用</th>
+              <td><strong>0 位元組</strong>（RAM 32 KiB 區塊即時解密，無本機檔案快取）</td>
+              <td>僅保留已開啟／常駐檔案（隨時按右鍵「釋放空間」）</td>
+            </tr>
+            <tr>
+              <th scope="row">檔案總管顯示</th>
+              <td>左側欄「本機」外的外接 USB 磁碟代號（<code>D:</code>–<code>Z:</code>）</td>
+              <td>導覽窗格整合資料夾，附原生 <code>☁</code> / <code>✓</code> 狀態圖示</td>
+            </tr>
+            <tr>
+              <th scope="row">編輯與大檔寫入</th>
+              <td>&le; 16 MB 記憶體直接編輯；&gt; 16 MB 新複製串流上傳（不支援 &gt; 16 MB 局部覆寫）</td>
+              <td>支援離線編輯與任意大小原地覆寫儲存</td>
+            </tr>
+            <tr>
+              <th scope="row">適用情境</th>
+              <td>影片庫（順暢跳轉播放）、自炊／掃描電子書與漫畫（PDF / ZIP / CBZ）、生成式 AI 圖片與照片保管庫、平時不動的大容量備份、256/512 GB 筆電追求 0 位元組 SSD 消耗與鎖定後零明文殘留</td>
+              <td>日常開啟編輯與覆寫的文件（Office / PDF / 專案檔）、離線攜帶、免額外驅動的公司電腦</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>猶豫時的推薦用法（雙保管庫分工＋大量上傳秘訣）</strong>
+        <ul>
+          <li><strong>依用途區分為兩個保管庫並用：</strong>「日常・常編輯文件」選<strong>標準模式</strong>（本機快取讀寫如 SSD 般快速，覆寫 16 MB 以上無限制），「影片・自炊電子書・平時不動的備份」選<strong>虛擬 USB 磁碟機（<code>Z:</code>）</strong>（開啟數十 GB 仍為 0 位元組 SSD 消耗，鎖定後零解密快取殘留）是最順手的組合（※各保管庫主金鑰彼此獨立，跨保管庫搬移會觸發重新加密傳輸，同類資料建議放同一個保管庫內以資料夾整理）。</li>
+          <li><strong>大量檔案一次上傳直連「CryptDrive 檔案總管」最速最穩：</strong>批量備份數百本自炊書、影片或圖片時，與其透過 <code>Z:</code> 或整合資料夾複製，<strong>直接拖放（或貼上）到 CryptDrive 專用檔案總管</strong>能以最多 6 並行檢查目標現有資料夾、不造成本機 SSD 重複寫入，也免受 Windows 檔案總管圖示讀取或 Windows Defender 掃描回讀干擾。</li>
+        </ul>
+      </div>
+
+      <h2>3. 1 分鐘啟用虛擬 USB 磁碟機（免重新啟動電腦）</h2>
+      <ol>
+        <li><strong>安裝開源 Dokan Library v2：</strong>前往 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> 發行頁頂端 <code>Assets</code> 下載並執行 <code>DokanSetup.exe</code>。無須重開機，CryptDrive 約 2 秒內會自動偵測。</li>
+        <li><strong>為保管庫選擇掛載模式：</strong>在 CryptDrive 開啟目標保管庫設定，選擇<strong>虛擬 USB 磁碟機（D:–Z:）</strong>並指定代號（如 <code>Z:</code>）。</li>
+        <li><strong>解鎖掛載：</strong>輸入密碼解鎖後，<code>Z:</code> 立即出現在檔案總管左側欄「本機」外（既有 Cryptomator Vault Format 8 / <code>SIV_GCM</code> 保管庫免轉換直開）。</li>
+        <li><strong>流暢使用與一鍵鎖定：</strong>大影片播放與檔案整理全程 0 位元組佔用本機 SSD；離席或分享畫面時一鍵鎖定即可立刻卸載隱藏。</li>
+      </ol>
+
+      <h2>4. 技術邊界與注意事項</h2>
+      <div class="warn">
+        <strong>先掌握規格邊界再挑選模式</strong>
+        <ul>
+          <li><strong>不支援 &gt; 16 MB 局部覆寫／回退寫入：</strong>影片剪輯軟體直接輸出到 <code>Z:</code> 會回傳不支援錯誤；請先匯出至本機資料夾，再複製到 <code>Z:</code> 或拖曳進 CryptDrive 專屬檔案總管。</li>
+          <li><strong>開啟資料夾時覆寫複製顯示「使用中的資料夾／檔案」提示：</strong>如果在檔案總管中開啟著虛擬 USB 磁碟機上的資料夾（特別是包含大型 <code>.exe</code> / <code>.msi</code> 安裝程式等的資料夾）並向其中覆寫複製檔案，可能會與 Windows Defender 掃描或檔案總管圖示讀取重疊，暫時顯示「使用中的資料夾／檔案」提示。等待數秒至數十秒後按下對話方塊中的<strong>「重試」</strong>，或先關閉目標資料夾再複製，即可順利完成。</li>
+          <li><strong>DLL 劫持防護與 LGPL 分離：</strong>CryptDrive 不內含 Dokan，僅從 <code>System32</code> 固定路徑載入使用者另行安裝的 <code>dokan2.dll</code>。</li>
+          <li><strong>相容 Cryptomator Vault Format 8（<code>SIV_GCM</code>）：</strong>可與手機及 Mac 的 Cryptomator 1.7+ 雙向互通（不支援舊版 <code>SIV_CTRMAC</code>）。</li>
+          <li><strong>僅支援 Windows 11 與 Google 雲端硬碟：</strong>受 Google Drive API 每日 750 GB 上傳上限約束，觸發後約 24 小時可續傳。</li>
+        </ul>
+      </div>
+
+      <h2>常見問題</h2>
+      <h3>安裝 Dokan Library v2 後需要重新啟動電腦嗎？</h3>
+      <p>不需要。執行 <code>DokanSetup.exe</code> 後約 2 秒內 CryptDrive 就會自動偵測。</p>
+      <h3>不同保管庫可以混用虛擬 USB 模式與標準模式嗎？</h3>
+      <p>可以。掛載方式依保管庫個別設定，影音庫用 <code>Z:</code> 零佔用、文件庫用免驅動標準模式，互不衝突。</p>
+      <h3>還需要電腦版 Google 雲端硬碟或 WinFsp 嗎？</h3>
+      <p>皆不需要。CryptDrive 直接連線至 Google Drive API v3。</p>
+
+      <section class="cta-box">
+        <h2>先下載免費體驗版試用</h2>
+        <p>前往 Microsoft Store 免費下載，點擊「免設定試用示範保管庫」（密碼 <code>demo</code>）即可免金鑰、免登入體驗真實加密檔案。使用個人保管庫只需 App 內一次性買斷，無訂閱費。</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>免費下載（體驗版）</span>
+            <img data-store-badge src="../assets/badges/ms-store-zh-Hant-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>相關指南</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">返回 CryptDrive 活用指南目錄</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">免 WinFsp 與同步應用程式在 Windows 使用 Cryptomator 保管庫</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Windows 適用 Google 雲端硬碟加密軟體比較</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">釋放被生成 AI 圖片與大影片佔滿的 SSD 的加密保管庫工作流</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">支援與疑難排解（Dokan 安裝與 > 16 MB 儲存說明）</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= KO ================= -->
+  <div data-pane="ko" lang="ko">
+    <nav class="breadcrumb" aria-label="탐색 경로">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive 홈</a> &gt; <a href="./index.html" data-nav-page="./index.html">활용 가이드 목록</a> &gt; <span aria-current="page">암호화된 Google 드라이브를 로컬 SSD 0바이트 가상 USB 드라이브(D:/Z:)로 마운트하기</span>
+    </nav>
+    <article>
+      <h1>Windows 11에서 암호화된 Google 드라이브를 로컬 SSD 0바이트 가상 USB 드라이브(D:/Z:)로 마운트하는 방법</h1>
+      <div class="meta">업데이트: 2026년 12월 18일 · 읽기 시간: 약 4분 · 개발자: hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>핵심 요약 (3줄 정리)</strong>
+        <ul>
+          <li>CryptDrive는 보관함별로 <strong>가상 USB 드라이브(D:–Z:) 모드</strong>(로컬 SSD 파일 소비 0바이트)와 드라이버가 필요 없는 <strong>표준 모드</strong>(Windows 11 기본 Cloud Files API)를 자유롭게 선택할 수 있습니다.</li>
+          <li>가상 USB 모드는 별도 설치하는 오픈소스 <code>Dokan</code> Library v2와 함께 RAM에서 32 KiB 청크를 실시간 복호화해 256GB/512GB 노트북 SSD를 쓰지 않고도 대용량 동영상 시크 재생과 사진·압축 파일 열람이 가능합니다.</li>
+          <li>16 MB 이하 파일은 RAM에서 직접 편집·저장할 수 있으며, 16 MB 초과 새 복사는 스트리밍 암호화 업로드됩니다(16 MB 초과 부분 덮어쓰기·역방향 시크 저장은 로컬에 먼저 내보낸 뒤 복사).</li>
+        </ul>
+      </div>
+
+      <h2>1. 256GB / 512GB 노트북 SSD가 클라우드 동기화 캐시로 금방 차는 이유</h2>
+      <p>Google 드라이브 2TB 이상 요금제를 써도 기존 동기화 앱이나 캐시형 마운터는 대용량 동영상을 열거나 압축 파일을 옮길 때마다 내장 SSD에 임시 캐시를 쌓아 용량과 수명을 소모합니다.</p>
+      <p>CryptDrive의 <strong>가상 USB 드라이브(D:–Z:) 모드</strong>는 Google Drive API v3에서 필요한 32 KiB 암호 청크만 가져와 RAM에서 즉시 복호화하고, 탐색기 왼쪽 사이드바 ‘내 PC’ 밖에 외장 USB처럼 표시합니다. 파일 본체의 로컬 SSD 소비는 <strong>0바이트</strong>입니다(설정·로그·암호화 검색 색인 등 소량의 관리 데이터만 로컬 저장).</p>
+
+      <h2>2. 가상 USB 드라이브 모드 vs 표준 모드(Cloud Files API) 비교</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="가상 USB 드라이브 모드와 표준 모드 비교표">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">항목</th>
+              <th scope="col">가상 USB 드라이브 모드(D:–Z:)</th>
+              <th scope="col">표준 모드(기본 · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">추가 드라이버·권한</th>
+              <td>오픈소스 <code>Dokan</code> Library v2 별도 설치(재부팅 불필요·약 2초 내 자동 감지)</td>
+              <td><strong>완전 불필요</strong>(Windows 11 기본 <code>cldapi.dll</code>·관리자 권한 불필요)</td>
+            </tr>
+            <tr>
+              <th scope="row">로컬 SSD 파일 소비</th>
+              <td><strong>0바이트</strong>(RAM 32 KiB 실시간 복호화·로컬 캐시 없음)</td>
+              <td>열거나 고정한 파일만 유지(우클릭 ‘공간 확보’로 언제든 해제)</td>
+            </tr>
+            <tr>
+              <th scope="row">탐색기 표시</th>
+              <td>왼쪽 사이드바 ‘내 PC’ 밖 외장 USB 드라이브 문자(<code>D:</code>–<code>Z:</code>)</td>
+              <td>탐색 창에 기본 <code>☁</code> / <code>✓</code> 상태 아이콘 폴더로 통합</td>
+            </tr>
+            <tr>
+              <th scope="row">편집·대용량 쓰기</th>
+              <td>16 MB 이하 RAM 직접 편집 / 16 MB 초과 새 복사 스트리밍 전송(16 MB 초과 부분 덮어쓰기 미지원)</td>
+              <td>오프라인 편집 및 임의 크기 덮어쓰기 저장 지원</td>
+            </tr>
+            <tr>
+              <th scope="row">추천 용도</th>
+              <td>동영상 라이브러리(시크 재생), 직접 스캔한 전자책·만화(PDF / ZIP / CBZ), 생성형 AI 이미지·사진 보관함, 평소 건드리지 않는 대용량 백업, 256/512GB 노트북에서 SSD 사용 0바이트·복호화 잔류 제로가 필요한 데이터</td>
+              <td>일상적으로 열어 편집·덮어쓰기 하는 문서(Office / PDF / 작업 파일), 오프라인 휴대, 추가 드라이버를 깔 수 없는 회사 PC</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>고민될 때의 추천 운영법(보관함 2개 병행 + 대량 업로드 팁)</strong>
+        <ul>
+          <li><strong>용도별로 보관함을 2개 나눠 동시에 사용:</strong> ‘일상·편집 문서용’은 <strong>표준 모드</strong>(로컬 캐시로 빠른 읽기·쓰기 및 16 MB 초과 덮어쓰기 제한 없음), ‘동영상·직접 스캔한 전자책·장기 백업용’은 <strong>가상 USB 드라이브(<code>Z:</code>)</strong>(수십 GB를 열어도 SSD 소비 0바이트 및 잠금 후 복호화 캐시 잔류 제로)로 분리해 함께 쓰면 가장 쾌적합니다(※ 보관함마다 마스터 키가 독립되어 있어 서로 다른 보관함 간 이동 시 재암호화 전송이 발생하므로, 같은 용도의 데이터는 한 보관함 안에서 폴더로 정리하세요).</li>
+          <li><strong>수백 개 파일 대량 업로드는 ‘CryptDrive 전용 탐색기’ 직결이 최속:</strong> 대량의 스캔 전자책·동영상·이미지를 한꺼번에 올릴 때는 <code>Z:</code>나 통합 폴더 경유보다 <strong>CryptDrive 탐색기로 직접 드래그 앤 드롭(또는 붙여넣기)</strong>하는 편이 대상 기존 폴더를 최대 6개 병렬로 확인하고 로컬 SSD 이중 쓰기를 피하며, Windows 탐색기 아이콘 읽기나 Windows Defender 검사 재읽기 방해도 없어 가장 빠르고 안정적입니다.</li>
+        </ul>
+      </div>
+
+      <h2>3. 1분 만에 가상 USB 드라이브 설정하기 (재부팅 불필요)</h2>
+      <ol>
+        <li><strong>오픈소스 Dokan Library v2 설치:</strong> <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> 릴리스 페이지 상단 <code>Assets</code>에서 <code>DokanSetup.exe</code>를 받아 설치합니다. 재부팅 없이 약 2초 내에 CryptDrive가 자동 감지합니다.</li>
+        <li><strong>보관함 마운트 방식 선택:</strong> CryptDrive 보관함 카드의 설정에서 <strong>가상 USB 드라이브(D:–Z:)</strong>와 원하는 드라이브 문자(예: <code>Z:</code>)를 선택합니다.</li>
+        <li><strong>잠금 해제:</strong> 비밀번호를 입력하면 탐색기 왼쪽 사이드바 ‘내 PC’ 밖에 <code>Z:</code>가 마운트됩니다(기존 Cryptomator Vault Format 8 / <code>SIV_GCM</code> 보관함도 변환 없이 호환).</li>
+        <li><strong>0바이트 재생·정리 및 1클릭 잠금:</strong> 동영상 시크 재생과 폴더 정리를 SSD 소비 없이 사용하고, 자리 비움·화면 공유 시 1클릭으로 즉시 잠그고 숨깁니다.</li>
+      </ol>
+
+      <h2>4. 도입 전 알아둘 기술적 경계와 주의사항</h2>
+      <div class="warn">
+        <strong>정확한 사양을 확인하고 용도에 맞게 선택하세요</strong>
+        <ul>
+          <li><strong>16 MB 초과 부분 덮어쓰기·역방향 시크 저장 미지원:</strong> 동영상 렌더링을 <code>Z:</code>로 직접 내보내면 오류가 발생합니다. 로컬 PC 폴더에 먼저 저장한 뒤 <code>Z:</code>로 복사하거나 CryptDrive 전용 탐색기로 드래그하세요.</li>
+          <li><strong>폴더를 열어 둔 채 덮어쓰기 복사 시 ‘사용 중인 폴더/파일’ 표시:</strong> 가상 USB 드라이브의 폴더(특히 대용량 <code>.exe</code> / <code>.msi</code> 설치 파일 등이 포함된 폴더)를 파일 탐색기에서 열어 둔 채 파일을 덮어쓰기 복사하면 Windows Defender 검사나 탐색기의 아이콘 읽기와 겹쳐 일시적으로 ‘사용 중인 폴더/파일’이 표시될 수 있습니다. 몇 초~수십 초 기다린 뒤 대화 상자의 <strong>‘다시 시도’</strong>를 클릭하거나 대상 폴더를 닫고 복사하면 그대로 완료됩니다.</li>
+          <li><strong>DLL 하이재킹 방지 및 LGPL 분리:</strong> CryptDrive는 Dokan을 번들하지 않으며 <code>System32</code> 고정 경로의 <code>dokan2.dll</code>만 안전하게 로드합니다.</li>
+          <li><strong>Cryptomator Vault Format 8(<code>SIV_GCM</code>) 호환:</strong> macOS·iOS·Android용 Cryptomator 1.7+와 양방향 호환됩니다(구형 <code>SIV_CTRMAC</code> 미지원).</li>
+          <li><strong>Windows 11 · Google 드라이브 전용:</strong> Google Drive API 일일 750 GB 업로드 한도 도달 시 약 24시간 뒤 재개할 수 있습니다.</li>
+        </ul>
+      </div>
+
+      <h2>자주 묻는 질문</h2>
+      <h3>Dokan Library v2 설치 후 PC를 재부팅해야 하나요?</h3>
+      <p>아니요. <code>DokanSetup.exe</code> 설치 후 재부팅 없이 약 2초 안에 CryptDrive가 자동 인식합니다.</p>
+      <h3>보관함마다 가상 USB 모드와 표준 모드를 섞어 쓸 수 있나요?</h3>
+      <p>네. 미디어 보관함은 <code>Z:</code>(0바이트 SSD), 문서 보관함은 드라이버 없는 표준 모드로 보관함별 개별 설정이 가능합니다.</p>
+      <h3>데스크톱용 Google 드라이브나 WinFsp가 필요한가요?</h3>
+      <p>둘 다 필요 없습니다. CryptDrive가 Google Drive API v3에 직접 연결합니다.</p>
+
+      <section class="cta-box">
+        <h2>무료 체험판으로 먼저 확인해 보세요</h2>
+        <p>Microsoft Store에서 무료로 다운로드한 뒤 ‘설정 없이 데모 보관함 체험하기’(비밀번호 <code>demo</code>)로 키나 로그인 없이 실제 암호화 파일을 체험할 수 있습니다. 개인 보관함은 앱 내 1회 구매(구독 없음)로 무제한 이용 가능합니다.</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>무료 다운로드(체험판)</span>
+            <img data-store-badge src="../assets/badges/ms-store-ko-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>관련 가이드</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">CryptDrive 활용 가이드 목록으로 돌아가기</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">WinFsp·동기화 앱 없이 Windows에서 Cryptomator 보관함 사용하는 방법</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Windows용 Google 드라이브 암호화 소프트웨어 비교</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">생성 AI 이미지·대용량 동영상으로 가득 찬 SSD를 비우는 워크플로</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">지원 및 문제 해결(Dokan 설치·16 MB 초과 저장 안내)</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= ES ================= -->
+  <div data-pane="es" lang="es">
+    <nav class="breadcrumb" aria-label="Ruta de navegación">
+      <a href="../index.html" data-nav-page="../index.html">Inicio de CryptDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guías</a> &gt; <span aria-current="page">Montar Google Drive cifrado como unidad USB virtual (D:/Z:) con 0 bytes en SSD</span>
+    </nav>
+    <article>
+      <h1>Cómo montar Google Drive cifrado como unidad USB virtual (D:/Z:) con 0 bytes en tu SSD en Windows 11</h1>
+      <div class="meta">Actualizado: 18 de diciembre de 2026 · Lectura: ~4 min · Desarrollador: hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>Resumen clave (TL;DR)</strong>
+        <ul>
+          <li>CryptDrive permite elegir por bóveda entre el <strong>modo Unidad USB virtual (D:–Z:)</strong> (0 bytes de consumo de archivos en el SSD local) y el <strong>modo Estándar sin controladores</strong> (Cloud Files API nativa de Windows 11).</li>
+          <li>El modo USB virtual utiliza la biblioteca de código abierto <code>Dokan</code> Library v2 instalada por separado y descifra bloques de 32 KiB en RAM en tiempo real para buscar suavemente en videos grandes sin llenar tu SSD de 256/512 GB.</li>
+          <li>Los archivos &le; 16 MB se editan y guardan directamente en RAM y las copias nuevas &gt; 16 MB se suben por flujo (para sobrescrituras parciales &gt; 16 MB, exporta primero en local y luego copia).</li>
+        </ul>
+      </div>
+
+      <h2>1. Por qué los SSD de 256/512 GB se llenan con cachés de sincronización</h2>
+      <p>Incluso con 2 TB en Google Drive, las apps de sincronización tradicionales escriben cachés locales en el SSD interno cada vez que abres videos grandes o archivos pesados.</p>
+      <p>El <strong>modo Unidad USB virtual (D:–Z:)</strong> descarga solo los bloques cifrados de 32 KiB necesarios desde Google Drive API v3 y los descifra en RAM, montando la bóveda fuera de «Este equipo» como una unidad USB externa con <strong>0 bytes de archivos en el SSD local</strong> (solo pequeños metadatos como registros e índice cifrado permanecen en el PC).</p>
+
+      <h2>2. Modo Unidad USB virtual vs. Modo Estándar sin controladores</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Comparación entre modo Unidad USB virtual y modo Estándar">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Característica</th>
+              <th scope="col">Unidad USB virtual (D:–Z:)</th>
+              <th scope="col">Modo Estándar (Predeterminado · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Controlador / Permisos</th>
+              <td><code>Dokan</code> Library v2 open-source instalado aparte (sin reiniciar; detección en ~2 s)</td>
+              <td><strong>Ninguno</strong> (<code>cldapi.dll</code> nativa de Windows 11; sin permisos de admin)</td>
+            </tr>
+            <tr>
+              <th scope="row">Uso de SSD local</th>
+              <td><strong>0 bytes</strong> (descifrado en RAM por bloques de 32 KiB)</td>
+              <td>Solo archivos abiertos/fijados (libera espacio con clic derecho)</td>
+            </tr>
+            <tr>
+              <th scope="row">Vista en Explorador</th>
+              <td>Unidad externa estilo USB (<code>D:</code>–<code>Z:</code>) fuera de «Este equipo»</td>
+              <td>Carpeta integrada con iconos nativos <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Edición y escritura</th>
+              <td>Edición directa en RAM &le; 16 MB; copia nueva &gt; 16 MB en flujo (sin sobrescritura parcial &gt; 16 MB)</td>
+              <td>Edición sin conexión y sobrescritura de cualquier tamaño</td>
+            </tr>
+            <tr>
+              <th scope="row">Ideal para</th>
+              <td>Videotecas (avance rápido fluido), libros electrónicos y cómics escaneados (PDF / ZIP / CBZ), archivos de imágenes de IA y fotos, copias de seguridad frías y portátiles de 256/512 GB con 0 bytes en SSD y cero caché residual</td>
+              <td>Documentos diarios que editas y sobrescribes (Office / PDF / proyectos), acceso sin conexión y PCs de trabajo sin controladores extra</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>Flujo recomendado si dudas (2 bóvedas en paralelo + truco de subida masiva)</strong>
+        <ul>
+          <li><strong>Separa en dos bóvedas según el uso:</strong> Usa <strong>Modo Estándar</strong> para documentos y proyectos que editas a diario (caché SSD veloz y sobrescritura &gt; 16 MB sin límites) y <strong>Unidad USB virtual (<code>Z:</code>)</strong> para vídeos, libros electrónicos escaneados y copias de seguridad poco modificadas (0 bytes de SSD incluso con decenas de GB y sin restos descifrados tras bloquear). (Cada bóveda usa su propia clave maestra, así que mover entre dos bóvedas implica descifrar y recifrar; organiza los archivos relacionados en carpetas dentro de una misma bóveda.)</li>
+          <li><strong>Para subidas masivas, usa directamente el Explorador integrado de CryptDrive:</strong> Al respaldar cientos de libros, vídeos o fotos de golpe, <strong>arrastra y suelta (o pega) directamente en el Explorador de CryptDrive</strong> en vez de copiar por <code>Z:</code> o la carpeta integrada: comprueba las carpetas de destino existentes en paralelo (hasta 6 a la vez) sin doble escritura en SSD y evita interrupciones por lectura de iconos del Explorador o análisis de Windows Defender.</li>
+        </ul>
+      </div>
+
+      <h2>3. Configuración en menos de 1 minuto (sin reiniciar)</h2>
+      <ol>
+        <li><strong>Instala Dokan Library v2:</strong> Descarga y ejecuta <code>DokanSetup.exe</code> desde <code>Assets</code> en la parte superior de <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. Sin reiniciar: CryptDrive lo detecta en ~2 segundos.</li>
+        <li><strong>Elige el modo por bóveda:</strong> Abre la configuración de tu bóveda en CryptDrive y selecciona <strong>Unidad USB virtual (D:–Z:)</strong> y una letra (p. ej. <code>Z:</code>).</li>
+        <li><strong>Desbloquea la bóveda:</strong> Introduce tu contraseña para montar <code>Z:</code> fuera de «Este equipo» (compatible sin conversión con Cryptomator Vault Format 8 / <code>SIV_GCM</code>).</li>
+        <li><strong>Usa y bloquea en 1 clic:</strong> Reproduce videos y organiza archivos con 0 bytes en SSD; bloquea con 1 clic antes de compartir pantalla.</li>
+      </ol>
+
+      <h2>4. Límites técnicos y notas importantes</h2>
+      <div class="warn">
+        <strong>Conoce los límites exactos de cada modo</strong>
+        <ul>
+          <li><strong>Sobrescritura parcial &gt; 16 MB no admitida:</strong> Exporta renderizados de video grandes primero a una carpeta local del PC y luego cópialos a <code>Z:</code> o al Explorador integrado.</li>
+          <li><strong>Aviso «Carpeta/Archivo en uso» al sobrescribir con la carpeta abierta:</strong> Si sobrescribes archivos en una carpeta de la Unidad USB virtual (especialmente si contiene instaladores grandes <code>.exe</code> / <code>.msi</code>) mientras está abierta en el Explorador de archivos, el análisis de Windows Defender o la lectura de iconos del Explorador puede mostrar temporalmente «Carpeta/Archivo en uso». Espera unos segundos (hasta unas decenas de segundos para instaladores grandes) y pulsa <strong>Reintentar</strong> en el cuadro de diálogo, o cierra la carpeta de destino antes de copiar para completar la operación sin problemas.</li>
+          <li><strong>Protección contra secuestro de DLL y separación LGPL:</strong> CryptDrive no empaqueta Dokan y carga <code>dokan2.dll</code> únicamente desde <code>System32</code>.</li>
+          <li><strong>Compatible con Cryptomator Vault Format 8 (<code>SIV_GCM</code>):</strong> Interoperable con Cryptomator 1.7+ en móvil y Mac (no admite <code>SIV_CTRMAC</code>).</li>
+          <li><strong>Solo Windows 11 y Google Drive:</strong> El límite diario de subida de Google Drive API es de 750 GB (se reanuda tras ~24 h).</li>
+        </ul>
+      </div>
+
+      <h2>Preguntas frecuentes</h2>
+      <h3>¿Necesito reiniciar Windows tras instalar Dokan Library v2?</h3>
+      <p>No. CryptDrive detecta <code>DokanSetup.exe</code> automáticamente en ~2 segundos sin reiniciar.</p>
+      <h3>¿Puedo combinar ambos modos en distintas bóvedas?</h3>
+      <p>Sí, el modo se elige de forma independiente para cada bóveda.</p>
+      <h3>¿Necesito Google Drive para ordenadores o WinFsp?</h3>
+      <p>Ninguno. CryptDrive se conecta directamente a Google Drive API v3.</p>
+
+      <section class="cta-box">
+        <h2>Prueba primero la bóveda de demostración gratis</h2>
+        <p>Descarga CryptDrive gratis en Microsoft Store y pulsa «Probar demo» (contraseña <code>demo</code>) sin clave API ni inicio de sesión en Google. Pago único dentro de la app sin suscripciones.</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>Descarga gratuita (Prueba)</span>
+            <img data-store-badge src="../assets/badges/ms-store-es-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>Guías relacionadas</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">Volver a todas las guías de CryptDrive</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">Cómo usar bóvedas de Cryptomator en Windows sin WinFsp ni apps de sincronización</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Comparativa de software de cifrado para Google Drive en Windows</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">Flujo de bóveda cifrada para liberar un SSD lleno de imágenes de IA y videos</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">Soporte y solución de problemas (Dokan y guardado > 16 MB)</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= PT-BR ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+    <nav class="breadcrumb" aria-label="Navegação estrutural">
+      <a href="../index.html" data-nav-page="../index.html">Início do CryptDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guias</a> &gt; <span aria-current="page">Montar Google Drive criptografado como unidade USB virtual (D:/Z:) com 0 bytes no SSD</span>
+    </nav>
+    <article>
+      <h1>Como montar o Google Drive criptografado como unidade USB virtual (D:/Z:) usando 0 bytes do SSD no Windows 11</h1>
+      <div class="meta">Atualizado em: 18 de dezembro de 2026 · Leitura: ~4 min · Desenvolvedor: hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>Resumo principal (TL;DR)</strong>
+        <ul>
+          <li>O CryptDrive permite escolher por cofre entre o <strong>modo Unidade USB Virtual (D:–Z:)</strong> (0 bytes de uso de arquivos no SSD local) e o <strong>modo Padrão sem drivers</strong> (Cloud Files API nativa do Windows 11).</li>
+          <li>O modo USB Virtual usa a biblioteca open-source <code>Dokan</code> Library v2 instalada separadamente, descriptografando blocos de 32 KiB na RAM em tempo real para avançar vídeos grandes sem lotar SSDs de 256/512 GB.</li>
+          <li>Arquivos &le; 16 MB são editados e salvos direto na RAM, e novas cópias &gt; 16 MB são enviadas em streaming (para sobrescritas parciais &gt; 16 MB, salve localmente primeiro e depois copie).</li>
+        </ul>
+      </div>
+
+      <h2>1. Por que SSDs de 256/512 GB lotam com caches de sincronização</h2>
+      <p>Mesmo com 2 TB no Google Drive, clientes de sincronização tradicionais gravam caches locais no SSD interno ao abrir vídeos grandes ou mover arquivos pesados.</p>
+      <p>O <strong>modo Unidade USB Virtual (D:–Z:)</strong> busca sob demanda apenas os blocos de 32 KiB necessários via Google Drive API v3 e descriptografa na RAM, montando o cofre fora de “Este Computador” como um disco USB externo com <strong>0 bytes de arquivos no SSD local</strong>.</p>
+
+      <h2>2. Modo Unidade USB Virtual vs. Modo Padrão sem drivers</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Comparação entre Unidade USB Virtual e Modo Padrão">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Recurso</th>
+              <th scope="col">Unidade USB Virtual (D:–Z:)</th>
+              <th scope="col">Modo Padrão (Padrão · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Driver / Permissões</th>
+              <td><code>Dokan</code> Library v2 open-source instalado à parte (sem reiniciar; detectado em ~2 s)</td>
+              <td><strong>Nenhum</strong> (<code>cldapi.dll</code> nativa do Windows 11; sem admin)</td>
+            </tr>
+            <tr>
+              <th scope="row">Uso de SSD local</th>
+              <td><strong>0 bytes</strong> (descriptografia em RAM de 32 KiB)</td>
+              <td>Apenas arquivos abertos/fixados (libere espaço com botão direito)</td>
+            </tr>
+            <tr>
+              <th scope="row">Exibição no Explorador</th>
+              <td>Unidade estilo USB (<code>D:</code>–<code>Z:</code>) fora de “Este Computador”</td>
+              <td>Pasta integrada com ícones nativos <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Edição e gravação</th>
+              <td>Edição direta na RAM &le; 16 MB; novas cópias &gt; 16 MB em streaming (sem sobrescrita parcial &gt; 16 MB)</td>
+              <td>Edição offline e sobrescrita de qualquer tamanho</td>
+            </tr>
+            <tr>
+              <th scope="row">Indicado para</th>
+              <td>Videotecas (avanço fluido), e-books e mangás digitalizados/escaneados (PDF / ZIP / CBZ), acervos de imagens de IA e fotos, backups frios e notebooks de 256/512 GB buscando 0 bytes no SSD e zero sobra descriptografada</td>
+              <td>Documentos editados diariamente (Office / PDF / projetos), uso offline em viagem e PCs corporativos sem drivers extras</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>Fluxo recomendado na dúvida (2 cofres separados + dica de envio em massa)</strong>
+        <ul>
+          <li><strong>Divida em dois cofres por finalidade e use ambos juntos:</strong> Deixe documentos e projetos do dia a dia no <strong>Modo Padrão</strong> (cache local rápido e sobrescritas acima de 16 MB sem limites) e vídeos, e-books digitalizados e backups raramente alterados na <strong>Unidade USB Virtual (<code>Z:</code>)</strong> (0 bytes no SSD mesmo abrindo dezenas de GB e zero cache descriptografado ao bloquear). (Cada cofre possui chave mestra própria, portanto mover entre cofres exige descriptografar e recriptografar; organize itens relacionados em pastas no mesmo cofre.)</li>
+          <li><strong>Para envios em massa, vá direto no Explorador do CryptDrive:</strong> Ao enviar centenas de e-books, vídeos ou imagens de uma vez, <strong>arraste e solte (ou cole) diretamente no Explorador integrado do CryptDrive</strong> em vez de copiar por <code>Z:</code> ou pela pasta integrada: verifica as pastas de destino existentes em paralelo (até 6 por vez) sem gravação dupla no SSD e evita leituras de ícones do Explorador do Windows ou varreduras do Windows Defender no meio da transferência.</li>
+        </ul>
+      </div>
+
+      <h2>3. Configuração em menos de 1 minuto (sem reiniciar o PC)</h2>
+      <ol>
+        <li><strong>Instale o Dokan Library v2:</strong> Baixe e execute <code>DokanSetup.exe</code> na seção superior <code>Assets</code> de <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. Não exige reinicialização; o CryptDrive detecta em ~2 segundos.</li>
+        <li><strong>Escolha o modo no cofre:</strong> Nas configurações do cofre no CryptDrive, selecione <strong>Unidade USB Virtual (D:–Z:)</strong> e uma letra (ex.: <code>Z:</code>).</li>
+        <li><strong>Desbloqueie o cofre:</strong> Digite sua senha para montar <code>Z:</code> fora de “Este Computador” (compatível sem conversão com Cryptomator Vault Format 8 / <code>SIV_GCM</code>).</li>
+        <li><strong>Use e bloqueie em 1 clique:</strong> Assista vídeos e organize arquivos com 0 bytes no SSD; bloqueie em 1 clique antes de compartilhar a tela.</li>
+      </ol>
+
+      <h2>4. Limites técnicos e observações importantes</h2>
+      <div class="warn">
+        <strong>Entenda os limites exatos de cada modo</strong>
+        <ul>
+          <li><strong>Sobrescrita parcial &gt; 16 MB não suportada:</strong> Exporte renderizações grandes de vídeo primeiro para uma pasta local e depois copie para <code>Z:</code> ou para o Explorador integrado.</li>
+          <li><strong>Aviso “Pasta/Arquivo em uso” ao sobrescrever com a pasta aberta:</strong> Ao sobrescrever arquivos em uma pasta da Unidade USB Virtual (especialmente pastas com instaladores grandes <code>.exe</code> / <code>.msi</code>) enquanto ela estiver aberta no Explorador de Arquivos, a verificação do Windows Defender ou a leitura de ícones do Explorador pode exibir temporariamente “Pasta/Arquivo em uso”. Aguarde alguns segundos (ou dezenas de segundos para instaladores grandes) e clique em <strong>Tentar novamente</strong> na caixa de diálogo, ou feche a pasta de destino antes de copiar para concluir normalmente.</li>
+          <li><strong>Proteção contra sequestro de DLL e separação LGPL:</strong> O CryptDrive não embute o Dokan e carrega <code>dokan2.dll</code> estritamente de <code>System32</code>.</li>
+          <li><strong>Compatível com Cryptomator Vault Format 8 (<code>SIV_GCM</code>):</strong> Interoperável com Cryptomator 1.7+ no celular e Mac (<code>SIV_CTRMAC</code> legado não suportado).</li>
+          <li><strong>Somente Windows 11 e Google Drive:</strong> Limite diário de 750 GB da Google Drive API (retoma após ~24 h).</li>
+        </ul>
+      </div>
+
+      <h2>Perguntas frequentes</h2>
+      <h3>Preciso reiniciar o PC após instalar o Dokan Library v2?</h3>
+      <p>Não. O CryptDrive detecta automaticamente em ~2 segundos sem reiniciar.</p>
+      <h3>Posso usar os dois modos em cofres diferentes?</h3>
+      <p>Sim, cada cofre tem sua própria configuração de montagem.</p>
+      <h3>Preciso do Google Drive para computador ou WinFsp?</h3>
+      <p>Não. O CryptDrive se conecta diretamente à Google Drive API v3.</p>
+
+      <section class="cta-box">
+        <h2>Teste grátis no Cofre de Demonstração</h2>
+        <p>Baixe grátis na Microsoft Store e clique em “Testar demonstração” (senha <code>demo</code>) sem chave API nem login Google. Licença vitalícia única no app, sem mensalidades.</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>Download gratuito (Teste)</span>
+            <img data-store-badge src="../assets/badges/ms-store-pt-BR-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>Guias relacionados</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">Voltar a todos os guias do CryptDrive</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">Como usar cofres do Cryptomator no Windows sem WinFsp nem apps de sincronização</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Comparativo de softwares de criptografia para Google Drive no Windows</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">Fluxo com cofre criptografado para liberar SSD lotado de imagens de IA e vídeos</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">Suporte e solução de problemas (Dokan e erro > 16 MB)</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= FR ================= -->
+  <div data-pane="fr" lang="fr">
+    <nav class="breadcrumb" aria-label="Fil d’Ariane">
+      <a href="../index.html" data-nav-page="../index.html">Accueil CryptDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Monter Google Drive chiffré en lecteur USB virtuel (D:/Z:) à 0 octet sur SSD</span>
+    </nav>
+    <article>
+      <h1>Monter Google Drive chiffré en lecteur USB virtuel (D:/Z:) avec 0 octet sur votre SSD sous Windows 11</h1>
+      <div class="meta">Mis à jour : 18 décembre 2026 · Lecture : ~4 min · Développeur : hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>Points clés (TL;DR)</strong>
+        <ul>
+          <li>CryptDrive permet de choisir par coffre entre le <strong>mode Lecteur USB virtuel (D:–Z:)</strong> (0 octet de fichiers sur le SSD local) et le <strong>mode Standard sans pilote</strong> (Cloud Files API native de Windows 11).</li>
+          <li>Le mode USB virtuel s’appuie sur la bibliothèque open-source <code>Dokan</code> Library v2 installée séparément et déchiffre en RAM par blocs de 32 Kio pour naviguer fluidement dans de grandes vidéos sans saturer un SSD de 256/512 Go.</li>
+          <li>Les fichiers &le; 16 Mo s’éditent directement en RAM et les nouvelles copies &gt; 16 Mo sont envoyées en flux (pour les réécritures partielles &gt; 16 Mo, exportez d’abord en local puis copiez).</li>
+        </ul>
+      </div>
+
+      <h2>1. Pourquoi les SSD 256/512 Go saturent avec les caches de synchronisation</h2>
+      <p>Même avec un forfait Google Drive de 2 To, les clients de synchronisation classiques écrivent des caches locaux sur votre SSD interne dès que vous ouvrez de grosses vidéos ou archives.</p>
+      <p>Le <strong>mode Lecteur USB virtuel (D:–Z:)</strong> ne télécharge que les blocs chiffrés de 32 Kio nécessaires via Google Drive API v3 et les déchiffre en RAM, affichant le coffre hors de « Ce PC » comme un disque USB externe avec <strong>0 octet de fichiers sur le SSD local</strong>.</p>
+
+      <h2>2. Lecteur USB virtuel vs Mode Standard sans pilote</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Comparaison Lecteur USB virtuel et Mode Standard">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Critère</th>
+              <th scope="col">Lecteur USB virtuel (D:–Z:)</th>
+              <th scope="col">Mode Standard (Par défaut · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Pilote / Droits admin</th>
+              <td><code>Dokan</code> Library v2 open-source installé séparément (sans redémarrer ; détecté en ~2 s)</td>
+              <td><strong>Aucun</strong> (<code>cldapi.dll</code> native Windows 11 ; sans droits admin)</td>
+            </tr>
+            <tr>
+              <th scope="row">Espace SSD local</th>
+              <td><strong>0 octet</strong> (déchiffrement en RAM par blocs de 32 Kio)</td>
+              <td>Uniquement les fichiers ouverts/épinglés (clic droit « Libérer de l’espace »)</td>
+            </tr>
+            <tr>
+              <th scope="row">Affichage Explorateur</th>
+              <td>Lettre de lecteur externe (<code>D:</code>–<code>Z:</code>) hors de « Ce PC »</td>
+              <td>Dossier intégré avec icônes natives <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Édition et écriture</th>
+              <td>Édition RAM directe &le; 16 Mo ; nouvelles copies &gt; 16 Mo en flux (pas de réécriture partielle &gt; 16 Mo)</td>
+              <td>Édition hors ligne et réécriture de toute taille</td>
+            </tr>
+            <tr>
+              <th scope="row">Idéal pour</th>
+              <td>Vidéothèques (avance rapide fluide), livres numériques et BD/mangas numérisés (PDF / ZIP / CBZ), archives d’images IA et photos, sauvegardes froides et PC portables 256/512 Go visant 0 octet SSD et zéro cache déchiffré résiduel</td>
+              <td>Documents modifiés au quotidien (Office / PDF / projets), accès hors ligne et PC professionnels sans pilote supplémentaire</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>Organisation recommandée en cas d’hésitation (2 coffres + astuce d’envoi en masse)</strong>
+        <ul>
+          <li><strong>Séparez en deux coffres complémentaires déverrouillés ensemble :</strong> Placez vos documents et projets courants en <strong>Mode Standard</strong> (cache local rapide comme un SSD et réécritures &gt; 16 Mo sans restriction), et vos vidéos, livres numérisés et sauvegardes peu modifiées en <strong>Lecteur USB virtuel (<code>Z:</code>)</strong> (0 octet sur le SSD même pour des dizaines de Go et aucun cache déchiffré après verrouillage). (Chaque coffre ayant sa propre clé maîtresse, déplacer d’un coffre à l’autre impose déchiffrement et rechiffrement : rangez les fichiers d’un même thème en dossiers dans un seul coffre.)</li>
+          <li><strong>Pour les envois en masse, passez directement par l’Explorateur intégré de CryptDrive :</strong> Pour sauvegarder des centaines de livres, vidéos ou images d’un coup, <strong>glissez-déposez (ou collez) directement dans l’Explorateur CryptDrive</strong> plutôt que via <code>Z:</code> ou le dossier intégré : il vérifie les dossiers de destination existants en parallèle (jusqu’à 6 à la fois) sans double écriture SSD et évite les lectures d’icônes de l’Explorateur Windows ainsi que les analyses de Windows Defender en cours d’envoi.</li>
+        </ul>
+      </div>
+
+      <h2>3. Mise en place en 1 minute (sans redémarrer)</h2>
+      <ol>
+        <li><strong>Installez Dokan Library v2 :</strong> Téléchargez et lancez <code>DokanSetup.exe</code> depuis <code>Assets</code> en haut de <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. Sans redémarrage : CryptDrive le détecte en ~2 secondes.</li>
+        <li><strong>Choisissez le mode par coffre :</strong> Ouvrez les paramètres du coffre dans CryptDrive, sélectionnez <strong>Lecteur USB virtuel (D:–Z:)</strong> et une lettre (ex. <code>Z:</code>).</li>
+        <li><strong>Déverrouillez :</strong> Saisissez votre mot de passe pour monter <code>Z:</code> hors de « Ce PC » (compatible sans conversion avec Cryptomator Vault Format 8 / <code>SIV_GCM</code>).</li>
+        <li><strong>Utilisez et verrouillez en 1 clic :</strong> Lisez vos vidéos et classez vos fichiers avec 0 octet sur le SSD ; verrouillez en 1 clic avant un partage d’écran.</li>
+      </ol>
+
+      <h2>4. Limites techniques et points d’attention</h2>
+      <div class="warn">
+        <strong>Connaître les limites exactes de chaque mode</strong>
+        <ul>
+          <li><strong>Réécriture partielle &gt; 16 Mo non prise en charge :</strong> Exportez d’abord les gros rendus vidéo vers un dossier local du PC, puis copiez vers <code>Z:</code> ou l’Explorateur intégré.</li>
+          <li><strong>Message « Dossier/Fichier en cours d’utilisation » lors d’un écrasement dans un dossier ouvert :</strong> Si vous écrasez des fichiers dans un dossier du Lecteur USB virtuel (notamment contenant de volumineux installateurs <code>.exe</code> / <code>.msi</code>) alors qu’il reste ouvert dans l’Explorateur de fichiers, l’analyse de Windows Defender ou la lecture des icônes par l’Explorateur peut afficher temporairement « Dossier/Fichier en cours d’utilisation ». Patientez quelques secondes (jusqu’à quelques dizaines de secondes pour les gros installateurs) puis cliquez sur <strong>Réessayer</strong> dans la boîte de dialogue, ou fermez le dossier de destination avant de copier pour terminer normalement.</li>
+          <li><strong>Protection contre le détournement de DLL et séparation LGPL :</strong> CryptDrive n’embarque pas Dokan et charge <code>dokan2.dll</code> exclusivement depuis <code>System32</code>.</li>
+          <li><strong>Compatible Cryptomator Vault Format 8 (<code>SIV_GCM</code>) :</strong> Utilisable en parallèle avec Cryptomator 1.7+ sur mobile et Mac (<code>SIV_CTRMAC</code> non pris en charge).</li>
+          <li><strong>Windows 11 et Google Drive uniquement :</strong> Limite Google Drive API de 750 Go/jour (reprise après ~24 h).</li>
+        </ul>
+      </div>
+
+      <h2>Questions fréquentes</h2>
+      <h3>Faut-il redémarrer le PC après l’installation de Dokan Library v2 ?</h3>
+      <p>Non. CryptDrive détecte automatiquement Dokan en ~2 secondes sans redémarrage.</p>
+      <h3>Puis-je combiner les deux modes selon les coffres ?</h3>
+      <p>Oui, le mode de montage se règle indépendamment pour chaque coffre.</p>
+      <h3>Ai-je besoin de Google Drive pour ordinateur ou de WinFsp ?</h3>
+      <p>Aucun des deux. CryptDrive communique directement avec Google Drive API v3.</p>
+
+      <section class="cta-box">
+        <h2>Essayez d’abord gratuitement avec le Coffre de démonstration</h2>
+        <p>Téléchargez CryptDrive gratuitement sur le Microsoft Store et cliquez sur « Essayer la démo » (mot de passe <code>demo</code>) sans clé API ni connexion Google. Achat unique dans l’app, sans abonnement.</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>Téléchargement gratuit (Essai)</span>
+            <img data-store-badge src="../assets/badges/ms-store-fr-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>Guides associés</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">Retour à tous les guides CryptDrive</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">Utiliser des coffres Cryptomator sous Windows sans WinFsp ni client de synchronisation</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Comparatif des logiciels de chiffrement Google Drive sur Windows</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">Libérer un SSD saturé d’images IA et de vidéos grâce au chiffrement direct</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">Assistance et dépannage (Dokan et erreur > 16 Mo)</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= DE ================= -->
+  <div data-pane="de" lang="de">
+    <nav class="breadcrumb" aria-label="Brotkrumen-Navigation">
+      <a href="../index.html" data-nav-page="../index.html">CryptDrive Start</a> &gt; <a href="./index.html" data-nav-page="./index.html">Ratgeber</a> &gt; <span aria-current="page">Verschlüsseltes Google Drive als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD-Verbrauch einbinden</span>
+    </nav>
+    <article>
+      <h1>Verschlüsseltes Google Drive unter Windows 11 als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD-Verbrauch einbinden</h1>
+      <div class="meta">Aktualisiert: 18. Dezember 2026 · Lesezeit: ca. 4 Min. · Entwickler: hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>Kurzfassung (TL;DR)</strong>
+        <ul>
+          <li>CryptDrive lässt Sie pro Tresor zwischen dem <strong>Virtuellen USB-Laufwerk-Modus (D:–Z:)</strong> (0 Byte lokaler SSD-Dateiverbrauch) und dem treiberfreien <strong>Standardmodus</strong> (native Windows 11 Cloud Files API) wählen.</li>
+          <li>Der Virtuelle USB-Modus nutzt separat installiertes Open-Source-<code>Dokan</code> Library v2 und entschlüsselt 32-KiB-Blöcke in Echtzeit im RAM — für flüssiges Vorspulen großer Videos ohne 256-/512-GB-SSD-Belastung.</li>
+          <li>Dateien &le; 16 MB werden direkt im RAM bearbeitet und gespeichert; neue Kopien &gt; 16 MB werden per Stream hochgeladen (für Teil-Überschreibungen &gt; 16 MB erst lokal speichern, dann kopieren).</li>
+        </ul>
+      </div>
+
+      <h2>1. Warum 256-/512-GB-Laptop-SSDs durch Cloud-Sync-Caches voll werden</h2>
+      <p>Selbst mit 2 TB Google-Drive-Speicher schreiben klassische Sync-Apps bei großen Videos oder Archiven lokale Zwischenspeicher auf die interne SSD.</p>
+      <p>Der <strong>Virtuelle USB-Laufwerk-Modus (D:–Z:)</strong> lädt über Google Drive API v3 nur die benötigten 32-KiB-Blöcke und entschlüsselt sie im RAM — der Tresor erscheint außerhalb von „Dieser PC“ als externes USB-Laufwerk mit <strong>0 Byte lokalem SSD-Dateiverbrauch</strong>.</p>
+
+      <h2>2. Virtuelles USB-Laufwerk vs. Treiberfreier Standardmodus</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Vergleich Virtuelles USB-Laufwerk und Standardmodus">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Merkmal</th>
+              <th scope="col">Virtuelles USB-Laufwerk (D:–Z:)</th>
+              <th scope="col">Standardmodus (Standard · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Treiber / Adminrechte</th>
+              <td>Separat installiertes Open-Source-<code>Dokan</code> v2 (kein Neustart; Erkennung in ~2 Sek.)</td>
+              <td><strong>Keine</strong> (native Windows 11 <code>cldapi.dll</code>; keine Adminrechte)</td>
+            </tr>
+            <tr>
+              <th scope="row">Lokaler SSD-Verbrauch</th>
+              <td><strong>0 Byte</strong> (32-KiB-RAM-Entschlüsselung ohne lokalen Dateicache)</td>
+              <td>Nur geöffnete/angeheftete Dateien (per Rechtsklick „Speicherplatz freigeben“)</td>
+            </tr>
+            <tr>
+              <th scope="row">Explorer-Anzeige</th>
+              <td>Externer USB-Laufwerksbuchstabe (<code>D:</code>–<code>Z:</code>) außerhalb von „Dieser PC“</td>
+              <td>Integrierter Ordner mit nativen <code>☁</code> / <code>✓</code>-Symbolen</td>
+            </tr>
+            <tr>
+              <th scope="row">Bearbeiten &amp; Schreiben</th>
+              <td>Direktbearbeitung im RAM &le; 16 MB; neue Kopien &gt; 16 MB als Stream (keine Teil-Überschreibung &gt; 16 MB)</td>
+              <td>Offline-Bearbeitung und Überschreiben beliebiger Dateigrößen</td>
+            </tr>
+            <tr>
+              <th scope="row">Ideal für</th>
+              <td>Videotheken (flüssiges Spulen), selbst gescannte E-Books &amp; Comics (PDF / ZIP / CBZ), KI-Bild- &amp; Fotoarchive, selten geänderte Backups sowie 256-/512-GB-Laptops mit 0 Byte SSD-Verbrauch und ohne entschlüsselte Cache-Reste</td>
+              <td>Täglich bearbeitete Dokumente &amp; Projekte (Office / PDF), Offline-Zugriff unterwegs und Firmen-PCs ohne Zusatztreiber</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>Empfohlene Praxis bei Unsicherheit (2-Tresore-Aufteilung + Massen-Upload-Tipp)</strong>
+        <ul>
+          <li><strong>Zwei Tresore nach Einsatzzweck parallel nutzen:</strong> Legen Sie täglich bearbeitete Dokumente in den <strong>Standardmodus</strong> (SSD-schneller Lokalcache und uneingeschränktes Überschreiben &gt; 16 MB) und Videos, gescannte E-Books sowie seltene Backups in das <strong>Virtuelle USB-Laufwerk (<code>Z:</code>)</strong> (0 Byte SSD-Verbrauch selbst bei dutzenden GB und keine entschlüsselten Reste nach dem Sperren). (Da jeder Tresor einen eigenen Master-Key besitzt, erfordert das Verschieben zwischen zwei Tresoren Ent- und Neuverschlüsselung — gruppieren Sie zusammengehörige Daten am besten in Ordnern innerhalb eines Tresors.)</li>
+          <li><strong>Für Massen-Uploads direkt den integrierten CryptDrive-Explorer verwenden:</strong> Beim Sichern hunderter E-Books, Videos oder Bilder auf einmal <strong>ziehen Sie die Dateien direkt per Drag-and-Drop (oder Einfügen) in den CryptDrive-Explorer</strong> statt über <code>Z:</code> oder den integrierten Ordner: vorhandene Zielordner werden parallel geprüft (bis zu 6 gleichzeitig), lokale SSD-Doppelschreibvorgänge entfallen, und Explorer-Symbollesungen sowie Windows-Defender-Scans stören den Transfer nicht.</li>
+        </ul>
+      </div>
+
+      <h2>3. Einrichtung in unter 1 Minute (ohne PC-Neustart)</h2>
+      <ol>
+        <li><strong>Open-Source Dokan Library v2 installieren:</strong> Laden Sie <code>DokanSetup.exe</code> im oberen Bereich <code>Assets</code> auf <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> herunter und führen Sie es aus. Kein Neustart nötig — CryptDrive erkennt es in ~2 Sekunden.</li>
+        <li><strong>Modus pro Tresor wählen:</strong> Öffnen Sie in CryptDrive die Tresor-Einstellungen und wählen Sie <strong>Virtuelles USB-Laufwerk (D:–Z:)</strong> sowie einen Laufwerksbuchstaben (z. B. <code>Z:</code>).</li>
+        <li><strong>Entsperren:</strong> Nach Passworteingabe wird <code>Z:</code> außerhalb von „Dieser PC“ eingebunden (kompatibel ohne Konvertierung mit Cryptomator Vault Format 8 / <code>SIV_GCM</code>).</li>
+        <li><strong>Nutzen &amp; per 1 Klick sperren:</strong> Videos abspielen und Dateien sortieren mit 0 Byte SSD-Verbrauch; vor Bildschirmfreigaben per 1 Klick sofort sperren.</li>
+      </ol>
+
+      <h2>4. Technische Grenzen &amp; wichtige Hinweise</h2>
+      <div class="warn">
+        <strong>Grenzen beider Modi klar im Blick behalten</strong>
+        <ul>
+          <li><strong>Keine Teil-Überschreibung &gt; 16 MB:</strong> Große Video-Exporte zuerst in einen lokalen Ordner speichern und dann auf <code>Z:</code> kopieren oder in den integrierten Explorer ziehen.</li>
+          <li><strong>Meldung „Ordner/Datei wird verwendet“ beim Überschreiben in einen geöffneten Ordner:</strong> Wenn Sie Dateien in einen Ordner auf dem Virtuellen USB-Laufwerk (insbesondere mit großen <code>.exe</code>- / <code>.msi</code>-Installationsprogrammen) überschreiben, während dieser im Datei-Explorer geöffnet ist, kann durch den Windows-Defender-Scan oder das Auslesen von Symbolen durch den Explorer vorübergehend „Ordner/Datei wird verwendet“ erscheinen. Warten Sie einige Sekunden (bei großen Installationsprogrammen bis zu einigen Dutzend Sekunden) und klicken Sie im Dialog auf <strong>Wiederholen</strong> – oder schließen Sie den Zielordner vor dem Kopieren, damit der Vorgang sauber abgeschlossen wird.</li>
+          <li><strong>DLL-Hijacking-Schutz &amp; LGPL-Trennung:</strong> CryptDrive bündelt Dokan nicht und lädt <code>dokan2.dll</code> ausschließlich aus <code>System32</code>.</li>
+          <li><strong>Cryptomator Vault Format 8 (<code>SIV_GCM</code>):</strong> Bidirektional kompatibel mit Cryptomator 1.7+ auf Mobilgeräten und Mac (altes <code>SIV_CTRMAC</code> nicht unterstützt).</li>
+          <li><strong>Nur Windows 11 &amp; Google Drive:</strong> Google Drive API begrenzt Uploads auf 750 GB/Tag (Fortsetzung nach ~24 Std.).</li>
+        </ul>
+      </div>
+
+      <h2>Häufige Fragen</h2>
+      <h3>Ist nach der Installation von Dokan Library v2 ein Neustart nötig?</h3>
+      <p>Nein. CryptDrive erkennt Dokan innerhalb von ~2 Sekunden ohne Neustart.</p>
+      <h3>Kann ich beide Modi auf verschiedene Tresore aufteilen?</h3>
+      <p>Ja, der Einbindungsmodus wird pro Tresor individuell festgelegt.</p>
+      <h3>Brauche ich Google Drive für Desktop oder WinFsp?</h3>
+      <p>Beides nicht. CryptDrive verbindet sich direkt mit der Google Drive API v3.</p>
+
+      <section class="cta-box">
+        <h2>Erst kostenlos mit dem Demo-Tresor testen</h2>
+        <p>Laden Sie CryptDrive kostenlos aus dem Microsoft Store herunter und testen Sie den Demo-Tresor (Passwort <code>demo</code>) ganz ohne API-Schlüssel oder Google-Login. Einmaliger In-App-Kauf, kein Abo.</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>Kostenlos laden (Testversion)</span>
+            <img data-store-badge src="../assets/badges/ms-store-de-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>Verwandte Ratgeber</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">Zurück zu allen CryptDrive-Ratgebern</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">Cryptomator-Tresore unter Windows ohne WinFsp und Sync-App nutzen</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Google-Drive-Verschlüsselungssoftware für Windows im Vergleich</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">Verschlüsselter Tresor-Workflow zum Entlasten voller SSDs</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">Support & Fehlerbehebung (Dokan & > 16 MB Direktspeichern)</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= ID ================= -->
+  <div data-pane="id" lang="id">
+    <nav class="breadcrumb" aria-label="Jejak navigasi">
+      <a href="../index.html" data-nav-page="../index.html">Beranda CryptDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Panduan</a> &gt; <span aria-current="page">Mount Google Drive Terenkripsi sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD</span>
+    </nav>
+    <article>
+      <h1>Cara Mount Google Drive Terenkripsi sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD di Windows 11</h1>
+      <div class="meta">Diperbarui: 18 Desember 2026 · Waktu baca: ~4 menit · Pengembang: hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>Inti Artikel (TL;DR)</strong>
+        <ul>
+          <li>CryptDrive memungkinkan Anda memilih per brankas antara <strong>Mode Drive USB Virtual (D:–Z:)</strong> (0 byte konsumsi file SSD lokal) dan <strong>Mode Standar tanpa driver</strong> (Cloud Files API bawaan Windows 11).</li>
+          <li>Mode USB Virtual memakai <code>Dokan</code> Library v2 sumber terbuka yang dipasang terpisah, mendekripsi blok 32 KiB secara langsung di RAM untuk seeking video besar yang mulus tanpa menguras SSD laptop 256/512 GB.</li>
+          <li>File &le; 16 MB dapat diedit langsung di RAM, sedangkan salinan baru &gt; 16 MB diunggah secara streaming (untuk ekspor timpa-parsial &gt; 16 MB, simpan lokal dulu lalu salin).</li>
+        </ul>
+      </div>
+
+      <h2>1. Mengapa SSD Laptop 256/512 GB Cepat Penuh oleh Cache Sinkronisasi</h2>
+      <p>Meski punya kuota Google Drive 2 TB+, aplikasi sinkronisasi tradisional menulis cache lokal ke SSD internal setiap kali Anda membuka video besar atau arsip.</p>
+      <p><strong>Mode Drive USB Virtual (D:–Z:)</strong> hanya mengambil blok terenkripsi 32 KiB yang diperlukan dari Google Drive API v3 dan mendekripsinya di RAM, menampilkan brankas di luar “This PC” seperti drive USB eksternal dengan <strong>0 byte file di SSD lokal</strong>.</p>
+
+      <h2>2. Mode Drive USB Virtual vs. Mode Standar Tanpa Driver</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Perbandingan Mode Drive USB Virtual dan Mode Standar">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Aspek</th>
+              <th scope="col">Drive USB Virtual (D:–Z:)</th>
+              <th scope="col">Mode Standar (Bawaan · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Driver / Hak Admin</th>
+              <td><code>Dokan</code> Library v2 sumber terbuka dipasang terpisah (tanpa restart; terdeteksi ~2 detik)</td>
+              <td><strong>Tidak perlu</strong> (<code>cldapi.dll</code> bawaan Windows 11; tanpa hak admin)</td>
+            </tr>
+            <tr>
+              <th scope="row">Konsumsi SSD Lokal</th>
+              <td><strong>0 byte</strong> (dekripsi RAM 32 KiB tanpa cache file lokal)</td>
+              <td>Hanya file dibuka/disematkan (klik kanan “Kosongkan ruang” kapan saja)</td>
+            </tr>
+            <tr>
+              <th scope="row">Tampilan Explorer</th>
+              <td>Huruf drive bergaya USB (<code>D:</code>–<code>Z:</code>) di luar “This PC”</td>
+              <td>Folder terintegrasi dengan ikon status <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Edit &amp; Tulis Besar</th>
+              <td>Edit langsung RAM &le; 16 MB; salinan baru &gt; 16 MB streaming (tanpa timpa-parsial &gt; 16 MB)</td>
+              <td>Edit offline dan timpa file ukuran berapa pun</td>
+            </tr>
+            <tr>
+              <th scope="row">Cocok untuk</th>
+              <td>Koleksi video (seek mulus), e-book &amp; komik hasil pindai (PDF / ZIP / CBZ), arsip gambar AI &amp; foto, cadangan dingin, serta laptop 256/512 GB yang menginginkan 0 byte SSD dan nol sisa file terdekripsi</td>
+              <td>Dokumen harian yang sering diedit &amp; ditimpa (Office / PDF / proyek), akses offline, dan PC kantor tanpa driver tambahan</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>Rekomendasi Alur Kerja Jika Ragu (Pisah 2 Brankas + Tips Unggah Massal)</strong>
+        <ul>
+          <li><strong>Pisahkan jadi dua brankas sesuai fungsi dan pakai bersamaan:</strong> Simpan dokumen &amp; proyek harian di <strong>Mode Standar</strong> (cache lokal secepat SSD dan menimpa file &gt; 16 MB tanpa batas), lalu simpan video, e-book hasil pindai, dan cadangan jarang disentuh di <strong>Drive USB Virtual (<code>Z:</code>)</strong> (0 byte pemakaian SSD meski membuka puluhan GB dan nol sisa cache terdekripsi saat dikunci). (Tiap brankas memiliki kunci utama sendiri sehingga memindah antar brankas memicu dekripsi &amp; enkripsi ulang—kelompokkan file sejenis dalam folder di satu brankas.)</li>
+          <li><strong>Untuk unggah massal ratusan file, langsung pakai CryptDrive Explorer:</strong> Saat mencadangkan ratusan e-book, video, atau gambar sekaligus, <strong>seret &amp; lepas (atau tempel) langsung ke CryptDrive Explorer</strong> alih-alih menyalin lewat <code>Z:</code> atau folder terintegrasi: folder tujuan yang sudah ada diperiksa secara paralel (hingga 6 sekaligus) tanpa tulis ganda ke SSD serta bebas gangguan baca ikon Windows Explorer atau pemindaian ulang Windows Defender.</li>
+        </ul>
+      </div>
+
+      <h2>3. Pengaturan Kurang dari 1 Menit (Tanpa Restart PC)</h2>
+      <ol>
+        <li><strong>Pasang Dokan Library v2:</strong> Unduh dan jalankan <code>DokanSetup.exe</code> dari bagian <code>Assets</code> di atas <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. Tanpa restart, CryptDrive mendeteksinya dalam ~2 detik.</li>
+        <li><strong>Pilih mode per brankas:</strong> Buka pengaturan brankas di CryptDrive, pilih <strong>Drive USB Virtual (D:–Z:)</strong> dan huruf drive (mis. <code>Z:</code>).</li>
+        <li><strong>Buka kunci brankas:</strong> Masukkan kata sandi untuk me-mount <code>Z:</code> di luar “This PC” (kompatibel langsung dengan Cryptomator Vault Format 8 / <code>SIV_GCM</code>).</li>
+        <li><strong>Gunakan &amp; kunci 1 klik:</strong> Putar video dan atur file dengan 0 byte SSD lokal; kunci dalam 1 klik sebelum berbagi layar.</li>
+      </ol>
+
+      <h2>4. Batasan Teknis &amp; Catatan Penting</h2>
+      <div class="warn">
+        <strong>Pahami batasan tiap mode sebelum memilih</strong>
+        <ul>
+          <li><strong>Timpa-parsial &gt; 16 MB tidak didukung:</strong> Ekspor render video besar ke folder lokal PC terlebih dahulu, lalu salin ke <code>Z:</code> atau seret ke Explorer bawaan CryptDrive.</li>
+          <li><strong>Pesan “Folder/File sedang digunakan” saat menimpa ke folder yang terbuka:</strong> Menimpa file ke dalam folder di Drive USB Virtual (terutama folder yang berisi penginstal besar <code>.exe</code> / <code>.msi</code>) saat folder tersebut terbuka di File Explorer dapat menampilkan pesan “Folder/File sedang digunakan” untuk sementara karena pemindaian Windows Defender atau pembacaan ikon Explorer. Tunggu beberapa detik (hingga beberapa puluh detik untuk penginstal besar) lalu klik <strong>Coba lagi</strong> pada dialog, atau tutup folder tujuan sebelum menyalin agar penyalinan selesai dengan lancar.</li>
+          <li><strong>Perlindungan DLL hijacking &amp; pemisahan LGPL:</strong> CryptDrive tidak membundel Dokan dan hanya memuat <code>dokan2.dll</code> dari <code>System32</code>.</li>
+          <li><strong>Kompatibel Cryptomator Vault Format 8 (<code>SIV_GCM</code>):</strong> Dapat dipakai bersama Cryptomator 1.7+ di ponsel dan Mac (<code>SIV_CTRMAC</code> lama tidak didukung).</li>
+          <li><strong>Khusus Windows 11 &amp; Google Drive:</strong> Batas unggah Google Drive API 750 GB/hari (lanjutkan setelah ~24 jam).</li>
+        </ul>
+      </div>
+
+      <h2>Pertanyaan Umum</h2>
+      <h3>Perlu restart Windows setelah memasang Dokan Library v2?</h3>
+      <p>Tidak. CryptDrive otomatis mendeteksi dalam ~2 detik tanpa restart.</p>
+      <h3>Bisakah menggabungkan kedua mode untuk brankas berbeda?</h3>
+      <p>Ya, mode mount diatur per brankas.</p>
+      <h3>Apakah perlu Google Drive untuk desktop atau WinFsp?</h3>
+      <p>Keduanya tidak diperlukan. CryptDrive terhubung langsung ke Google Drive API v3.</p>
+
+      <section class="cta-box">
+        <h2>Coba Gratis dengan Brankas Demo</h2>
+        <p>Unduh gratis dari Microsoft Store lalu klik “Coba demo tanpa setelan” (sandi <code>demo</code>) tanpa kunci API atau login Google. Pembelian sekali bayar di dalam aplikasi, tanpa langganan.</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>Unduh Gratis (Uji Coba)</span>
+            <img data-store-badge src="../assets/badges/ms-store-id-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>Panduan Terkait</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">Kembali ke semua panduan CryptDrive</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">Cara Menggunakan Brankas Cryptomator di Windows Tanpa WinFsp</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Perbandingan Software Enkripsi Google Drive untuk Windows</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">Alur Brankas Terenkripsi untuk Mengosongkan SSD Penuh Gambar AI & Video</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">Dukungan & Pemecahan Masalah (Dokan & Galat Simpan > 16 MB)</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= TH ================= -->
+  <div data-pane="th" lang="th">
+    <nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+      <a href="../index.html" data-nav-page="../index.html">หน้าแรก CryptDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">คู่มือใช้งาน</a> &gt; <span aria-current="page">เมาท์ Google Drive เข้ารหัสเป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์</span>
+    </nav>
+    <article>
+      <h1>วิธีเมาท์ Google Drive แบบเข้ารหัสเป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์บน Windows 11</h1>
+      <div class="meta">อัปเดต: 18 ธันวาคม 2026 · อ่านประมาณ 4 นาที · ผู้พัฒนา: hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>สรุปประเด็นสำคัญ (TL;DR)</strong>
+        <ul>
+          <li>CryptDrive ให้คุณเลือกได้ทีละตู้นิรภัยระหว่าง <strong>โหมดไดรฟ์ USB เสมือน (D:–Z:)</strong> (ใช้พื้นที่ไฟล์บน SSD ในเครื่อง 0 ไบต์) และ <strong>โหมดมาตรฐานไม่ลงไดรเวอร์</strong> (Cloud Files API ของ Windows 11)</li>
+          <li>โหมด USB เสมือนทำงานร่วมกับ <code>Dokan</code> Library v2 แบบโอเพนซอร์สที่ติดตั้งแยก ถอดรหัสทีละ 32 KiB บน RAM แบบเรียลไทม์ เลื่อนดูวิดีโอขนาดใหญ่ได้ลื่นไหลโดยไม่กินพื้นที่ SSD 256/512 GB</li>
+          <li>แก้ไขและบันทึกไฟล์ &le; 16 MB บน RAM ได้โดยตรง ส่วนการคัดลอกใหม่ &gt; 16 MB จะสตรีมอัปโหลด (การบันทึกทับบางส่วน &gt; 16 MB ให้ส่งออกลงเครื่องก่อนแล้วค่อยคัดลอก)</li>
+        </ul>
+      </div>
+
+      <h2>1. ทำไม SSD โน้ตบุ๊ก 256/512 GB จึงเต็มเร็วจากแคชซิงก์คลาวด์</h2>
+      <p>แม้จะมีพื้นที่ Google Drive 2 TB+ แต่แอปซิงก์แบบเดิมมักเขียนแคชลง SSD ภายในเครื่องทุกครั้งที่เปิดวิดีโอขนาดใหญ่หรือย้ายไฟล์บีบอัด</p>
+      <p><strong>โหมดไดรฟ์ USB เสมือน (D:–Z:)</strong> ดึงเฉพาะบล็อกเข้ารหัส 32 KiB ที่จำเป็นจาก Google Drive API v3 มาถอดรหัสบน RAM แสดงเป็นไดรฟ์ USB ภายนอกนอก “This PC” โดยใช้พื้นที่ไฟล์บน <strong>SSD ในเครื่อง 0 ไบต์</strong></p>
+
+      <h2>2. เปรียบเทียบโหมดไดรฟ์ USB เสมือน vs โหมดมาตรฐานไม่ลงไดรเวอร์</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="ตารางเปรียบเทียบโหมดไดรฟ์ USB เสมือนและโหมดมาตรฐาน">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">รายการ</th>
+              <th scope="col">ไดรฟ์ USB เสมือน (D:–Z:)</th>
+              <th scope="col">โหมดมาตรฐาน (ค่าเริ่มต้น · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">ไดรเวอร์ / สิทธิ์แอดมิน</th>
+              <td>ติดตั้ง <code>Dokan</code> Library v2 แยกต่างหาก (ไม่ต้องรีสตาร์ท ตรวจพบใน ~2 วินาที)</td>
+              <td><strong>ไม่ต้องติดตั้งเพิ่ม</strong> (<code>cldapi.dll</code> ของ Windows 11 ไม่ต้องใช้สิทธิ์แอดมิน)</td>
+            </tr>
+            <tr>
+              <th scope="row">การใช้พื้นที่ SSD</th>
+              <td><strong>0 ไบต์</strong> (ถอดรหัสบน RAM 32 KiB ไม่มีแคชไฟล์บนดิสก์)</td>
+              <td>เก็บเฉพาะไฟล์ที่เปิด/ปักหมุด (คลิกขวา “เพิ่มพื้นที่ว่าง” ได้ตลอด)</td>
+            </tr>
+            <tr>
+              <th scope="row">การแสดงผลใน Explorer</th>
+              <td>ตัวอักษรไดรฟ์สไตล์ USB (<code>D:</code>–<code>Z:</code>) นอก “This PC”</td>
+              <td>โฟลเดอร์ผสานพร้อมไอคอนสถานะ <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">การแก้ไขและเขียนไฟล์ใหญ่</th>
+              <td>แก้ตรงบน RAM &le; 16 MB; คัดลอกใหม่ &gt; 16 MB แบบสตรีม (ไม่รองรับบันทึกทับบางส่วน &gt; 16 MB)</td>
+              <td>แก้ไขออฟไลน์และบันทึกทับได้ทุกขนาด</td>
+            </tr>
+            <tr>
+              <th scope="row">เหมาะสำหรับ</th>
+              <td>คลังวิดีโอ (กรอเล่นลื่นไหล), อีบุ๊กและการ์ตูนสแกนเอง (PDF / ZIP / CBZ), คลังภาพ AI และรูปถ่าย, ไฟล์สำรองที่ไม่ค่อยแก้ไข และโน้ตบุ๊ก 256/512 GB ที่ต้องการกิน SSD 0 ไบต์และไม่ทิ้งแคชถอดรหัส</td>
+              <td>เอกสารใช้งานประจำที่เปิดแก้ไขและบันทึกทับบ่อย (Office / PDF / ไฟล์งาน), พกไปใช้ออฟไลน์ และเครื่องทำงานที่ไม่ลงไดรเวอร์เพิ่ม</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>แนวทางใช้งานแนะนำเมื่อลังเล (แยก 2 ตู้นิรภัยควบคู่กัน + เคล็ดลับอัปโหลดจำนวนมาก)</strong>
+        <ul>
+          <li><strong>แยกเป็น 2 ตู้นิรภัยตามลักษณะงานแล้วเปิดใช้พร้อมกัน:</strong> ให้ “เอกสารและไฟล์งานประจำ” ใช้<strong>โหมดมาตรฐาน</strong> (แคชในเครื่องอ่านเขียนเร็วเท่า SSD และบันทึกทับไฟล์เกิน 16 MB ได้ไม่จำกัด) และให้ “วิดีโอ・อีบุ๊กสแกนเอง・ไฟล์สำรองระยะยาว” ใช้<strong>ไดรฟ์ USB เสมือน (<code>Z:</code>)</strong> (เปิดหลายสิบ GB ก็กิน SSD 0 ไบต์ และไม่เหลือแคชถอดรหัสหลังล็อก) จะลงตัวที่สุด (*แต่ละตู้นิรภัยมีมาสเตอร์คีย์แยกกัน การย้ายข้ามตู้นิรภัยต้องถอดรหัสแล้วเข้ารหัสส่งใหม่ จึงแนะนำให้จัดโฟลเดอร์ไว้ในตู้นิรภัยเดียวกันสำหรับข้อมูลกลุ่มเดียวกัน)</li>
+          <li><strong>อัปโหลดไฟล์จำนวนมากให้ส่งตรงเข้า “CryptDrive Explorer” เร็วและเสถียรที่สุด:</strong> เวลาย้ายอีบุ๊ก วิดีโอ หรือรูปภาพหลายร้อยไฟล์รวดเดียว ให้<strong>ลากวาง (หรือวาง) ลงใน CryptDrive Explorer โดยตรง</strong>แทนการคัดลอกผ่าน <code>Z:</code> หรือโฟลเดอร์ผสาน เพราะตรวจสอบโฟลเดอร์ปลายทางที่มีอยู่แล้วแบบขนานได้สูงสุด 6 รายการพร้อมกัน ไม่เขียนซ้ำลง SSD และไม่ถูกการอ่านไอคอนของ Windows Explorer หรือการสแกนอ่านซ้ำของ Windows Defender ขัดจังหวะ</li>
+        </ul>
+      </div>
+
+      <h2>3. ตั้งค่าเสร็จใน 1 นาที (ไม่ต้องรีสตาร์ทเครื่อง)</h2>
+      <ol>
+        <li><strong>ติดตั้ง Dokan Library v2:</strong> ดาวน์โหลดและรัน <code>DokanSetup.exe</code> จากส่วน <code>Assets</code> ด้านบนของ <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> ไม่ต้องรีสตาร์ท CryptDrive ตรวจพบใน ~2 วินาที</li>
+        <li><strong>เลือกโหมดของตู้นิรภัย:</strong> เปิดการตั้งค่าตู้นิรภัยใน CryptDrive เลือก <strong>ไดรฟ์ USB เสมือน (D:–Z:)</strong> และตัวอักษรไดรฟ์ (เช่น <code>Z:</code>)</li>
+        <li><strong>ปลดล็อกตู้นิรภัย:</strong> ใส่รหัสผ่านเพื่อเมาท์ <code>Z:</code> นอก “This PC” (รองรับ Cryptomator Vault Format 8 / <code>SIV_GCM</code> โดยไม่ต้องแปลง)</li>
+        <li><strong>ใช้งานและล็อกใน 1 คลิก:</strong> เลื่อนดูวิดีโอและจัดระเบียบไฟล์โดยกิน SSD 0 ไบต์ และล็อกทันทีใน 1 คลิกก่อนแชร์หน้าจอ</li>
+      </ol>
+
+      <h2>4. ข้อจำกัดทางเทคนิคและข้อควรทราบ</h2>
+      <div class="warn">
+        <strong>ทำความเข้าใจขอบเขตก่อนเลือกโหมด</strong>
+        <ul>
+          <li><strong>ไม่รองรับการบันทึกทับบางส่วนขนาด &gt; 16 MB:</strong> ให้ส่งออกวิดีโอขนาดใหญ่ลงโฟลเดอร์ในเครื่องก่อน แล้วคัดลอกไปยัง <code>Z:</code> หรือลากเข้าสู่ Explorer ในตัวของ CryptDrive</li>
+          <li><strong>ข้อความ “โฟลเดอร์/ไฟล์กำลังใช้งานอยู่” เมื่อคัดลอกทับขณะเปิดโฟลเดอร์ค้างไว้:</strong> หากคัดลอกไฟล์ทับลงในโฟลเดอร์บนไดรฟ์ USB เสมือน (โดยเฉพาะโฟลเดอร์ที่มีตัวติดตั้ง <code>.exe</code> / <code>.msi</code> ขนาดใหญ่) ขณะเปิดโฟลเดอร์นั้นค้างไว้ใน File Explorer อาจทับซ้อนกับการสแกนของ Windows Defender หรือการอ่านไอคอนของ Explorer จนแสดงข้อความ “โฟลเดอร์/ไฟล์กำลังใช้งานอยู่” ชั่วคราว ให้รอสักครู่ (ไม่กี่วินาทีถึงหลายสิบวินาทีสำหรับไฟล์ขนาดใหญ่) แล้วกด <strong>ลองอีกครั้ง</strong> ในกล่องโต้ตอบ หรือปิดโฟลเดอร์ปลายทางก่อนคัดลอกก็จะเสร็จสมบูรณ์</li>
+          <li><strong>ป้องกัน DLL hijacking และแยก LGPL ชัดเจน:</strong> CryptDrive ไม่รวม Dokan ไว้ในตัว และโหลด <code>dokan2.dll</code> จาก <code>System32</code> เท่านั้น</li>
+          <li><strong>เข้ากันได้กับ Cryptomator Vault Format 8 (<code>SIV_GCM</code>):</strong> ใช้ร่วมกับ Cryptomator 1.7+ บนมือถือและ Mac ได้ (ไม่รองรับ <code>SIV_CTRMAC</code> รุ่นเก่า)</li>
+          <li><strong>เฉพาะ Windows 11 และ Google Drive:</strong> จำกัดการอัปโหลด 750 GB/วันตามนโยบาย Google Drive API (ทำต่อได้หลัง ~24 ชม.)</li>
+        </ul>
+      </div>
+
+      <h2>คำถามที่พบบ่อย</h2>
+      <h3>ต้องรีสตาร์ท Windows หลังติดตั้ง Dokan Library v2 ไหม?</h3>
+      <p>ไม่ต้องครับ CryptDrive จะตรวจพบอัตโนมัติภายใน ~2 วินาที</p>
+      <h3>ใช้ทั้งสองโหมดสลับกันในแต่ละตู้นิรภัยได้หรือไม่?</h3>
+      <p>ได้ครับ สามารถกำหนดโหมดแยกตามตู้นิรภัยแต่ละใบ</p>
+      <h3>ต้องติดตั้ง Google Drive สำหรับเดสก์ท็อปหรือ WinFsp ไหม?</h3>
+      <p>ไม่ต้องใช้ทั้งคู่ CryptDrive เชื่อมต่อตรงกับ Google Drive API v3</p>
+
+      <section class="cta-box">
+        <h2>ทดลองใช้งานฟรีกับตู้นิรภัยตัวอย่างก่อน</h2>
+        <p>ดาวน์โหลดฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ตู้นิรภัยตัวอย่างโดยไม่ต้องตั้งค่า” (รหัสผ่าน <code>demo</code>) โดยไม่ต้องตั้งค่า API หรือลงชื่อเข้าใช้ Google ซื้อขาดครั้งเดียวในแอป ไม่มีรายเดือน</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>ดาวน์โหลดฟรี (เวอร์ชันทดลอง)</span>
+            <img data-store-badge src="../assets/badges/ms-store-th-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>คู่มือที่เกี่ยวข้อง</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">กลับไปยังคู่มือ CryptDrive ทั้งหมด</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">วิธีใช้ตู้นิรภัย Cryptomator บน Windows โดยไม่ต้องติดตั้ง WinFsp</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">เปรียบเทียบซอฟต์แวร์เข้ารหัส Google Drive บน Windows</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">เวิร์กโฟลว์ตู้นิรภัยเข้ารหัสเพื่อเคลียร์พื้นที่ SSD ที่เต็มไปด้วยภาพ AI และวิดีโอ</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">ช่วยเหลือและแก้ปัญหา (การติดตั้ง Dokan และข้อผิดพลาดบันทึก > 16 MB)</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+
+  <!-- ================= VI ================= -->
+  <div data-pane="vi" lang="vi">
+    <nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+      <a href="../index.html" data-nav-page="../index.html">Trang chủ CryptDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Hướng dẫn</a> &gt; <span aria-current="page">Gắn Google Drive mã hóa thành ổ USB ảo (D:/Z:) tốn 0 byte SSD</span>
+    </nav>
+    <article>
+      <h1>Cách gắn Google Drive mã hóa thành ổ USB ảo (D:/Z:) tốn 0 byte SSD trên Windows 11</h1>
+      <div class="meta">Cập nhật: 18/12/2026 · Thời gian đọc: ~4 phút · Nhà phát triển: hinatamaxxx</div>
+
+      <div class="tldr">
+        <strong>Tóm tắt nhanh (TL;DR)</strong>
+        <ul>
+          <li>CryptDrive cho phép chọn riêng cho từng kho giữa <strong>chế độ Ổ đĩa USB ảo (D:–Z:)</strong> (0 byte tiêu thụ tệp trên SSD cục bộ) và <strong>chế độ Tiêu chuẩn không cần driver</strong> (Cloud Files API gốc của Windows 11).</li>
+          <li>Chế độ USB ảo kết hợp với thư viện mã nguồn mở <code>Dokan</code> Library v2 cài riêng, giải mã trực tiếp theo khối 32 KiB trên RAM giúp tua video lớn mượt mà mà không tốn SSD laptop 256/512 GB.</li>
+          <li>Tệp &le; 16 MB được sửa và lưu trực tiếp trên RAM; bản sao mới &gt; 16 MB tải lên theo luồng (với tệp &gt; 16 MB cần ghi đè từng phần, hãy xuất ra máy trước rồi sao chép).</li>
+        </ul>
+      </div>
+
+      <h2>1. Vì sao SSD laptop 256/512 GB nhanh đầy vì bộ đệm đồng bộ đám mây</h2>
+      <p>Dù bạn có gói Google Drive 2 TB+, ứng dụng đồng bộ truyền thống vẫn ghi bộ đệm tạm lên SSD nội bộ mỗi khi mở video lớn hoặc di chuyển tệp nén.</p>
+      <p><strong>Chế độ Ổ đĩa USB ảo (D:–Z:)</strong> chỉ tải đúng các khối mã hóa 32 KiB cần thiết từ Google Drive API v3 và giải mã trên RAM, hiển thị kho ngoài mục “This PC” như ổ USB rời với <strong>0 byte tệp trên SSD cục bộ</strong>.</p>
+
+      <h2>2. So sánh Chế độ Ổ đĩa USB ảo và Chế độ Tiêu chuẩn không cần driver</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Bảng so sánh Chế độ Ổ đĩa USB ảo và Chế độ Tiêu chuẩn">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Tiêu chí</th>
+              <th scope="col">Ổ đĩa USB ảo (D:–Z:)</th>
+              <th scope="col">Chế độ Tiêu chuẩn (Mặc định · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Driver / Quyền quản trị</th>
+              <td>Cài riêng <code>Dokan</code> Library v2 mã nguồn mở (không cần khởi động lại; nhận diện sau ~2 giây)</td>
+              <td><strong>Không cần</strong> (<code>cldapi.dll</code> gốc Windows 11; không cần quyền admin)</td>
+            </tr>
+            <tr>
+              <th scope="row">Dung lượng SSD cục bộ</th>
+              <td><strong>0 byte</strong> (giải mã RAM 32 KiB, không lưu bộ đệm tệp)</td>
+              <td>Chỉ giữ tệp đã mở/ghim (nhấp chuột phải “Giải phóng dung lượng” bất cứ lúc nào)</td>
+            </tr>
+            <tr>
+              <th scope="row">Hiển thị trong Explorer</th>
+              <td>Ký tự ổ đĩa kiểu USB (<code>D:</code>–<code>Z:</code>) bên ngoài “This PC”</td>
+              <td>Thư mục tích hợp với biểu tượng trạng thái <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Chỉnh sửa &amp; ghi tệp lớn</th>
+              <td>Sửa trực tiếp RAM &le; 16 MB; sao chép mới &gt; 16 MB theo luồng (không hỗ trợ ghi đè từng phần &gt; 16 MB)</td>
+              <td>Chỉnh sửa ngoại tuyến và ghi đè mọi kích thước</td>
+            </tr>
+            <tr>
+              <th scope="row">Phù hợp cho</th>
+              <td>Thư viện video (tua mượt), sách điện tử &amp; truyện tranh tự scan (PDF / ZIP / CBZ), kho ảnh AI &amp; ảnh chụp, sao lưu lạnh ít sửa và laptop 256/512 GB cần 0 byte SSD và không để lại bộ đệm giải mã</td>
+              <td>Tài liệu mở sửa và ghi đè hằng ngày (Office / PDF / tệp dự án), truy cập ngoại tuyến khi di chuyển và PC công ty không cài thêm driver</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tldr">
+        <strong>Cách dùng khuyến nghị khi phân vân (Tách 2 kho song song + Mẹo tải lên hàng loạt)</strong>
+        <ul>
+          <li><strong>Tách hai kho theo mục đích và mở khóa cùng lúc:</strong> Đặt tài liệu &amp; dự án hay chỉnh sửa ở <strong>Chế độ Chuẩn</strong> (đệm cục bộ nhanh như SSD và ghi đè tệp &gt; 16 MB không giới hạn), còn video, sách điện tử tự scan và bản sao lưu lạnh đặt ở <strong>Ổ đĩa USB ảo (<code>Z:</code>)</strong> (mở hàng chục GB vẫn tốn 0 byte SSD và không còn tệp giải mã sau khi khóa). (Mỗi kho dùng khóa chính độc lập nên chuyển giữa hai kho phải giải mã rồi mã hóa lại—hãy chia thư mục trong cùng một kho cho dữ liệu cùng nhóm.)</li>
+          <li><strong>Tải lên hàng loạt nhanh nhất qua chính CryptDrive Explorer tích hợp:</strong> Khi sao lưu hàng trăm sách scan, video hoặc ảnh cùng lúc, hãy <strong>kéo thả (hoặc dán) trực tiếp vào CryptDrive Explorer</strong> thay vì sao chép qua <code>Z:</code> hay thư mục tích hợp: kiểm tra song song các thư mục đích hiện có (tối đa 6 cùng lúc), không ghi đúp lên SSD và không bị thao tác đọc biểu tượng của Windows Explorer hay quét đọc lại của Windows Defender cản trở.</li>
+        </ul>
+      </div>
+
+      <h2>3. Thiết lập chưa tới 1 phút (không cần khởi động lại PC)</h2>
+      <ol>
+        <li><strong>Cài Dokan Library v2 mã nguồn mở:</strong> Tải và chạy <code>DokanSetup.exe</code> từ mục <code>Assets</code> ở đầu trang <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. Không cần khởi động lại, CryptDrive tự nhận diện trong ~2 giây.</li>
+        <li><strong>Chọn chế độ cho từng kho:</strong> Mở cài đặt kho trong CryptDrive, chọn <strong>Ổ đĩa USB ảo (D:–Z:)</strong> và ký tự ổ (ví dụ <code>Z:</code>).</li>
+        <li><strong>Mở khóa kho:</strong> Nhập mật khẩu để gắn <code>Z:</code> bên ngoài “This PC” (tương thích trực tiếp Cryptomator Vault Format 8 / <code>SIV_GCM</code> không cần chuyển đổi).</li>
+        <li><strong>Sử dụng &amp; khóa trong 1 cú nhấp:</strong> Tua video và sắp xếp tệp với 0 byte SSD cục bộ; khóa ngay trong 1 cú nhấp trước khi chia sẻ màn hình.</li>
+      </ol>
+
+      <h2>4. Giới hạn kỹ thuật &amp; lưu ý quan trọng</h2>
+      <div class="warn">
+        <strong>Nắm rõ giới hạn của từng chế độ trước khi chọn</strong>
+        <ul>
+          <li><strong>Không hỗ trợ ghi đè từng phần &gt; 16 MB:</strong> Khi xuất video lớn, hãy xuất ra thư mục cục bộ trên PC trước rồi sao chép vào <code>Z:</code> hoặc kéo vào trình duyệt tệp tích hợp của CryptDrive.</li>
+          <li><strong>Thông báo “Thư mục/Tệp đang được sử dụng” khi ghi đè vào thư mục đang mở:</strong> Khi sao chép ghi đè tệp vào thư mục trên Ổ đĩa USB ảo (đặc biệt là thư mục chứa bộ cài <code>.exe</code> / <code>.msi</code> dung lượng lớn) trong lúc thư mục đó đang mở trong File Explorer, quá trình quét của Windows Defender hoặc đọc biểu tượng của Explorer có thể tạm thời gây thông báo “Thư mục/Tệp đang được sử dụng”. Hãy đợi vài giây (đến vài chục giây đối với bộ cài lớn) rồi bấm <strong>Thử lại</strong> trong hộp thoại, hoặc đóng thư mục đích trước khi sao chép để hoàn tất bình thường.</li>
+          <li><strong>Chống chiếm quyền DLL &amp; tách biệt LGPL:</strong> CryptDrive không đóng gói kèm Dokan và chỉ nạp <code>dokan2.dll</code> từ <code>System32</code>.</li>
+          <li><strong>Tương thích Cryptomator Vault Format 8 (<code>SIV_GCM</code>):</strong> Dùng song song với Cryptomator 1.7+ trên điện thoại và Mac (không hỗ trợ <code>SIV_CTRMAC</code> cũ).</li>
+          <li><strong>Chỉ hỗ trợ Windows 11 &amp; Google Drive:</strong> Giới hạn tải lên 750 GB/ngày của Google Drive API (tiếp tục sau ~24 giờ).</li>
+        </ul>
+      </div>
+
+      <h2>Câu hỏi thường gặp</h2>
+      <h3>Cài Dokan Library v2 xong có cần khởi động lại Windows không?</h3>
+      <p>Không. CryptDrive tự động nhận diện sau ~2 giây mà không cần khởi động lại.</p>
+      <h3>Có thể dùng kết hợp hai chế độ cho các kho khác nhau không?</h3>
+      <p>Có, chế độ gắn kết được cấu hình riêng cho từng kho.</p>
+      <h3>Có cần Google Drive cho máy tính hoặc WinFsp không?</h3>
+      <p>Không cần cả hai. CryptDrive kết nối trực tiếp tới Google Drive API v3.</p>
+
+      <section class="cta-box">
+        <h2>Dùng thử miễn phí với Kho Demo trước</h2>
+        <p>Tải miễn phí trên Microsoft Store và nhấn “Dùng thử Kho Demo không cần thiết lập” (mật khẩu <code>demo</code>) không cần khóa API hay đăng nhập Google. Mua một lần trong ứng dụng, không thuê bao.</p>
+        <div class="cta-row">
+          <a class="store-badge-link" href="https://apps.microsoft.com/detail/9PDQ866BBNL0" target="_blank" rel="noopener noreferrer">
+            <span>Tải miễn phí (Dùng thử)</span>
+            <img data-store-badge src="../assets/badges/ms-store-vi-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store">
+          </a>
+        </div>
+      </section>
+
+      <section class="related">
+        <h2>Hướng dẫn liên quan</h2>
+        <ul>
+          <li><a href="./index.html" data-nav-page="./index.html">Quay lại tất cả hướng dẫn CryptDrive</a></li>
+          <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">Cách dùng kho Cryptomator trên Windows không cần WinFsp hay ứng dụng đồng bộ</a></li>
+          <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">So sánh phần mềm mã hóa Google Drive cho Windows</a></li>
+          <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">Quy trình kho mã hóa giúp giải phóng ổ SSD đầy ảnh AI và video</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">Hỗ trợ & Khắc phục sự cố (Cài Dokan & lỗi lưu > 16 MB)</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx · CryptDrive</span>
+    <div class="footer-links">
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
+    </div>
+  </div>
+</footer>
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
+  var THEME_KEY = 'cryptdrive-theme-mode';
+  var LANG_KEY = 'cryptdrive-lang';
+  var TITLES = {
+    ja: 'Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として暗号化マウントする方法｜Windows 11',
+    en: 'How to Mount Encrypted Google Drive as a 0-Byte Local SSD Virtual USB Drive (D:/Z:) on Windows 11 | CryptDrive',
+    'zh-Hans': '在 Windows 11 上将加密 Google 云端硬盘挂载为 0 字节本机 SSD 虚拟 USB 驱动器（D:/Z:）｜CryptDrive',
+    'zh-Hant': '在 Windows 11 上將加密 Google 雲端硬碟掛載為 0 位元組本機 SSD 虛擬 USB 磁碟機（D:/Z:）｜CryptDrive',
+    ko: 'Windows 11에서 암호화된 Google 드라이브를 로컬 SSD 0바이트 가상 USB 드라이브(D:/Z:)로 마운트하는 방법 | CryptDrive',
+    es: 'Cómo montar Google Drive cifrado como unidad USB virtual (D:/Z:) con 0 bytes en SSD en Windows 11 | CryptDrive',
+    'pt-BR': 'Como montar o Google Drive criptografado como unidade USB virtual (D:/Z:) com 0 bytes no SSD no Windows 11 | CryptDrive',
+    fr: 'Monter Google Drive chiffré en lecteur USB virtuel (D:/Z:) à 0 octet sur SSD sous Windows 11 | CryptDrive',
+    de: 'Verschlüsseltes Google Drive unter Windows 11 als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD-Verbrauch einbinden | CryptDrive',
+    id: 'Cara Mount Google Drive Terenkripsi sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD di Windows 11 | CryptDrive',
+    th: 'วิธีเมาท์ Google Drive แบบเข้ารหัสเป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์บน Windows 11 | CryptDrive',
+    vi: 'Cách gắn Google Drive mã hóa thành ổ USB ảo (D:/Z:) tốn 0 byte SSD trên Windows 11 | CryptDrive'
+  };
+  var UI = {
+    ja: { skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navFaq: 'よくある質問', navPricing: '価格', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート', themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', langLabel: '言語', footHome: 'ホーム', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', storeAlt: 'Microsoft Store からダウンロード' },
+    en: { skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navFaq: 'FAQ', navPricing: 'Pricing', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support', themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', langLabel: 'Language', footHome: 'Home', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', storeAlt: 'Download from Microsoft Store' },
+    'zh-Hans': { skip: '跳至正文', navAria: '站点导航', navHow: '原理', navFaq: '常见问题', navPricing: '价格', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持', themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', langLabel: '语言', footHome: '首页', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', storeAlt: '前往 Microsoft Store 下载' },
+    'zh-Hant': { skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navFaq: '常見問題', navPricing: '價格', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援', themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', langLabel: '語言', footHome: '首頁', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', storeAlt: '前往 Microsoft Store 下載' },
+    ko: { skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navFaq: '자주 묻는 질문', navPricing: '가격', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원', themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', langLabel: '언어', footHome: '홈', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', storeAlt: 'Microsoft Store에서 다운로드' },
+    es: { skip: 'Ir al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navFaq: 'FAQ', navPricing: 'Precio', navArticles: 'Guías', navGuide: 'Guía API', navSupport: 'Soporte', themeGroup: 'Tema de color', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (sistema)', langLabel: 'Idioma', footHome: 'Inicio', footGuide: 'Guía de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Política de privacidad', storeAlt: 'Descargar en Microsoft Store' },
+    'pt-BR': { skip: 'Pular para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navFaq: 'FAQ', navPricing: 'Preço', navArticles: 'Guias', navGuide: 'Guia da API', navSupport: 'Suporte', themeGroup: 'Tema de cores', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (sistema)', langLabel: 'Idioma', footHome: 'Início', footGuide: 'Guia de configuração da Google API', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Política de privacidade', storeAlt: 'Baixar na Microsoft Store' },
+    fr: { skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navFaq: 'FAQ', navPricing: 'Tarif', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Assistance', themeGroup: 'Thème de couleur', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (système)', langLabel: 'Langue', footHome: 'Accueil', footGuide: 'Guide de configuration Google API', footSupport: 'Assistance', footContact: 'Contact', footPrivacy: 'Politique de confidentialité', storeAlt: 'Télécharger sur le Microsoft Store' },
+    de: { skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navFaq: 'FAQ', navPricing: 'Preis', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support', themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', langLabel: 'Sprache', footHome: 'Start', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', storeAlt: 'Im Microsoft Store herunterladen' },
+    id: { skip: 'Lompat ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navFaq: 'FAQ', navPricing: 'Harga', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan', themeGroup: 'Tema warna', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (sistem)', langLabel: 'Bahasa', footHome: 'Beranda', footGuide: 'Panduan Penyiapan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', storeAlt: 'Unduh dari Microsoft Store' },
+    th: { skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'หลักการทำงาน', navFaq: 'คำถามที่พบบ่อย', navPricing: 'ราคา', navArticles: 'คู่มือใช้งาน', navGuide: 'ตั้งค่า API', navSupport: 'ช่วยเหลือ', themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', langLabel: 'ภาษา', footHome: 'หน้าแรก', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'ช่วยเหลือ', footContact: 'ติดต่อเรา', footPrivacy: 'นโยบายความเป็นส่วนตัว', storeAlt: 'ดาวน์โหลดจาก Microsoft Store' },
+    vi: { skip: 'Chuyển đến nội dung chính', navAria: 'Điều hướng trang', navHow: 'Cách hoạt động', navFaq: 'Câu hỏi thường gặp', navPricing: 'Giá', navArticles: 'Hướng dẫn', navGuide: 'Thiết lập API', navSupport: 'Hỗ trợ', themeGroup: 'Giao diện màu', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (hệ thống)', langLabel: 'Ngôn ngữ', footHome: 'Trang chủ', footGuide: 'Hướng dẫn thiết lập Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', storeAlt: 'Tải xuống từ Microsoft Store' }
+  };
+
+  function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function currentUI() { return UI[root.getAttribute('data-lang') || 'ja'] || UI.en; }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+  var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  function storedMode() {
+    try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
+  }
+  function syncBadges() {
+    var lang = root.getAttribute('data-lang') || 'en';
+    var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    var variant = theme === 'dark' ? 'light' : 'dark';
+    var src = '../assets/badges/ms-store-' + lang + '-' + variant + '.svg';
+    var alt = currentUI().storeAlt;
+    each('img[data-store-badge]', function (img) {
+      if (img.getAttribute('src') !== src) { img.setAttribute('src', src); }
+      img.setAttribute('alt', alt);
+    });
+  }
+  function applyTheme(mode, persist) {
+    var m = (mode === 'light' || mode === 'dark') ? mode : 'auto';
+    if (persist) {
+      try {
+        if (m === 'auto') { localStorage.removeItem(THEME_KEY); }
+        else { localStorage.setItem(THEME_KEY, m); }
+      } catch (e) {}
+    }
+    var t = (m === 'auto') ? ((mqTheme && mqTheme.matches) ? 'dark' : 'light') : m;
+    root.setAttribute('data-theme', t);
+    root.setAttribute('data-theme-mode', m);
+    each('[data-set-theme]', function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
+    });
+    var mt = document.getElementById('meta-theme-color');
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
+    var mc = document.getElementById('meta-color-scheme');
+    if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
+    syncBadges();
+  }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      a.setAttribute('href', a.getAttribute('data-nav-page') + '?lang=' + encodeURIComponent(code) + (a.hash || ''));
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) { footerCopy.textContent = (code === 'ja') ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 CryptDrive' : '\u00A9 hinatamaxxx \u00B7 CryptDrive'; }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
+
+  each('[data-set-theme]', function (btn) {
+    btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
+  });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
+  applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
+
+  if (mqTheme && typeof mqTheme.addEventListener === 'function') {
+    mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
+  }
+  window.addEventListener('storage', function (ev) {
+    if (ev.key === THEME_KEY) {
+      applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
+    }
+  });
+})();
+</script>
+</body>
+</html>

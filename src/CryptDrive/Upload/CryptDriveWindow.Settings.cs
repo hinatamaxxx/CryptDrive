@@ -95,6 +95,22 @@ public sealed partial class CryptDriveWindow
         _content.Children.Add(CompactRow(SettingRow("\uE74D", Loc.T("削除するときに確認メッセージを表示する"),
             Loc.T("CryptDrive エクスプローラーで項目を削除する前に、オフラインデータと Google ドライブのごみ箱の扱いを確認します。"),
             confirmDelete)));
+#if !STORE_BUILD
+        if (VaultCatalog.IsDevMode)
+        {
+            _content.Children.Add(GeneralSection(Loc.T("開発テスト")));
+            var simulateMissingDokan = ToggleSwitch(Windows.DokanUsbDriveProvider.SimulateDriverMissing, on =>
+            {
+                Windows.DokanUsbDriveProvider.SimulateDriverMissing = on;
+                SettingsChanged?.Invoke();
+                Refresh();
+            });
+            System.Windows.Automation.AutomationProperties.SetAutomationId(simulateMissingDokan, "SimulateMissingDokanToggle");
+            _content.Children.Add(CompactRow(SettingRow("\uEBE8", Loc.T("Dokan 未導入状態をシミュレート（開発テスト）"),
+                Loc.T("オンにすると Dokan ドライバーをアンインストールせずに、未導入時の画面と標準同期フォルダーへの切り替え動作を確認できます。"),
+                simulateMissingDokan)));
+        }
+#endif
     }
 
     /// <summary>Starting at sign-in as last read (the Store's package: from its startup task, asked off the window's thread); null before.</summary>
@@ -512,6 +528,7 @@ public sealed partial class CryptDriveWindow
         _content.Children.Add(SectionTitle(Loc.T("ガイドとリンク")));
         var guide = ActionButton(Loc.T("ガイドを開く"), ShowGoogleSetupWizardDialog);
         var github = ActionButton(Loc.T("GitHubで開く"), () => OpenInBrowser(Windows.AppUpdater.ReleasesUrl), icon: GitHubMarkIcon());
+        ConfigureEnabled(github, enabled: true, disabledReason: null, enabledTooltip: Windows.AppUpdater.ReleasesUrl);
         var support = ActionButton(Loc.T("サポートとログ"), ShowSupport);
         // (the three rows' buttons as wide as each other. The repository has the source only: anyone may read it and build
         //  it for their own use, and no build or release is published there; CryptDrive itself comes from the Microsoft Store.)

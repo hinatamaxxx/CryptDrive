@@ -132,7 +132,7 @@ public static class VaultKeys
         }
         catch (Exception error) when (error is CryptographicException or IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"A vault's {name} kept on this PC could not be read: {error.Message}");
+            Console.Error.WriteLine($"A vault's {name} kept on this PC could not be read: {Windows.AppLog.Describe(error)}");
             return null;
         }
     }
@@ -162,7 +162,7 @@ public static class VaultKeys
         }
         catch (Exception error) when (error is CryptographicException or IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"A vault's {name} could not be kept on this PC: {error.Message}");
+            Console.Error.WriteLine($"A vault's {name} could not be kept on this PC: {Windows.AppLog.Describe(error)}");
             try { if (File.Exists(temporary)) File.Delete(temporary); }
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
         }
@@ -183,7 +183,7 @@ public static class VaultKeys
         foreach (var name in new[] { MasterkeyFile, VaultConfigFile })
         {
             try { File.Delete(MetaPath(vaultFolder, name)); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"A vault's {name} kept on this PC could not be deleted: {error.Message}"); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"A vault's {name} kept on this PC could not be deleted: {Windows.AppLog.Describe(error)}"); }
         }
     }
 
@@ -228,7 +228,7 @@ public static class VaultKeys
                     if (generation == CacheGeneration(vaultFolder) && CachedFile(vaultFolder, name) is { } kept && !kept.AsSpan().SequenceEqual(latest))
                         CacheFile(vaultFolder, name, latest);
             }
-            catch (Exception error) { Console.Error.WriteLine($"A vault's {name} could not be looked at again: {error.Message}"); }
+            catch (Exception error) { Console.Error.WriteLine($"A vault's {name} could not be looked at again: {Windows.AppLog.Describe(error)}"); }
         });
     }
 
@@ -299,7 +299,7 @@ public static class VaultKeys
                 catch (Exception restore) when (restore is IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
                 {
                     // (neither the new key file nor the old one is in place: the backup holds the old one, and its name is said)
-                    Console.Error.WriteLine($"masterkey.cryptomator could not be put back ({restore.Message}); the backup is {backup}.");
+                    Console.Error.WriteLine($"masterkey.cryptomator could not be put back ({Windows.AppLog.Describe(restore)}); the backup is {Windows.AppLog.Redacted(backup)}.");
                     throw new IOException(Loc.F("新しい鍵ファイルを確認できず、元の鍵ファイルにも復元できませんでした。保管庫フォルダーの「{0}」に元の鍵ファイルが残っています。このファイルを masterkey.cryptomator に名前変更すると、元のパスワードで開けます。", backup!), error);
                 }
             }
@@ -536,7 +536,7 @@ public static class VaultKeys
                 catch (CryptographicException) { }
             }
         }
-        catch (System.ComponentModel.Win32Exception error) { Console.Error.WriteLine($"{vaultId}: the Credential Manager could not be read: {error.Message}"); }
+        catch (System.ComponentModel.Win32Exception error) { Console.Error.WriteLine($"{Windows.AppLog.Redacted(vaultId)}: the Credential Manager could not be read: {Windows.AppLog.Describe(error)}"); }
         return null;
     }
 
@@ -592,7 +592,7 @@ public static class VaultKeys
         try { return Entries(store, vaultId).Mine.Count > 0; }
         catch (System.ComponentModel.Win32Exception error)
         {
-            Console.Error.WriteLine($"{vaultId}: the Credential Manager could not be read: {error.Message}");
+            Console.Error.WriteLine($"{Windows.AppLog.Redacted(vaultId)}: the Credential Manager could not be read: {Windows.AppLog.Describe(error)}");
             return false;
         }
     }

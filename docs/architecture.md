@@ -4,7 +4,7 @@ CryptDrive は、Google ドライブに置いた Cryptomator 形式の暗号化�
 
 扱う範囲は次の 4 つです。
 
-1. Windows のエクスプローラーとの統合（Cloud Files API と sync root）
+1. Windows のエクスプローラーとの統合（標準モード：Cloud Files API と sync root ／ 仮想 USB ドライブ モード：Dokan Library v2）
 2. Cryptomator Vault Format 8 互換の暗号エンジン
 3. 自前の Google Drive API v3 クライアント
 4. 鍵の保管（DPAPI と資格情報マネージャー）と、Win32 / DWM まわりの細部（自前のエクスプローラーの設計を含む）
@@ -12,23 +12,28 @@ CryptDrive は、Google ドライブに置いた Cryptomator 形式の暗号化�
 ## 全体像
 
 ```text
- Windows エクスプローラー              CryptDrive のエクスプローラー (WPF)
-        │ cldapi コールバック                     │
-        ▼                                         ▼
- Windows/CloudFilesProvider.cs  ──────▶  Vault/IVaultBackend.cs (NativeVaultBackend)
-                                                  │  平文のパス ("a/b/c.txt")
-                                                  ▼
-                                     Vault/NativeVault.cs (+ NativeVault.Reads.cs)
-                                                  │  暗号化済みのパス ("d/XX/YYYY…/….c9r")
-                                     Crypto/CryptomatorFormat.cs (名前・中身の暗号)
-                                                  ▼
-                                     Vault/IVaultStorage.cs (DriveVaultStorage)
-                                                  │  Drive のファイル ID
-                                                  ▼
-                                     Google/DriveApi.cs ──HTTPS──▶ Google Drive API v3
+ Windows エクスプローラー         Windows エクスプローラー          CryptDrive のエクスプローラー
+ 標準モード (cldapi.dll)          仮想 USB ドライブ D:〜Z:          (WPF)
+        │ cldapi コールバック            │ System32\dokan2.dll            │
+        ▼                                ▼                                ▼
+ Windows/CloudFilesProvider.cs   Windows/DokanUsbDriveProvider.cs  Explorer/VaultExplorerWindow.cs
+        │                                │                                │
+        └────────────────────────┬───────┴────────────────────────────────┘
+                                 ▼
+                         Vault/IVaultBackend.cs (NativeVaultBackend)
+                                 │  平文のパス ("a/b/c.txt")
+                                 ▼
+                    Vault/NativeVault.cs (+ NativeVault.Reads.cs)
+                                 │  暗号化済みのパス ("d/XX/YYYY…/….c9r")
+                    Crypto/CryptomatorFormat.cs (名前・中身の暗号)
+                                 ▼
+                    Vault/IVaultStorage.cs (DriveVaultStorage)
+                                 │  Drive のファイル ID
+                                 ▼
+                    Google/DriveApi.cs ──HTTPS──▶ Google Drive API v3
 ```
 
-ポイントは、暗号化と通信が同じプロセスの中で直結していることです。アップロード時に復号済み平文や暗号文の一時ファイルをディスクに書いてから送る中間層はありません（ローカルに平文が置かれる例外は、Windows エクスプローラーの保管庫フォルダーで開いたファイル、「このデバイス上に常に保持する」にしたファイル、およびエクスプローラー用フォルダー未接続の保管庫から開いたときの `%TEMP%\CryptDrive-open` の読み取り専用コピーです）。
+ポイントは、暗号化と通信が同じプロセスの中で直結していることです。アップロード時に復号済み平文や暗号文の一時ファイルをディスクに書いてから送る中間層はありません。仮想 USB ドライブ モードでは読み取り・書き込みともにメモリ上で完結しローカル SSD を 0 バイトしか消費しません（ローカルに平文が置かれる例外は、標準モードの保管庫フォルダーで開いたファイル、「このデバイス上に常に保持する」にしたファイル、「PC へ保存」で書き出したファイル、およびエクスプローラー用フォルダー未接続の保管庫から開いたときの `%TEMP%\CryptDrive-open` の読み取り専用コピーです）。
 
 ---
 
@@ -126,7 +131,7 @@ CryptDrive は Store 版を出すので、左ペインの位置を自分で決�
 
 Microsoft Store 版は MSIX パッケージです（`StorePackage/AppxManifest.xml`）。マニフェストで宣言している制限付き機能は `runFullTrust` だけです。`unvirtualizedResources`、外部の場所、COM サーバー、エクスプローラーの右クリック メニューの拡張は宣言していません。
 
-`runFullTrust` のパッケージ アプリが `HKCU\Software\Classes` に書いた値は、パッケージ専用の仮想化されたレジストリに入ります。エクスプローラーからは見えません。そのため、`MsixPackage.IsStorePackage` が真のとき、CryptDrive は `HKCU\Software\Classes` に何も書きません（`Register` は `NotifyNavigationPane()` だけを呼んで戻り、`SetVaultFolders` は何もしない）。Windows が作ったエントリが、そのまま使われます。
+`runFullTrust` のパッケージ アプリが `HKCU\Software\Classes` に書いた値は、パッケージ専用の仮想化されたレジストリに入り、エクスプローラーからは見えません。そのため、`MsixPackage.IsStorePackage` が真のとき、CryptDrive は sync root 用の `HKCU\Software\Classes\CLSID\{NamespaceCLSID}` と `cryptdrive:` URI プロトコル（`AppxManifest.xml` で宣言済み）については `HKCU\Software\Classes` に何も書きません（`ShellSyncRootRegistration.Register` は `NotifyNavigationPane()` だけを呼んで戻り、`SetVaultFolders` は何もしない）。Windows が作ったエントリがそのまま使われます。なお、例外として仮想 USB ドライブ モードのマウント時（`DokanUsbDriveProvider.cs`）にはドライブ文字ごとのアイコンメタデータ（`HKCU\Software\Classes\Applications\Explorer.exe\Drives\<letter>` 配下の `CryptDriveManaged = 1` と `DefaultIcon`）を書き込み、アンマウント時および起動時の `CleanupStaleDriveIcons()` で削除しますが、`AppxManifest.xml` は `unvirtualizedResources` を持たない `runFullTrust` 構成のため、Store 版 MSIX 実行時はこれらの書き込みがパッケージ専用の仮想レジストリ内に隔離され、カスタムのドライブ アイコンは非パッケージ（自己ビルド）版でのみ反映され、Store 版では Dokan の `GetVolumeInformation` によるボリューム ラベルとあわせて Windows 標準のドライブ アイコンが表示されます。
 
 一方、sync root の登録そのものは WinRT の `StorageProviderSyncRootManager.Register` で行います。登録の情報は、アプリではなく Windows が書きます。このため、パッケージの中からでもエクスプローラーに届きます。
 
@@ -161,6 +166,17 @@ Microsoft Store 版は MSIX パッケージです（`StorePackage/AppxManifest.x
 これらを通すと、フォルダーを表示しただけで、オンライン専用の保管庫が丸ごとダウンロードされてしまいます。
 
 ローカルのコピー（開いたファイルと「このデバイス上に常に保持する」にしたファイル。復号した状態）は、Windows のアカウントの権限で保護されます（同じ PC のほかのアカウントからは読めません。管理者権限のあるアカウントを除く）。v1.0 は保管庫フォルダーに EFS をかけず、外しもしません（`CloudFilesProvider` は EFS の処理を始めません）。Windows Pro でプレースホルダーに `EncryptFileW` をかけたときの挙動（全件の取得、同期済みの印、暗号化フォルダーの中でのプレースホルダーの作成）がまだ確かめられていないためです。PC の紛失や持ち出しに備えるには、BitLocker（デバイスの暗号化）を有効にしてください。EFS を使う設定は、Windows Pro の実機で確かめてから検討します。
+
+### 1.6 仮想 USB ドライブ モード（Dokan Library v2 / `DokanUsbDriveProvider.cs`）
+
+標準モード（Cloud Files API）に加えて、v1.1 以降は保管庫ごとに **仮想 USB ドライブ モード（`D:`〜`Z:`）** を選べる Dual-Mount 構成を採っています（`Windows/DokanUsbDriveProvider.cs`）。
+
+- **DLL ハイジャック防止と LGPL 分離**：静的コンストラクターで `NativeLibrary.SetDllImportResolver` を `DokanNet` アセンブリに登録し、`dokan2.dll` の読み込み先を `Path.Combine(Environment.SystemDirectory, "dokan2.dll")` に厳格固定します（アプリ配置フォルダーからの DLL 横取りを防止）。アプリ本体に同梱するのは MIT ライセンスのマネージドラッパー `DokanNet` のみで、LGPL のカーネルドライバー本体（`Dokan` Library v2）は同梱せず利用者が別途導入します。`DokanUsbDriveProvider.IsDriverInstalled` が約 2 秒間隔でプローブし、導入後は PC 再起動不要で自動検知します。
+- **マウントフラグとセッション分離**：既定のマウントオプションは `DokanOptions.RemovableDrive | DokanOptions.CurrentSession` です。`RemovableDrive` により Windows 11 エクスプローラーで外付け USB ドライブとして扱いやすく表示し、`CurrentSession` により同一ログオンセッションへ露出を限定します。保管庫設定の他セッション許可トグル（`VaultProfile.UsbAllowOtherSessions`）を有効にした場合のみ `DokanOptions.RemovableDrive` 単体でマウントします。
+- **ローカル SSD 消費 0 バイトのストリーミング読み書き**：
+  - **読み取り**：仮想 USB ドライブ モードでは `DokanUsbDriveProvider` が参照カウント付き `RefCountedReadHandle`（リビジョン束縛 `VaultReadHandle`：`Vault/NativeVaultBackend.cs` → `Vault/NativeVault.Reads.cs`）を介して 32 KiB の AES-256-GCM チャンクを RAM 上で復号し、ローカルディスクへ一時ファイルや平文キャッシュを書きません（独自エクスプローラーや「PC へ保存」の読み取りは `Explorer/VaultFileSystem.cs` の `VaultReadStream` を経由します）。
+  - **書き込み**：`RamBufferThreshold`（16 MiB）以下は RAM バッファーへ集約して直接インプレース編集に対応します。16 MiB 超の順次書き込みは `System.IO.Pipelines`（`Pipe`）経由でそのまま暗号化ストリーミングアップロードします。`SetAllocationSize`（空ファイルでの 16 MiB 超の割り当てヒント `_preallocatedHint` を記録するだけで宣言 EOF は設定しない、`L3516–3521`）と `SetEndOfFile`（宣言 EOF `_declaredEndOfFile` を明示設定する）は厳密に区別されます。`FlushFileBuffers`（`L1689–1754`）では、RAM バッファーは順序外チャンク（`_reorderBuffer`）や `SetEndOfFile` による未到達の事前サイズ予約（`HasIncompletePreSizedRam`）がない完全状態であれば同期的にクラウドへ永続コミットしてエラーを返し、未到達時は早期コミットせず成功を返します。ストリーミング書き込み時は `HasReachedDeclaredStreamEnd()`（`L3329–3332`：`SetEndOfFile` で `_declaredEndOfFile` が明示設定され、`_streamedBytes == _declaredEndOfFile` かつ `_reorderBuffer` が空で欠損がない場合）のみ早期コミットし、それ以外の継続中・未宣言 EOF ストリームでは早期コミットせず `Pipe.Writer.FlushAsync` でバッファー排出と進行中アップロード障害の同期伝播のみ実施します。`Cleanup`（`L1964–1968` → `L4208–4289`）は完了した RAM バッファーおよびストリームをクラウドへ原子的に確定し、16 MiB 以下の事前サイズ指定 RAM ファイル（`SetEndOfFile` ≦ 16 MiB、`L3676–3686`）についても Win32 `SetEndOfFile` 標準仕様どおり未書き込み領域をゼロ埋めした状態でコミットします。一方、16 MiB 超の未到達な事前サイズ予約および未到達 EOF・順序外欠損チャンクが残る不完全ストリーム書き込みは、ゼロ埋めや切詰めを行わずコミットせずに中断（アボート）します。0 バイトのローカルディスク設計を維持するため、16 MiB 超の既存ファイルに対する部分上書きや後方シーク書き込みは仕様上 `DokanResult.NotImplemented` を返します。
+- **モード切替時の安全なドレイン**：標準モードと仮想 USB ドライブ モードを切り替える際は、`CloudFilesProvider.HasUnsentFiles`（ローカル未送信ファイルの有無）と `VaultFilesInUse`（他アプリが開いているファイルや実行中転送の有無）を検査し、既存プロバイダーの安全な停止・sync root 解除完了を待ってから旧同期フォルダーの遅延クリーンアップと切替を完了します。
 
 ---
 
@@ -256,7 +272,7 @@ Google ドライブでは、手順 2 は `PATCH files/{id}?addParents=…&remove
 2. その範囲を、1 回の Range リクエストで取得します。最初のチャンクを読むときにファイル鍵がまだないなら、範囲を 0 から始めて、68 バイトのヘッダーも同じリクエストで取得します。
 3. `CryptomatorFormat.DecryptChunks` がチャンクを認証・復号し、最初のチャンクの途中から必要な分だけを書き出します。GCM のタグはチャンク全体にかかるので、一部だけほしいチャンクも全体を復号してから切り出します。
 
-ファイル鍵（`FileKey`）は、「パス・暗号文のサイズ・更新日時」の組（`FileVersion`）ごとに `MaxFileKeys = 256` 個までキャッシュします。ヘッダーの復号はファイルの版ごとに 1 回で済みます。`AesGcm` のインスタンスはスレッドごとに貸し出します。
+ファイル鍵（`FileKey`）は、`FileVersion(CipherPath, CipherSize, Revision, Shareable)`（暗号文パス・暗号文サイズ・セッションのリビジョン・共有可否。更新日時はキーに含めない）ごとに `MaxFileKeys = 256` 個までキャッシュします。ヘッダーの復号はファイルの版ごとに 1 回で済みます。`AesGcm` のインスタンスは `System.Threading.Lock` 保護の `Stack<AesGcm>` でスレッドごとに貸し出します。
 
 順番に読み進める呼び出し元には、先読みのウィンドウ（`ReadStream`）を 1 つずつ用意します。
 
@@ -265,7 +281,7 @@ Google ドライブでは、手順 2 は `PATCH files/{id}?addParents=…&remove
 | `MinRequestBytes` | 1 MiB | 最初のリクエストの大きさ。ランダムな読み取りはこれを超えない |
 | `MaxRequestBytes` | 8 MiB | 読み進めるあいだ、リクエストは 2 倍ずつ大きくなり、ここで止まる |
 | `MaxAheadBytes` | 16 MiB | 先読みする量の上限 |
-| `MaxStreams` | 8 | 同時に先読みを持てる呼び出し元の数 |
+| `MaxStreams` | 8 | アイドル状態の先読みを保持する追い出し目標数（保持中の全ストリームが読み取り中 `Busy > 0` の場合はブロックや失敗をせず追加ストリームを開ける） |
 | `StreamIdle` | 20 秒 | 読み取りが止まった呼び出し元の先読みを捨てるまでの時間 |
 
 シークや別の位置からの読み取りは、新しいストリームとして扱います。古い先読みは取り消して、帯域を空けます。
@@ -274,7 +290,7 @@ Google ドライブでは、手順 2 は `PATCH files/{id}?addParents=…&remove
 
 ## 3. 自前の Google Drive API v3 クライアント
 
-`Google/DriveApi.cs` は、`HttpClient`（`SocketsHttpHandler`）の上に、CryptDrive が使う Drive API v3 の部分だけを書いたクライアントです。Google の SDK は参照していません（`CryptDrive.csproj` の `PackageReference` は Vanara だけです）。
+`Google/DriveApi.cs` は、`HttpClient`（`SocketsHttpHandler`）の上に、CryptDrive が使う Drive API v3 の部分だけを書いたクライアントです。Google の SDK は参照していません（`CryptDrive.csproj` の `PackageReference` は Vanara と DokanNet だけです）。
 
 自前にしたことで、次のことを呼び出し元の形に合わせて書けています。
 
@@ -288,7 +304,7 @@ Google ドライブでは、手順 2 は `PATCH files/{id}?addParents=…&remove
 `NativeVault.WriteAsync` は、平文の長さから `CryptomatorFormat.CiphertextSize` で暗号文の長さを先に計算します。そして、暗号化の処理（`EncryptAsync`）を、アップロード先のストリームへ直接書かせます。
 
 ```text
-平文 Stream ──EncryptAsync──▶ ChunkedUploadStream (8 MiB のバッファー) ──PUT──▶ Google
+平文 Stream ──EncryptAsync──▶ ChunkedUploadStream (16 MiB のバッファー) ──PUT──▶ Google
                                ↑ 長さは CiphertextSize(n) で事前に分かっている
 ```
 
@@ -297,7 +313,7 @@ Google ドライブでは、手順 2 は `PATCH files/{id}?addParents=…&remove
 | `SmallUpload = 5 MiB` 以下 | `uploadType=multipart` の 1 リクエスト（メモリー上で組み立てる） |
 | それより大きい | `uploadType=resumable`。開始リクエストで `X-Upload-Content-Length` に暗号文の長さを送る |
 
-resumable アップロードでは `ChunkedUploadStream` が `UploadChunk = 8 * 1024 * 1024` バイトのバッファーを 1 つ持ちます（Google が求める 256 KiB の倍数）。バッファーがいっぱいになるたびに、`Content-Range: bytes a-b/total` 付きの `PUT` で送ります。最後のチャンクは `CompleteAsync` が送るので、最後のリクエストは必ずファイルの終わりを含みます。
+resumable アップロードでは `ChunkedUploadStream` が `UploadChunk = 16 * 1024 * 1024` バイトのバッファーを 1 つ持ちます（Google が求める 256 KiB の倍数）。バッファーがいっぱいになるたびに、`Content-Range: bytes a-b/total` 付きの `PUT` で送ります。最後のチャンクは `CompleteAsync` が送るので、最後のリクエストは必ずファイルの終わりを含みます。
 
 `PutChunkAsync` は、次のように応答を扱います。
 
@@ -305,7 +321,7 @@ resumable アップロードでは `ChunkedUploadStream` が `UploadChunk = 8 * 
 - **接続が切れた、または混雑の応答**：待ってから、`Content-Range: bytes */total` の空の `PUT`（`ResumeAsync`）で、受け取り済みの位置を問い合わせ、そこから続けます。
 - **取り消し**：アップロード セッションに `DELETE` を送り、途中のアップロードを Google 側で破棄します（`CancelUploadAsync`）。
 
-ディスクには平文も暗号文も書きません。resumable アップロードでメモリーに持つのは、主に 8 MiB の送信バッファーと、1 チャンク分（32 KiB）の暗号化の作業領域です。
+ディスクには平文も暗号文も書きません。resumable アップロードでメモリーに持つのは、主に 16 MiB の送信バッファーと、1 チャンク分（32 KiB）の暗号化の作業領域です。
 
 ### 3.2 再試行（指数バックオフ）
 
@@ -330,8 +346,8 @@ Math.Min(32000, RetryDelay.TotalMilliseconds * Math.Pow(2, attempt)) + Random.Sh
 
 ### 3.4 そのほか
 
-- **変更の取得**：`changes/startPageToken` と `changes?pageToken=…` で、ほかの端末での変更を追います。`DriveVaultStorage` は、読み終えた位置のトークンを `%LOCALAPPDATA%\CryptDrive\changes\<rootId>.txt` に保存します。再起動のあとは、そのあいだの変更だけを見ます。
-- **同じ名前の重複**：Google ドライブは、1 つのフォルダーに同じ名前のアイテムを複数置けます。`DriveVaultStorage` は最新のものを保管庫のエントリとして扱い、それ以外は、移動のときは一緒に移し、削除や置き換えのときはごみ箱へ送ります。
+- **変更の取得**：`changes/startPageToken` と `changes?pageToken=…` で、ほかの端末での変更を追います。`DriveVaultStorage` は、読み終えた位置のトークンを `%LOCALAPPDATA%\CryptDrive\changes\<sha256_lower(アカウント識別子 + "\n" + rootId)>.txt`（1 行目にアカウント識別子、2 行目にページ トークン。単一ルート時は `SHA256(rootId)` 小文字 16 進、生の `<rootId>.txt` は旧版からの移行入力のみ）に保存します。再起動のあとは、そのあいだの変更だけを見ます。
+- **同じ名前の重複**：Google ドライブは、1 つのフォルダーに同じ名前のアイテムを複数置けます。`DriveVaultStorage` は最新のものを保管庫のエントリとして扱い、移動（`MoveCoreAsync`）では同名の重複フォルダーを一緒に移し（コミット時に `SameFolderSet` で集合一致を検証）、検証済みの同内容の冗長ファイルコピーはごみ箱へ送り、内容の異なる競合ファイル（rival）はそのまま触らず残します（別名で表示）。削除・置き換え時は対象と検証済み同内容重複をごみ箱へ送ります。
 - **ログイン**：`GoogleAuth` は、`127.0.0.1` の空いているポートで待ち受けるループバックのリダイレクトと PKCE（`code_challenge_method=S256`）を使います。認証完了後は GitHub Pages 上の静的完了ページ（`auth-complete.html`）の到達性をユーザー情報なしの `GET` で確認し、到達可能なら `#` フラグメントで言語・表示用メールアドレスのみを渡してリダイレクトします（到達できない場合はローカル HTML ページを表示）。トークンは DPAPI で暗号化して `%LOCALAPPDATA%\CryptDrive\google-accounts\<キー>.bin` に保存します。
 
 ---
@@ -435,13 +451,13 @@ CryptDrive のエクスプローラー（`Explorer/VaultExplorerWindow.cs`）は
 - アイコンとタスク バーのボタンは独自エクスプローラーと同じ（`WindowIdentity.Explorer`）で、ボタンに全体の進捗（一時停止中は黄）を出します。
 - Windows の `CLSID_ProgressDialog`（`IOperationsProgressDialog`）は使いません。explorer.exe 以外のプロセスが作ると、Windows 11 でも Windows 7 風の古い見た目（速度グラフ・一時停止・ダーク モードなし）になり、タスク バーにも余分なボタンが増えるためです。
 - **OS 標準の転送安全保護（3 種のガード）**:
-  - **スリープ抑止（`Windows/TransferPowerGuard.cs`）**: 非一時停止のアクティブな転送（または `CloudFilesProvider.IsActivelyMovingData` の実データ送受信中。再試行待ちキューは含まない）の間だけ、UI スレッドで Win32 `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` を維持して PC の自動スリープを防ぎます（`ES_DISPLAY_REQUIRED` は立てないため画面の消灯は妨げません）。全件完了・中止・一時停止・終了時に即座に `ES_CONTINUOUS` へ戻します。
+  - **スリープ抑止（`Windows/TransferPowerGuard.cs`）**: 非一時停止のアクティブな転送、標準モードの実データ送受信（`CloudFilesProvider.IsActivelyMovingData`。なお `CloudFilesProvider.IsTransferring` には再試行待ちキュー `_retryUploads` とバックグラウンド保持照合 `_keptQueued` / `_keptChecking` も含まれるが、スリープ抑止には含めない）、または仮想 USB ドライブの書き込み・コミット中（`DokanUsbDriveProvider.AnyTransferring`）の間だけ、UI スレッドで Win32 `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` を維持して PC の自動スリープを防ぎます（`ES_DISPLAY_REQUIRED` は立てないため画面の消灯は妨げません）。全件完了・中止・一時停止・終了時に即座に `ES_CONTINUOUS` へ戻します。
   - **空き容量の事前チェック（`Upload/FreeSpaceChecks.cs`）**: 「PCへ保存」やオンラインファイルを開く前に標準 `System.IO.DriveInfo.AvailableFreeSpace` で保存先／`%TEMP%` の空き容量を確認し、Google ドライブへのアップロード前にはキャッシュ済みまたは最大 3 秒取得の `DriveSpace` と Cryptomator Format 8 の暗号文サイズ（`CryptomatorFormat.CiphertextSize`）を比較して容量不足を事前に通知します（UNC パス・取得失敗・容量無制限の Workspace アカウントでは誤ブロックしません）。
-  - **OS シャットダウン／再起動警告（`Windows/TransferShutdownGuard.cs`）**: 未完了の転送（一時停止中を含む、`CloudFilesProvider.IsActivelyMovingData` 基準）がある間、標準 Win32 `ShutdownBlockReasonCreate` を登録し、通常の `WM_QUERYENDSESSION`／`Application.SessionEnding` でシャットダウンをブロックして Windows 標準の警告画面に理由を表示します（`ENDSESSION_CRITICAL` 時はブロックせず即座に `EndSession()` を実行して通します）。ユーザーが「キャンセル」すれば転送は途切れず続行し、「強制的にシャットダウン」を選んだ場合（`WM_ENDSESSION` の `wParam != 0`）のみ `EndSession()` で安全に後始末を行います。
+  - **OS シャットダウン／再起動警告（`Windows/TransferShutdownGuard.cs`）**: 未完了の転送（一時停止中を含むアクティブジョブ、`CloudFilesProvider.IsActivelyMovingData`、および `DokanUsbDriveProvider.AnyTransferring`）がある間、標準 Win32 `ShutdownBlockReasonCreate` を登録し、通常の `WM_QUERYENDSESSION`／`Application.SessionEnding` でシャットダウンをブロックして Windows 標準の警告画面に理由を表示します（`ENDSESSION_CRITICAL` 時はブロックせず即座に `EndSession()` を実行して通します）。ユーザーが「キャンセル」すれば転送は途切れず続行し、「強制的にシャットダウン」を選んだ場合（`WM_ENDSESSION` の `wParam != 0`）のみ `EndSession()` で安全に後始末を行います。
 
 **ファイルを開く・一時ファイルの同期除外**
 
-- ファイルは動画・音声も含めて、保管庫のエクスプローラー用フォルダーにあるプレースホルダーを既定のアプリで開きます（まだ無ければその場で作ります）。すでにこの PC 上にあるファイルはそのまま既定のアプリで開き、オンライン専用（未取得）のファイルは `CloudFilesProvider.HydrateWithProgressAsync`（50 秒の `cldflt.sys` コールバック制限に配慮し、一時停止時はオフセットから安全に再開）と `TransferStatusWindow`（「ダウンロード完了後に既定のアプリで開く」チェック付き）で進捗を示してから開きます。変更は保管庫へ戻ります。エクスプローラー用フォルダーに接続していない保管庫だけは、復号した読み取り専用のコピーを `%TEMP%\CryptDrive-open\<ランダム>\` に進捗付きで展開して開き（展開元の保管庫相対パスを記録）、独自エクスプローラーを閉じると（使用中なら次の起動で）削除します。
+- ファイルは動画・音声も含めて、保管庫のエクスプローラー用フォルダーにあるプレースホルダーを既定のアプリで開きます（まだ無ければその場で作ります）。すでにこの PC 上にあるファイルはそのまま既定のアプリで開き、オンライン専用（未取得）のファイルは `CloudFilesProvider.HydrateWithProgressAsync`（`cldflt.sys` の約 60 秒コールバック制限を回避するため、一時停止が 30 秒に達した時点で `MarkAbortedForPause()` と `STATUS_CLOUD_FILE_REQUEST_CANCELED` で安全中断し、再開時は完了オフセットから再開）と `TransferStatusWindow`（「ダウンロード完了後に既定のアプリで開く」チェック付き）で進捗を示してから開きます。変更は保管庫へ戻ります。エクスプローラー用フォルダーに接続していない保管庫だけは、復号した読み取り専用のコピーを `%TEMP%\CryptDrive-open\<ランダム>\` に進捗付きで展開して開き（展開元の保管庫相対パスを記録）、独自エクスプローラーを閉じると（使用中なら次の起動で）削除します。
 - どのアプリかが保管庫内のファイルを開いている間（動画再生などの読み取りハンドルを含む）は、`Windows/VaultFilesInUse.cs`（`FileHandles.Open(..., GenericRead, FileShare.None)` と共有違反時の `150 ms × 2` 再試行、Windows Restart Manager `rstrtmgr.dll` によるアプリ名特定、`OpenedFiles` の相対パス／フォルダー前方一致照合）がロック・一覧から削除・保管庫削除・削除・名前変更・上書きアップロード・ログアウト・終了を安全にブロックします。OS シェルメタデータ（`desktop.ini` / `Thumbs.db` / `ehthumbs.db` / `.DS_Store`）は使用中チェックから除外します。
 - `Windows/TransientSyncFiles.cs` により、OS シェルメタデータ・Office／LibreOffice ロックファイル（`~$*`, `.~lock.*#`）・一時拡張子（`.tmp`, `.temp`, `.crdownload`, `.part`, `.partial`）のファイルはクラウド同期・アップロードから除外し、通常名へ改名されたタイミングで自動的にアップロードします。
 
@@ -454,6 +470,7 @@ CryptDrive のエクスプローラー（`Explorer/VaultExplorerWindow.cs`）は
 | sync root の登録（WinRT を直接呼ぶ） | `Windows/SyncRootManager.cs` |
 | sync root ID、ナビゲーション ウィンドウ、古い登録の掃除 | `Windows/ShellSyncRootRegistration.cs` |
 | cldapi のコールバック、hydration、ピン留め、一時ファイル除外 | `Windows/CloudFilesProvider.cs`, `Windows/CloudHydrationPolicy.cs`, `Windows/TransientSyncFiles.cs` |
+| 仮想 USB ドライブ（Dokan Library v2、`System32\dokan2.dll` 固定読み込み、0 バイト RAM ストリーミング） | `Windows/DokanUsbDriveProvider.cs` |
 | パッケージの判定 | `Windows/MsixPackage.cs`, `StorePackage/AppxManifest.xml` |
 | 名前と中身の暗号、サイズの計算 | `Crypto/CryptomatorFormat.cs` |
 | scrypt、AES Key Wrap、AES-SIV、CMAC、Base32、vault.cryptomator | `Crypto/CryptomatorVaultCreator.cs` |

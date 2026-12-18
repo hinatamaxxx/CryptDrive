@@ -6,8 +6,21 @@
 <title>サポート＆トラブル解決ガイド — CryptDrive</title>
 <meta name="description" content="CryptDrive サポート＆トラブル解決ガイド。よくある症状チェック表、AI への診断ログ付き相談手順、GitHub Issues、Google フォーム窓口、GitHub Security Advisories、Microsoft Store 決済サポートを案内します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/support.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/CryptDrive/support.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/CryptDrive/support.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/CryptDrive/llms.txt">
-<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="Support &amp; Troubleshooting — CryptDrive">
@@ -15,6 +28,11 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/support.html">
 <meta property="og:site_name" content="CryptDrive">
+<meta property="og:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
 <script>
 (function () {
   var root = document.documentElement;
@@ -29,7 +47,7 @@
   var mc = document.getElementById('meta-color-scheme');
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
-  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
 
   function normLang(raw) {
     if (!raw) { return null; }
@@ -71,32 +89,32 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #faf9f5;
-    --bg-subtle: #efefe9;
+    --bg: #f8fafc;
+    --bg-subtle: #f1f5f9;
     --bg-elevated: #ffffff;
-    --bg-inset: #e6e7e4;
+    --bg-inset: #e2e8f0;
     --seg-selected: #ffffff;
-    --pill-edge: #0000001f;
-    --border: #cdd0d2;
-    --border-subtle: #dfe1df;
-    --border-strong: #969eaa;
-    --text: #142038;
-    --text-muted: #404d62;
-    --text-subtle: #566176;
-    --btn-primary-bg: var(--accent);
-    --btn-primary-bg-hover: var(--accent-hover);
+    --pill-edge: rgba(15, 23, 42, 0.12);
+    --border: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #334155;
+    --text-subtle: #475569;
+    --btn-primary-bg: #1d4ed8;
+    --btn-primary-bg-hover: #1e40af;
     --btn-primary-fg: #ffffff;
-    --accent: #214fd6;
-    --accent-hover: #143baf;
-    --accent-soft: rgba(33, 79, 214, 0.07);
-    --accent-border: rgba(33, 79, 214, 0.24);
-    --shield: #067051;
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-soft: rgba(29, 78, 216, 0.065);
+    --accent-border: rgba(29, 78, 216, 0.22);
+    --shield: #047857;
     --danger: #b91c1c;
     --danger-bg: #fef2f2;
-    --warn-bg: #fdf8ee;
-    --warn-border: #b45309;
-    --warn-text: #78350f;
-    --shadow-sm: 0 1px 2px rgba(27, 27, 25, 0.05);
+    --warn-bg: #fffbeb;
+    --warn-border: #d97706;
+    --warn-text: #92400e;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --radius-sm: 6px;
     --radius-md: 8px;
     --radius-lg: 12px;
@@ -116,64 +134,64 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #101727;
-      --bg-subtle: #172136;
-      --bg-elevated: #1b263c;
-      --bg-inset: #253148;
-      --seg-selected: #334361;
-      --pill-edge: #ffffff29;
-      --border: #394760;
-      --border-subtle: rgba(255, 255, 255, 0.075);
-      --border-strong: rgba(255, 255, 255, 0.20);
-      --text: #f5f6fa;
-      --text-muted: #c7d1e3;
-      --text-subtle: #aebad1;
-      --btn-primary-bg: var(--accent);
-      --btn-primary-bg-hover: var(--accent-hover);
-      --btn-primary-fg: #101727;
-      --accent: #98bbff;
-      --accent-hover: #c3d8ff;
-      --accent-soft: rgba(152, 187, 255, 0.10);
-      --accent-border: rgba(152, 187, 255, 0.28);
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --bg-elevated: #151e31;
+      --bg-inset: #1e293b;
+      --seg-selected: #283650;
+      --pill-edge: rgba(255, 255, 255, 0.14);
+      --border: #27354d;
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
+      --text-subtle: #94a3b8;
+      --btn-primary-bg: #2563eb;
+      --btn-primary-bg-hover: #1d4ed8;
+      --btn-primary-fg: #ffffff;
+      --accent: #7cb3ff;
+      --accent-hover: #a8ceff;
+      --accent-soft: rgba(124, 179, 255, 0.09);
+      --accent-border: rgba(124, 179, 255, 0.25);
       --shield: #34d399;
       --danger: #f87171;
       --danger-bg: #2a1416;
-      --warn-bg: #1a1610;
+      --warn-bg: #1c1710;
       --warn-border: #f59e0b;
-      --warn-text: #f3d58d;
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+      --warn-text: #fde68a;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
     }
   }
 
   :root:has(> head > meta[name="color-scheme"][content="dark"]),
   html[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #101727;
-    --bg-subtle: #172136;
-    --bg-elevated: #1b263c;
-    --bg-inset: #253148;
-    --seg-selected: #334361;
-    --pill-edge: #ffffff29;
-    --border: #394760;
-    --border-subtle: rgba(255, 255, 255, 0.075);
-    --border-strong: rgba(255, 255, 255, 0.20);
-    --text: #f5f6fa;
-    --text-muted: #c7d1e3;
-    --text-subtle: #aebad1;
-    --btn-primary-bg: var(--accent);
-    --btn-primary-bg-hover: var(--accent-hover);
-    --btn-primary-fg: #101727;
-    --accent: #98bbff;
-    --accent-hover: #c3d8ff;
-    --accent-soft: rgba(152, 187, 255, 0.10);
-    --accent-border: rgba(152, 187, 255, 0.28);
+    --bg: #0b0f19;
+    --bg-subtle: #111827;
+    --bg-elevated: #151e31;
+    --bg-inset: #1e293b;
+    --seg-selected: #283650;
+    --pill-edge: rgba(255, 255, 255, 0.14);
+    --border: #27354d;
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
+    --text-subtle: #94a3b8;
+    --btn-primary-bg: #2563eb;
+    --btn-primary-bg-hover: #1d4ed8;
+    --btn-primary-fg: #ffffff;
+    --accent: #7cb3ff;
+    --accent-hover: #a8ceff;
+    --accent-soft: rgba(124, 179, 255, 0.09);
+    --accent-border: rgba(124, 179, 255, 0.25);
     --shield: #34d399;
     --danger: #f87171;
     --danger-bg: #2a1416;
-    --warn-bg: #1a1610;
+    --warn-bg: #1c1710;
     --warn-border: #f59e0b;
-    --warn-text: #f3d58d;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --warn-text: #fde68a;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
   *, *::before, *::after { box-sizing: border-box; }
@@ -215,7 +233,21 @@
   strong { font-weight: 600; color: var(--text); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  code, kbd {
+  code {
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 600;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    overflow-wrap: anywhere;
+  }
+  pre code {
+    font-family: var(--font-mono);
+    font-weight: 400;
+  }
+  kbd {
     font-family: var(--font-mono);
     font-size: 0.86em;
     background-color: var(--bg-inset);
@@ -269,7 +301,7 @@
   }
 
   html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
-  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
   .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
@@ -475,9 +507,10 @@
     font-size: var(--text-sm);
     color: var(--warn-text);
     background-color: var(--warn-bg);
-    border-left: 3px solid var(--warn-border);
+    border: 1px solid var(--border);
+    border: 1px solid color-mix(in oklab, var(--warn-border) 38%, var(--border));
     padding: 8px 12px;
-    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    border-radius: 10px;
   }
   .form-status[hidden] { display: none; }
 
@@ -485,8 +518,8 @@
     margin-top: 16px;
     padding: 12px 16px;
     background-color: var(--accent-soft);
-    border-left: 3px solid var(--accent);
-    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
     font-size: var(--text-sm);
     color: var(--text-muted);
   }
@@ -494,8 +527,9 @@
     margin-top: 16px;
     padding: 12px 16px;
     background-color: var(--warn-bg);
-    border-left: 3px solid var(--warn-border);
-    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    border: 1px solid var(--border);
+    border: 1px solid color-mix(in oklab, var(--warn-border) 38%, var(--border));
+    border-radius: 10px;
     font-size: var(--text-sm);
     color: var(--warn-text);
   }
@@ -547,8 +581,8 @@
     </a>
     <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
       <a href="./index.html#how-it-works" data-nav-page="index.html" data-i18n="navHow">仕組み</a>
-      <a href="./index.html#faq" data-nav-page="index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./index.html#pricing" data-nav-page="index.html" data-i18n="navPricing">価格</a>
+      <a href="./index.html#faq" data-nav-page="index.html" data-i18n="navFaq">よくある質問</a>
       <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="navArticles">活用ガイド</a>
       <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
       <a href="./support.html" data-nav-page="support.html" data-i18n="navSupport" aria-current="page">サポート</a>
@@ -582,7 +616,7 @@
   <!-- ================= JAPANESE ================= -->
   <div data-pane="ja" lang="ja">
     <h1>サポート＆トラブル解決ガイド</h1>
-    <p class="lead">CryptDrive は個人開発者（ひなたMAX@hinatamaxxx）がつくっている Windows アプリです。「あれ、動かないな？」というときの定番チェック表、AI への診断ログ付き相談手順、そして不具合報告・お問い合わせ窓口をまとめています。</p>
+    <p class="lead">個人開発者（ひなたMAX@hinatamaxxx）による CryptDrive のサポート窓口です。定番のトラブル解決チェック表、診断ログを使った AI 相談手順、不具合報告先をまとめています。</p>
 
     <section class="doc-section" aria-labelledby="ja-chk">
       <h2 id="ja-chk">1. よくある症状と対処法</h2>
@@ -598,7 +632,7 @@
           <tbody>
             <tr>
               <th scope="row"><code>redirect_uri_mismatch</code></th>
-              <td>Google Cloud の OAuth クライアント種類が「ウェブ アプリケーション」等になっています。種類を<strong>「デスクトップ アプリ」</strong>として新規作成し、ダウンロードした JSON を再登録してください（<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>）。</td>
+              <td>Google Cloud の OAuth クライアント種類が「ウェブ アプリケーション」等になっています。種類を<strong>「デスクトップ アプリ」</strong>として新規作成し、ダウンロードした OAuth 接続キー（JSON）を再登録してください（<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>）。</td>
             </tr>
             <tr>
               <th scope="row"><code>access_denied</code> ／ 約 7 日でログイン失効</th>
@@ -606,7 +640,7 @@
             </tr>
             <tr>
               <th scope="row">ログイン失敗（Google ドライブ権限未付与）／ログイン後に保管庫が見つからない</th>
-              <td>Google 同意画面で Google ドライブのアクセス権限チェックが外れていると、アカウントは登録されずログインが失敗します。もう一度ログインを開始し、同意画面で Google ドライブのアクセス権限にチェックを入れて許可してください（すでにログイン済みのアカウントで後から Google アカウント設定から権限を取り消した場合は、「アカウント」タブ右上の <code>⋯</code> メニューから「ログアウト…」または再認証を行ってください）。</td>
+              <td>Google 同意画面で Google ドライブのアクセス権限チェックが外れていると、アカウントは登録されずログインが失敗します。もう一度ログインを開始し、同意画面で Google ドライブのアクセス権限にチェックを入れて許可してください（すでにログイン済みのアカウントで後から Google アカウント設定から権限を取り消した場合は、「アカウント」タブの各アカウントカード右上の <code>⋯</code> メニューから「ログアウト…」または再認証を行ってください）。</td>
             </tr>
             <tr>
               <th scope="row">保管庫をロックできない（転送中・ファイル使用中）</th>
@@ -618,7 +652,11 @@
             </tr>
             <tr>
               <th scope="row">Microsoft Store での購入・ライセンス反映・再インストールができない</th>
-              <td>CryptDrive は Microsoft Store から<strong>本体無料（体験版）</strong>でダウンロードでき、初回ウィザードの「設定せずにデモ保管庫を試す」からキーもログインもなしでネット経由の閲覧専用「デモ保管庫」を試せます。自分の保管庫を使う場合は購入前に OAuth 接続キーの簡易確認を行い、アプリ内で買い切り製品版ライセンス（<code>FullLicense</code>・サブスクなし）を購入後に Google ログインします。購入済みライセンスが反映されない・別 PC や再インストール後に体験版のままになる場合は、Microsoft Store アプリで購入時と同じ Microsoft アカウントにサインインしているか確認し、CryptDrive の上部案内バーや購入画面にある<strong>「購入を復元」</strong>（または「更新」タブの「購入状態を再確認」）を押してください。決済・領収書・返金は <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft アカウントの注文履歴</a> から Microsoft Store サポートへお問い合わせください。</td>
+              <td>CryptDrive は Microsoft Store から<strong>本体無料（体験版）</strong>でダウンロードでき、初回ウィザードの「設定せずにデモ保管庫を試す」からキーもログインもなしでネット経由の閲覧専用「デモ保管庫」を試せます。自分の保管庫を使う場合は購入前に OAuth 接続キー（JSON）の簡易確認を行い、アプリ内で買い切り製品版ライセンス（<code>FullLicense</code>・サブスクなし）を購入後に Google ログインします。購入済みライセンスが反映されない・別 PC や再インストール後に体験版のままになる場合は、Microsoft Store アプリで購入時と同じ Microsoft アカウントにサインインしているか確認し、CryptDrive の上部案内バーや購入画面にある<strong>「購入を復元」</strong>（または「更新」タブの「購入状態を再確認」）を押してください。決済・領収書・返金は <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft アカウントの注文履歴</a> から Microsoft Store サポートへお問い合わせください。</td>
+            </tr>
+            <tr>
+              <th scope="row">仮想 USB ドライブ（D:／Z:）の導入方法・16 MB 超の直接保存エラー・上書き時の「使用中」表示</th>
+              <td>仮想 USB ドライブ モード（ローカル SSD 消費 0 バイト）を使うには、オープンソースの <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 リリースページ</a>上部の <code>Assets</code> から <code>DokanSetup.exe</code> をダウンロードしてインストールしてください（PC の再起動は不要で、CryptDrive が約 2 秒以内に自動検知します）。なお、16 MB 以下のファイルはそのまま直接編集・保存できますが、動画の書き出しなど <strong>16 MB 超の部分上書き・後方シークを伴う直接保存</strong>は仮想 USB ドライブ上では非対応エラーになります。大容量ファイルの書き出し時は一度 PC のローカルフォルダーへ保存してから <code>Z:</code> へコピーするか、CryptDrive 専用エクスプローラーへドラッグ＆ドロップしてください。また、仮想 USB ドライブ上のフォルダー（特に大容量の <code>.exe</code> / <code>.msi</code> インストーラー等を含むフォルダー）をエクスプローラーで開いたままファイルを上書きコピーすると、Windows Defender のスキャンやエクスプローラーのアイコン読み取りと重なって一時的に「使用中のフォルダー／ファイル」と表示されることがあります。数秒〜数十秒待ってからダイアログの<strong>「再試行」</strong>を押すか、上書き先のフォルダーを閉じてからコピーするとそのまま完了します。</td>
             </tr>
           </tbody>
         </table>
@@ -698,7 +736,7 @@
             </tr>
             <tr>
               <th scope="row">Sign-in fails (Google Drive permission not granted) / Vaults cannot be listed</th>
-              <td>If the Google Drive access checkbox is left unchecked on Google's consent screen, sign-in fails immediately without registering any account. Start sign-in again and check the Google Drive access checkbox on the consent screen before continuing. (If an already-signed-in account later had its permissions revoked in Google Account settings, use the top-right <code>⋯</code> menu on the Account tab to "Sign out…" or re-authenticate.)</td>
+              <td>If the Google Drive access checkbox is left unchecked on Google's consent screen, sign-in fails immediately without registering any account. Start sign-in again and check the Google Drive access checkbox on the consent screen before continuing. (If an already-signed-in account later had its permissions revoked in Google Account settings, use the top-right <code>⋯</code> menu on each account card in the Account tab to "Sign out…" or re-authenticate.)</td>
             </tr>
             <tr>
               <th scope="row">Vault cannot be locked (transfer active / file in use)</th>
@@ -711,6 +749,10 @@
             <tr>
               <th scope="row">Microsoft Store license not activating / reinstalling after purchase</th>
               <td>CryptDrive is a <strong>free Microsoft Store download</strong>: click "Try Demo Vault without setup" in the first-launch wizard to explore the online-fetched read-only Demo Vault with no OAuth key or Google sign-in. For your own vaults, run the pre-purchase OAuth connection key quick check, buy the one-time durable add-on (<code>FullLicense</code>, no subscription) inside the app, and sign in with Google after purchase. If your license isn't recognized after reinstalling or switching PCs, make sure the Microsoft Store app is signed in with the purchasing Microsoft account, then click <strong>Restore purchase</strong> in CryptDrive's top onboarding bar or upgrade dialog (or re-check purchase status in the Updates tab). For billing, receipts, or refunds, contact Microsoft Store via <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft Account Order History</a>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Virtual USB Drive (D:/Z:) setup, &gt; 16 MB direct-save error &amp; "Folder/File in Use" on overwrite</th>
+              <td>To enable Virtual USB Drive Mode (0 bytes of local SSD file consumption), download and install <code>DokanSetup.exe</code> from the top <code>Assets</code> section of the open-source <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 Releases</a> page (works immediately without rebooting your PC; CryptDrive auto-detects it within ~2 seconds). Files &le; 16 MB can be edited and saved directly, whereas <strong>&gt; 16 MB video renders or partial-overwrite / backward-seek direct saves</strong> to <code>Z:</code> return unsupported—export large files to a local PC folder first, then copy to <code>Z:</code> or drag into CryptDrive's built-in Explorer. Also, overwriting files into a Virtual USB Drive folder (especially one containing large <code>.exe</code> / <code>.msi</code> installers) while that folder is open in File Explorer may briefly show "Folder in Use" / "File in Use" due to Windows Defender scanning or Explorer icon/property extraction. Wait a few seconds (up to a few dozen seconds for large installers) and click <strong>Try Again</strong> in the dialog—or close the destination folder in File Explorer before copying—and the overwrite completes cleanly.</td>
             </tr>
           </tbody>
         </table>
@@ -790,7 +832,7 @@
             </tr>
             <tr>
               <th scope="row">登录失败（未授予 Google 云端硬盘权限）/ 登录后找不到保险库</th>
-              <td>在 Google 同意页面未勾选 Google 云端硬盘访问权限时，登录会立即失败且不会注册任何账号。请重新开始登录，并在同意页面勾选 Google 云端硬盘访问权限复选框后再继续（若已登录的账号之后在 Google 账号设置中被撤销了权限，请在“账号”标签页右上角的 <code>⋯</code> 菜单中选择“退出登录…”或重新认证）。</td>
+              <td>在 Google 同意页面未勾选 Google 云端硬盘访问权限时，登录会立即失败且不会注册任何账号。请重新开始登录，并在同意页面勾选 Google 云端硬盘访问权限复选框后再继续（若已登录的账号之后在 Google 账号设置中被撤销了权限，请在“账号”标签页中各账号卡片右上角的 <code>⋯</code> 菜单中选择“退出登录…”或重新认证）。</td>
             </tr>
             <tr>
               <th scope="row">无法锁定保险库（传输中 / 文件正在使用）</th>
@@ -803,6 +845,10 @@
             <tr>
               <th scope="row">Microsoft Store 许可未生效或重装后仍显示体验版</th>
               <td>CryptDrive 在 Microsoft Store 为<strong>免费下载（体验版）</strong>，在首次设置向导中点击“免设置试用演示保险库”即可无需密钥和登录直接体验在线只读演示保险库。若要使用自己的保险库，需在购买前完成 OAuth 连接密钥快速检查，于应用内通过一次性买断附加项（<code>FullLicense</code>，无订阅）解锁，并在购买后登录 Google。重装或换机后若未恢复正式版，请确认 Microsoft Store 登录的是购买时使用的 Microsoft 账号，然后点击 CryptDrive 顶部提示栏或升级窗口中的<strong>“恢复购买”</strong>。付款、发票与退款请通过 <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 账户订单历史</a> 联系 Microsoft Store 支持。</td>
+            </tr>
+            <tr>
+              <th scope="row">虚拟 USB 驱动器（D:/Z:）安装、超过 16 MB 直接保存报错与覆盖时的“正在使用”提示</th>
+              <td>如需启用虚拟 USB 驱动器模式（本机 SSD 文件占用 0 字节），请前往开源 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 发布页</a>顶部的 <code>Assets</code> 栏下载并安装 <code>DokanSetup.exe</code>（无需重启电脑，CryptDrive 约 2 秒内自动识别）。&le; 16 MB 的文件可直接编辑保存，但超过 <strong>16 MB 的视频导出或局部覆盖／回退写入</strong>在 <code>Z:</code> 上会返回不支持错误：请先导出到本地 PC 文件夹，再复制到 <code>Z:</code> 或拖入 CryptDrive 专属资源管理器。另外，如果在文件资源管理器中打开着虚拟 USB 驱动器上的文件夹（尤其是包含大型 <code>.exe</code> / <code>.msi</code> 安装包等的文件夹）并向其中覆盖复制文件，可能会与 Windows Defender 扫描或资源管理器图标读取重叠，暂时弹出“文件夹/文件正在使用”提示。等待数秒至数十秒后点击对话框中的<strong>“重试”</strong>，或先关闭目标文件夹再复制，即可正常完成。</td>
             </tr>
           </tbody>
         </table>
@@ -882,7 +928,7 @@
             </tr>
             <tr>
               <th scope="row">登入失敗（未授予 Google 雲端硬碟權限）／登入後找不到保管庫</th>
-              <td>若於 Google 同意畫面未勾選 Google 雲端硬碟存取權限，登入會立即失敗且不會註冊任何帳戶。請重新開始登入，並在同意畫面勾選 Google 雲端硬碟存取權限核取方塊後再繼續（若已登入的帳戶之後在 Google 帳戶設定中被撤銷權限，請透過「帳戶」分頁右上角 <code>⋯</code> 選單點選「登出…」或重新驗證）。</td>
+              <td>若於 Google 同意畫面未勾選 Google 雲端硬碟存取權限，登入會立即失敗且不會註冊任何帳戶。請重新開始登入，並在同意畫面勾選 Google 雲端硬碟存取權限核取方塊後再繼續（若已登入的帳戶之後在 Google 帳戶設定中被撤銷權限，請透過「帳戶」分頁中各帳戶卡片右上角的 <code>⋯</code> 選單點選「登出…」或重新驗證）。</td>
             </tr>
             <tr>
               <th scope="row">無法鎖定保管庫（傳輸中／檔案使用中）</th>
@@ -895,6 +941,10 @@
             <tr>
               <th scope="row">Microsoft Store 授權未套用或重裝後仍為體驗版</th>
               <td>CryptDrive 於 Microsoft Store 提供<strong>免費下載（體驗版）</strong>，於首次設定精靈中點擊「免設定試用示範保管庫」即可不需金鑰與登入直接體驗線上唯讀示範保管庫。若要使用自己的保管庫，需在購買前完成 OAuth 連線金鑰快速檢查，於應用程式內購買一次性買斷附加項目（<code>FullLicense</code>，無訂閱），並於購買後登入 Google。重裝或更換電腦後若未啟用正式版，請確認 Microsoft Store 已登入購買時使用的相同 Microsoft 帳戶，再點選 CryptDrive 上方橫幅或升級視窗中的<strong>「還原購買」</strong>。付款、收據與退款請透過 <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 帳戶訂單記錄</a> 聯繫 Microsoft Store 支援。</td>
+            </tr>
+            <tr>
+              <th scope="row">虛擬 USB 磁碟機（D:/Z:）安裝、超過 16 MB 直接儲存錯誤與覆寫時的「使用中」提示</th>
+              <td>若要啟用虛擬 USB 磁碟機模式（本機 SSD 檔案佔用 0 位元組），請前往開源 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 發行頁</a>頂端的 <code>Assets</code> 區下載並安裝 <code>DokanSetup.exe</code>（無須重新啟動電腦，CryptDrive 約 2 秒內會自動偵測）。&le; 16 MB 的檔案可直接編輯儲存，但超過 <strong>16 MB 的影片匯出或局部覆寫／回退寫入</strong>在 <code>Z:</code> 上會回傳不支援錯誤：請先匯出到本機資料夾，再複製到 <code>Z:</code> 或拖曳至 CryptDrive 專屬檔案總管。此外，如果在檔案總管中開啟著虛擬 USB 磁碟機上的資料夾（特別是包含大型 <code>.exe</code> / <code>.msi</code> 安裝程式等的資料夾）並向其中覆寫複製檔案，可能會與 Windows Defender 掃描或檔案總管圖示讀取重疊，暫時顯示「使用中的資料夾／檔案」提示。等待數秒至數十秒後按下對話方塊中的<strong>「重試」</strong>，或先關閉目標資料夾再複製，即可順利完成。</td>
             </tr>
           </tbody>
         </table>
@@ -974,7 +1024,7 @@
             </tr>
             <tr>
               <th scope="row">로그인 실패(Google 드라이브 권한 미부여) / 로그인 후 보관함을 찾을 수 없음</th>
-              <td>Google 동의 화면에서 Google 드라이브 액세스 권한 체크박스가 해제되어 있으면 계정이 등록되지 않고 로그인이 즉시 실패합니다. 로그인을 다시 시작하여 동의 화면에서 Google 드라이브 액세스 권한 체크박스를 선택한 뒤 계속하세요(이미 로그인된 계정의 권한이 나중에 Google 계정 설정에서 철회된 경우에는 '계정' 탭 오른쪽 상단 <code>⋯</code> 메뉴에서 '로그아웃…' 또는 재인증을 진행하세요).</td>
+              <td>Google 동의 화면에서 Google 드라이브 액세스 권한 체크박스가 해제되어 있으면 계정이 등록되지 않고 로그인이 즉시 실패합니다. 로그인을 다시 시작하여 동의 화면에서 Google 드라이브 액세스 권한 체크박스를 선택한 뒤 계속하세요(이미 로그인된 계정의 권한이 나중에 Google 계정 설정에서 철회된 경우에는 '계정' 탭의 각 계정 카드 오른쪽 상단 <code>⋯</code> 메뉴에서 '로그아웃…' 또는 재인증을 진행하세요).</td>
             </tr>
             <tr>
               <th scope="row">보관함을 잠글 수 없음 (전송 중 · 파일 사용 중)</th>
@@ -987,6 +1037,10 @@
             <tr>
               <th scope="row">Microsoft Store 라이선스 미반영 / 재설치 후 체험판으로 표시됨</th>
               <td>CryptDrive는 Microsoft Store에서 <strong>무료 다운로드(체험판)</strong>로 받아 최초 설정 마법사의 ‘설정 없이 데모 보관함 체험하기’로 키나 로그인 없이 온라인 읽기 전용 데모 보관함을 바로 체험할 수 있습니다. 본인 보관함을 사용하려면 구매 전에 OAuth 연결 키를 간단 확인하고 앱 안에서 일회성 추가 기능(<code>FullLicense</code>, 구독 없음)을 구매한 뒤 Google에 로그인합니다. 재설치나 PC 변경 후 라이선스가 보이지 않으면 Microsoft Store 앱에 구매 시 사용한 동일한 Microsoft 계정으로 로그인되어 있는지 확인하고, CryptDrive 상단 안내 바 또는 업그레이드 창에서 <strong>구매 복원</strong>을 눌러 주세요. 결제·영수증·환불은 <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 계정 주문 내역</a>에서 Microsoft Store 지원에 문의하세요.</td>
+            </tr>
+            <tr>
+              <th scope="row">가상 USB 드라이브(D:/Z:) 설치, 16 MB 초과 직접 저장 오류 및 덮어쓰기 시 ‘사용 중’ 표시</th>
+              <td>가상 USB 드라이브 모드(로컬 SSD 파일 소비 0바이트)를 사용하려면 오픈소스 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 릴리스 페이지</a> 상단의 <code>Assets</code>에서 <code>DokanSetup.exe</code>를 내려받아 설치하세요(PC 재부팅 없이 바로 작동하며 CryptDrive가 약 2초 내에 자동 감지합니다). 16 MB 이하 파일은 직접 편집·저장할 수 있지만, 동영상 렌더링 등 <strong>16 MB 초과 부분 덮어쓰기·역방향 시크 직접 저장</strong>은 <code>Z:</code>에서 미지원 오류를 반환합니다. 대용량 파일은 먼저 로컬 PC 폴더로 내보낸 뒤 <code>Z:</code>로 복사하거나 CryptDrive 전용 탐색기로 드래그하세요. 또한 가상 USB 드라이브의 폴더(특히 대용량 <code>.exe</code> / <code>.msi</code> 설치 파일 등이 포함된 폴더)를 파일 탐색기에서 열어 둔 채 파일을 덮어쓰기 복사하면 Windows Defender 검사나 탐색기의 아이콘 읽기와 겹쳐 일시적으로 ‘사용 중인 폴더/파일’이 표시될 수 있습니다. 몇 초~수십 초 기다린 뒤 대화 상자의 <strong>‘다시 시도’</strong>를 클릭하거나 대상 폴더를 닫고 복사하면 그대로 완료됩니다.</td>
             </tr>
           </tbody>
         </table>
@@ -1066,7 +1120,7 @@
             </tr>
             <tr>
               <th scope="row">Error al iniciar sesión (permiso de Google Drive no concedido) / No aparecen bóvedas</th>
-              <td>Si dejas sin marcar la casilla de acceso a Google Drive en la pantalla de consentimiento de Google, el inicio de sesión falla de inmediato sin registrar ninguna cuenta. Inicia sesión de nuevo y marca la casilla de acceso a Google Drive antes de continuar. (Si una cuenta ya conectada perdió permisos después desde la configuración de tu Cuenta de Google, usa el menú <code>⋯</code> arriba a la derecha en la pestaña «Cuenta» para «Cerrar sesión…» o volver a autenticarte.)</td>
+              <td>Si dejas sin marcar la casilla de acceso a Google Drive en la pantalla de consentimiento de Google, el inicio de sesión falla de inmediato sin registrar ninguna cuenta. Inicia sesión de nuevo y marca la casilla de acceso a Google Drive antes de continuar. (Si una cuenta ya conectada perdió permisos después desde la configuración de tu Cuenta de Google, usa el menú <code>⋯</code> arriba a la derecha de cada tarjeta de cuenta en la pestaña «Cuenta» para «Cerrar sesión…» o volver a autenticarte.)</td>
             </tr>
             <tr>
               <th scope="row">No se puede bloquear la bóveda (transferencia activa / archivo en uso)</th>
@@ -1079,6 +1133,10 @@
             <tr>
               <th scope="row">La licencia de Microsoft Store no se activa / Reinstalación en modo prueba</th>
               <td>CryptDrive se <strong>descarga gratis en Microsoft Store</strong>: haz clic en «Probar demo» en el asistente inicial para explorar la Bóveda de demostración de solo lectura obtenida en línea sin clave OAuth ni inicio de sesión en Google. Para tus propias bóvedas, realiza la comprobación rápida de la clave OAuth antes de comprar, adquiere el complemento de pago único (<code>FullLicense</code>, sin suscripción) dentro de la app e inicia sesión en Google después. Si tu licencia no se reconoce tras reinstalar o cambiar de PC, asegúrate de haber iniciado sesión en Microsoft Store con la misma cuenta de Microsoft con la que compraste y pulsa <strong>Restaurar compra</strong> en la barra superior o en el diálogo de actualización (o «Comprobar licencia» en la pestaña «Actualizaciones»). Para facturación, recibos o reembolsos, contacta al soporte de Microsoft Store mediante el <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Historial de pedidos de tu cuenta de Microsoft</a>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Configuración de Unidad USB virtual (D:/Z:), error al guardar directo &gt; 16 MB y aviso «En uso» al sobrescribir</th>
+              <td>Para activar el modo Unidad USB virtual (0 bytes de consumo de archivos en SSD local), descarga e instala <code>DokanSetup.exe</code> desde la sección superior <code>Assets</code> de <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 Releases</a> (funciona al instante sin reiniciar el PC; CryptDrive lo detecta automáticamente en ~2 segundos). Los archivos &le; 16 MB se editan y guardan directamente, pero los <strong>renderizados de video o sobrescrituras parciales / retrocesos de &gt; 16 MB</strong> en <code>Z:</code> devuelven error de operación no admitida: exporta primero a una carpeta local del PC y luego copia a <code>Z:</code> o arrastra al Explorador integrado de CryptDrive. Además, si sobrescribes archivos en una carpeta de la Unidad USB virtual (especialmente si contiene instaladores grandes <code>.exe</code> / <code>.msi</code>) mientras esa carpeta está abierta en el Explorador de archivos, el análisis de Windows Defender o la lectura de iconos del Explorador puede provocar temporalmente el aviso «Carpeta/Archivo en uso». Espera unos segundos (hasta unas decenas de segundos para instaladores grandes) y pulsa <strong>Reintentar</strong> en el cuadro de diálogo, o cierra la carpeta de destino antes de copiar para completar la operación sin problemas.</td>
             </tr>
           </tbody>
         </table>
@@ -1158,7 +1216,7 @@
             </tr>
             <tr>
               <th scope="row">Falha no login (permissão do Google Drive não concedida) / Cofres não encontrados</th>
-              <td>Se a caixa de permissão de acesso ao Google Drive ficar desmarcada na tela de consentimento do Google, o login falha imediatamente sem registrar nenhuma conta. Inicie o login novamente e marque a permissão de acesso ao Google Drive antes de continuar. (Se uma conta já conectada tiver tido as permissões revogadas posteriormente nas configurações da Conta do Google, use o menu <code>⋯</code> no canto superior direito da aba "Conta" para "Sair…" ou autenticar novamente.)</td>
+              <td>Se a caixa de permissão de acesso ao Google Drive ficar desmarcada na tela de consentimento do Google, o login falha imediatamente sem registrar nenhuma conta. Inicie o login novamente e marque a permissão de acesso ao Google Drive antes de continuar. (Se uma conta já conectada tiver tido as permissões revogadas posteriormente nas configurações da Conta do Google, use o menu <code>⋯</code> no canto superior direito de cada cartão de conta na aba "Conta" para "Sair…" ou autenticar novamente.)</td>
             </tr>
             <tr>
               <th scope="row">Não é possível bloquear o cofre (transferência ativa / arquivo em uso)</th>
@@ -1171,6 +1229,10 @@
             <tr>
               <th scope="row">Licença da Microsoft Store não ativa / Reinstalação permanece em versão de avaliação</th>
               <td>O CryptDrive tem <strong>download gratuito na Microsoft Store</strong>: clique em "Testar demonstração" no assistente inicial para explorar o Cofre de Demonstração somente leitura obtido online sem chave OAuth nem login no Google. Para seus próprios cofres, faça a verificação rápida da chave OAuth antes da compra, adquira o complemento vitalício de pagamento único (<code>FullLicense</code>, sem assinatura) no aplicativo e faça login no Google após a compra. Se a licença não for reconhecida após reinstalar ou trocar de PC, confirme que a Microsoft Store está conectada à mesma conta Microsoft usada na compra e clique em <strong>Restaurar compra</strong> na barra superior ou na janela de atualização (ou "Verificar licença novamente" na aba "Atualizações"). Para cobrança, recibos ou reembolsos, contate o Suporte da Microsoft Store pelo <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Histórico de pedidos da conta Microsoft</a>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Instalação da Unidade USB Virtual (D:/Z:), erro ao salvar direto &gt; 16 MB e aviso “Em uso” ao sobrescrever</th>
+              <td>Para ativar o modo Unidade USB Virtual (0 bytes de consumo de arquivos no SSD local), baixe e instale <code>DokanSetup.exe</code> na seção superior <code>Assets</code> de <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 Releases</a> (funciona na hora sem reiniciar o PC; o CryptDrive detecta automaticamente em ~2 segundos). Arquivos &le; 16 MB podem ser editados e salvos diretamente, mas <strong>exportações de vídeo ou sobrescritas parciais / seeks reversos &gt; 16 MB</strong> em <code>Z:</code> retornam erro de não suportado: exporte primeiro para uma pasta local do PC e depois copie para <code>Z:</code> ou arraste para o Explorador integrado do CryptDrive. Além disso, ao sobrescrever arquivos em uma pasta da Unidade USB Virtual (especialmente pastas com instaladores grandes <code>.exe</code> / <code>.msi</code>) enquanto ela estiver aberta no Explorador de Arquivos, a verificação do Windows Defender ou a leitura de ícones do Explorador pode exibir temporariamente “Pasta/Arquivo em uso”. Aguarde alguns segundos (ou dezenas de segundos para instaladores grandes) e clique em <strong>Tentar novamente</strong> na caixa de diálogo, ou feche a pasta de destino antes de copiar para concluir normalmente.</td>
             </tr>
           </tbody>
         </table>
@@ -1250,7 +1312,7 @@
             </tr>
             <tr>
               <th scope="row">Échec de connexion (autorisation Google Drive non accordée) / Coffres introuvables</th>
-              <td>Si la case d’accès à Google Drive n’est pas cochée sur l’écran de consentement Google, la connexion échoue immédiatement sans enregistrer aucun compte. Relancez la connexion et cochez la case d’accès à Google Drive avant de continuer. (Si un compte déjà connecté s’est vu retirer ses autorisations par la suite dans les paramètres du compte Google, utilisez le menu <code>⋯</code> en haut à droite de l’onglet « Compte » pour « Se déconnecter… » ou vous réauthentifier.)</td>
+              <td>Si la case d’accès à Google Drive n’est pas cochée sur l’écran de consentement Google, la connexion échoue immédiatement sans enregistrer aucun compte. Relancez la connexion et cochez la case d’accès à Google Drive avant de continuer. (Si un compte déjà connecté s’est vu retirer ses autorisations par la suite dans les paramètres du compte Google, utilisez le menu <code>⋯</code> en haut à droite de chaque carte de compte dans l’onglet « Compte » pour « Se déconnecter… » ou vous réauthentifier.)</td>
             </tr>
             <tr>
               <th scope="row">Impossible de verrouiller le coffre (transfert actif / fichier en cours d’utilisation)</th>
@@ -1263,6 +1325,10 @@
             <tr>
               <th scope="row">Licence Microsoft Store non activée / Réinstallation en version d’essai</th>
               <td>CryptDrive est <strong>téléchargeable gratuitement sur le Microsoft Store</strong> : cliquez sur « Essayer la démo » dans l’assistant initial pour découvrir le Coffre de démonstration en lecture seule chargé en ligne sans clé OAuth ni connexion Google. Pour vos propres coffres, effectuez la vérification rapide de la clé OAuth avant l’achat, achetez le module unique durable (<code>FullLicense</code>, sans abonnement) dans l’application, puis connectez-vous à Google après l’achat. Si votre licence n’est pas reconnue après une réinstallation ou un changement de PC, vérifiez que le Microsoft Store est connecté avec le même compte Microsoft que lors de l’achat, puis cliquez sur <strong>Restaurer l’achat</strong> dans la barre supérieure ou la fenêtre de mise à niveau (ou « Revérifier la licence » dans l’onglet « Mises à jour »). Pour la facturation, les reçus ou les remboursements, contactez l’assistance Microsoft Store via l’<a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Historique des commandes du compte Microsoft</a>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Installation du Lecteur USB virtuel (D:/Z:), erreur d’enregistrement direct &gt; 16 Mo et message « En cours d’utilisation » lors d’un écrasement</th>
+              <td>Pour activer le mode Lecteur USB virtuel (0 octet de fichiers sur le SSD local), téléchargez et installez <code>DokanSetup.exe</code> depuis la section <code>Assets</code> en haut de <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 Releases</a> (fonctionne immédiatement sans redémarrer le PC ; CryptDrive le détecte en ~2 secondes). Les fichiers &le; 16 Mo s’éditent et s’enregistrent directement, mais les <strong>exports vidéo ou réécritures partielles / retours arrière &gt; 16 Mo</strong> directement sur <code>Z:</code> renvoient une erreur non prise en charge : exportez d’abord vers un dossier local du PC, puis copiez sur <code>Z:</code> ou glissez dans l’Explorateur intégré de CryptDrive. De plus, si vous écrasez des fichiers dans un dossier du Lecteur USB virtuel (notamment contenant de volumineux installateurs <code>.exe</code> / <code>.msi</code>) alors qu’il reste ouvert dans l’Explorateur de fichiers, l’analyse de Windows Defender ou la lecture des icônes par l’Explorateur peut afficher temporairement « Dossier/Fichier en cours d’utilisation ». Patientez quelques secondes (jusqu’à quelques dizaines de secondes pour les gros installateurs) puis cliquez sur <strong>Réessayer</strong> dans la boîte de dialogue, ou fermez le dossier de destination avant de copier pour terminer normalement.</td>
             </tr>
           </tbody>
         </table>
@@ -1342,7 +1408,7 @@
             </tr>
             <tr>
               <th scope="row">Anmeldung schlägt fehl (Google-Drive-Berechtigung nicht erteilt) / Tresore nicht gefunden</th>
-              <td>Wenn das Kontrollkästchen für den Google-Drive-Zugriff auf dem Zustimmungsbildschirm nicht aktiviert ist, schlägt die Anmeldung sofort fehl und es wird kein Konto registriert. Starten Sie die Anmeldung erneut und aktivieren Sie das Kontrollkästchen für den Google-Drive-Zugriff auf dem Zustimmungsbildschirm. (Falls einem bereits angemeldeten Konto später in den Google-Kontoeinstellungen die Berechtigung entzogen wurde, nutzen Sie im Tab „Konto“ oben rechts das <code>⋯</code>-Menü → „Abmelden…“ oder melden Sie sich erneut an.)</td>
+              <td>Wenn das Kontrollkästchen für den Google-Drive-Zugriff auf dem Zustimmungsbildschirm nicht aktiviert ist, schlägt die Anmeldung sofort fehl und es wird kein Konto registriert. Starten Sie die Anmeldung erneut und aktivieren Sie das Kontrollkästchen für den Google-Drive-Zugriff auf dem Zustimmungsbildschirm. (Falls einem bereits angemeldeten Konto später in den Google-Kontoeinstellungen die Berechtigung entzogen wurde, nutzen Sie im Tab „Konto“ oben rechts auf der jeweiligen Kontokarte das <code>⋯</code>-Menü → „Abmelden…“ oder melden Sie sich erneut an.)</td>
             </tr>
             <tr>
               <th scope="row">Tresor lässt sich nicht sperren (Übertragung aktiv / Datei in Verwendung)</th>
@@ -1355,6 +1421,10 @@
             <tr>
               <th scope="row">Microsoft-Store-Lizenz nicht aktiv / Neuinstallation zeigt Testversion</th>
               <td>CryptDrive ist ein <strong>kostenloser Download im Microsoft Store</strong>: Über „Demo-Tresor ohne Einrichtung testen“ im Einrichtungsassistenten öffnen Sie den online abgerufenen schreibgeschützten Demo-Tresor ohne OAuth-Schlüssel und ohne Anmeldung. Für eigene Tresore erfolgt vor dem Kauf die OAuth-Schlüssel-Kurzprüfung, der Kauf des einmaligen In-App-Add-ons (<code>FullLicense</code>, kein Abo) und danach die Google-Anmeldung. Falls Ihre Lizenz nach einer Neuinstallation oder auf einem neuen PC nicht erkannt wird, melden Sie sich im Microsoft Store mit dem kaufenden Microsoft-Konto an und klicken Sie in CryptDrive oben in der Infoleiste oder im Upgrade-Dialog auf <strong>Kauf wiederherstellen</strong>. Für Zahlungen, Belege oder Erstattungen nutzen Sie den Microsoft Store Support über den <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft-Bestellverlauf</a>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Einrichtung Virtuelles USB-Laufwerk (D:/Z:), Fehler beim Direktspeichern &gt; 16 MB &amp; Meldung „Wird verwendet“ beim Überschreiben</th>
+              <td>Für den Virtuellen USB-Laufwerk-Modus (0 Byte lokaler SSD-Dateiverbrauch) laden und installieren Sie <code>DokanSetup.exe</code> aus dem oberen Bereich <code>Assets</code> auf <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 Releases</a> (funktioniert sofort ohne PC-Neustart; CryptDrive erkennt es innerhalb von ~2 Sekunden). Dateien &le; 16 MB lassen sich direkt bearbeiten und speichern; <strong>Video-Exporte oder Teil-Überschreibungen / Rückwärts-Seeks &gt; 16 MB</strong> direkt auf <code>Z:</code> melden „nicht unterstützt“ — exportieren Sie große Dateien zuerst in einen lokalen PC-Ordner und kopieren Sie sie dann auf <code>Z:</code> oder ziehen Sie sie in den integrierten CryptDrive-Explorer. Wenn Sie außerdem Dateien in einen Ordner auf dem Virtuellen USB-Laufwerk (insbesondere mit großen <code>.exe</code>- / <code>.msi</code>-Installationsprogrammen) überschreiben, während dieser im Datei-Explorer geöffnet ist, kann durch den Windows-Defender-Scan oder das Auslesen von Symbolen durch den Explorer vorübergehend „Ordner/Datei wird verwendet“ erscheinen. Warten Sie einige Sekunden (bei großen Installationsprogrammen bis zu einigen Dutzend Sekunden) und klicken Sie im Dialog auf <strong>Wiederholen</strong> – oder schließen Sie den Zielordner vor dem Kopieren, damit der Vorgang sauber abgeschlossen wird.</td>
             </tr>
           </tbody>
         </table>
@@ -1434,7 +1504,7 @@
             </tr>
             <tr>
               <th scope="row">Login gagal (izin Google Drive tidak diberikan) / Brankas tidak ditemukan</th>
-              <td>Jika kotak centang akses Google Drive tidak dicentang pada layar persetujuan Google, login langsung gagal tanpa mendaftarkan akun apa pun. Mulai login kembali dan centang kotak akses Google Drive sebelum melanjutkan. (Jika akun yang sudah login kemudian dicabut izinnya di pengaturan Akun Google, gunakan menu <code>⋯</code> di kanan atas tab "Akun" untuk "Logout…" atau autentikasi ulang.)</td>
+              <td>Jika kotak centang akses Google Drive tidak dicentang pada layar persetujuan Google, login langsung gagal tanpa mendaftarkan akun apa pun. Mulai login kembali dan centang kotak akses Google Drive sebelum melanjutkan. (Jika akun yang sudah login kemudian dicabut izinnya di pengaturan Akun Google, gunakan menu <code>⋯</code> di kanan atas setiap kartu akun di tab "Akun" untuk "Logout…" atau autentikasi ulang.)</td>
             </tr>
             <tr>
               <th scope="row">Brankas tidak dapat dikunci (transfer aktif / file sedang digunakan)</th>
@@ -1447,6 +1517,10 @@
             <tr>
               <th scope="row">Lisensi Microsoft Store tidak aktif / Instal ulang kembali ke versi uji coba</th>
               <td>CryptDrive adalah <strong>unduhan gratis di Microsoft Store</strong>: klik "Coba demo tanpa setelan" di wizard awal untuk mencoba Brankas Demo hanya-baca secara online tanpa kunci OAuth atau login Google. Untuk brankas milik sendiri, jalankan pemeriksaan cepat kunci OAuth sebelum pembelian, beli add-on permanen sekali bayar (<code>FullLicense</code>, tanpa langganan) di dalam aplikasi, lalu login dengan Google setelah pembelian. Jika lisensi tidak terdeteksi setelah instal ulang atau ganti PC, pastikan Microsoft Store sudah login dengan akun Microsoft yang sama saat membeli, lalu klik <strong>Pulihkan pembelian</strong> di bilah atas atau dialog peningkatan (atau "Periksa ulang lisensi" di tab "Pembaruan"). Untuk penagihan, tanda terima, atau pengembalian dana, hubungi Dukungan Microsoft Store melalui <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Riwayat Pesanan Akun Microsoft</a>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Pemasangan Drive USB Virtual (D:/Z:), galat simpan langsung &gt; 16 MB &amp; pesan “Sedang digunakan” saat menimpa</th>
+              <td>Untuk mengaktifkan Mode Drive USB Virtual (0 byte konsumsi file SSD lokal), unduh dan pasang <code>DokanSetup.exe</code> dari bagian <code>Assets</code> di atas halaman <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 Releases</a> (langsung berfungsi tanpa restart PC; CryptDrive mendeteksi otomatis dalam ~2 detik). File &le; 16 MB dapat diedit dan disimpan langsung, sedangkan <strong>render video atau simpan timpa-parsial / backward-seek &gt; 16 MB</strong> langsung ke <code>Z:</code> akan mengembalikan status tidak didukung: ekspor dulu ke folder lokal PC, lalu salin ke <code>Z:</code> atau seret ke Explorer bawaan CryptDrive. Selain itu, menimpa file ke dalam folder di Drive USB Virtual (terutama folder yang berisi penginstal besar <code>.exe</code> / <code>.msi</code>) saat folder tersebut terbuka di File Explorer dapat menampilkan pesan “Folder/File sedang digunakan” untuk sementara karena pemindaian Windows Defender atau pembacaan ikon Explorer. Tunggu beberapa detik (hingga beberapa puluh detik untuk penginstal besar) lalu klik <strong>Coba lagi</strong> pada dialog, atau tutup folder tujuan sebelum menyalin agar penyalinan selesai dengan lancar.</td>
             </tr>
           </tbody>
         </table>
@@ -1526,7 +1600,7 @@
             </tr>
             <tr>
               <th scope="row">ลงชื่อเข้าใช้ไม่สำเร็จ (ไม่ได้ให้สิทธิ์ Google Drive) / ไม่พบตู้นิรภัย</th>
-              <td>หากไม่ได้ทำเครื่องหมายที่ช่องสิทธิ์เข้าถึง Google Drive บนหน้าจอขอความยินยอมของ Google การลงชื่อเข้าใช้จะล้มเหลวทันทีโดยไม่ลงทะเบียนบัญชี โปรดเริ่มลงชื่อเข้าใช้อีกครั้งและทำเครื่องหมายอนุญาตสิทธิ์ Google Drive ให้เรียบร้อย (หากบัญชีที่ลงชื่อเข้าใช้แล้วถูกเพิกถอนสิทธิ์ในภายหลังที่การตั้งค่าบัญชี Google ให้เปิดแท็บ "บัญชี" แล้วกดเมนู <code>⋯</code> มุมขวาบนเพื่อ "ออกจากระบบ…" หรือยืนยันตัวตนใหม่)</td>
+              <td>หากไม่ได้ทำเครื่องหมายที่ช่องสิทธิ์เข้าถึง Google Drive บนหน้าจอขอความยินยอมของ Google การลงชื่อเข้าใช้จะล้มเหลวทันทีโดยไม่ลงทะเบียนบัญชี โปรดเริ่มลงชื่อเข้าใช้อีกครั้งและทำเครื่องหมายอนุญาตสิทธิ์ Google Drive ให้เรียบร้อย (หากบัญชีที่ลงชื่อเข้าใช้แล้วถูกเพิกถอนสิทธิ์ในภายหลังที่การตั้งค่าบัญชี Google ให้เปิดแท็บ "บัญชี" แล้วกดเมนู <code>⋯</code> มุมขวาบนของการ์ดบัญชีนั้นเพื่อ "ออกจากระบบ…" หรือยืนยันตัวตนใหม่)</td>
             </tr>
             <tr>
               <th scope="row">ไม่สามารถล็อกตู้นิรภัยได้ (กำลังโอนย้าย / ไฟล์กำลังถูกใช้งาน)</th>
@@ -1539,6 +1613,10 @@
             <tr>
               <th scope="row">สิทธิ์ Microsoft Store ไม่แสดงผล / ติดตั้งใหม่แล้วยังเป็นเวอร์ชันทดลอง</th>
               <td>CryptDrive สามารถ <strong>ดาวน์โหลดฟรีจาก Microsoft Store</strong> โดยคลิก "ทดลองใช้ตู้นิรภัยตัวอย่างโดยไม่ต้องตั้งค่า" ในตัวช่วยเริ่มต้นเพื่อลองใช้ตู้นิรภัยตัวอย่างแบบอ่านอย่างเดียวผ่านอินเทอร์เน็ตโดยไม่ต้องมีคีย์ OAuth หรือลงชื่อเข้าใช้ Google หากต้องการใช้ตู้นิรภัยของตนเอง ให้ตรวจสอบคีย์ OAuth เบื้องต้นก่อนซื้อ ซื้อส่วนเสริมแบบจ่ายครั้งเดียวในแอป (<code>FullLicense</code> ไม่มีค่ารายเดือน) แล้วลงชื่อเข้าใช้ Google หลังซื้อ หากติดตั้งใหม่หรือเปลี่ยนพีซีแล้วสิทธิ์ยังไม่ขึ้น ให้ตรวจสอบว่าแอป Microsoft Store ลงชื่อเข้าใช้ด้วยบัญชี Microsoft เดียวกับที่ซื้อ แล้วคลิก <strong>กู้คืนการซื้อ</strong> บนแถบด้านบนหรือหน้าต่างอัปเกรด (หรือ "ตรวจสอบสถานะการซื้ออีกครั้ง" ในแท็บ "อัปเดต") สำหรับการชำระเงิน ใบเสร็จ หรือการขอคืนเงิน โปรดติดต่อฝ่ายสนับสนุนของ Microsoft Store ผ่าน <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">ประวัติการสั่งซื้อบัญชี Microsoft</a></td>
+            </tr>
+            <tr>
+              <th scope="row">การติดตั้งไดรฟ์ USB เสมือน (D:/Z:), ข้อผิดพลาดการบันทึกตรง &gt; 16 MB และข้อความ “กำลังใช้งานอยู่” เมื่อคัดลอกทับ</th>
+              <td>หากต้องการใช้โหมดไดรฟ์ USB เสมือน (ใช้พื้นที่ไฟล์บน SSD ในเครื่อง 0 ไบต์) ให้ดาวน์โหลดและติดตั้ง <code>DokanSetup.exe</code> จากส่วน <code>Assets</code> ด้านบนของหน้า <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 Releases</a> (ใช้งานได้ทันทีโดยไม่ต้องรีสตาร์ทพีซี และ CryptDrive จะตรวจพบอัตโนมัติภายใน ~2 วินาที) ไฟล์ขนาด &le; 16 MB แก้ไขและบันทึกตรงได้ทันที แต่<strong>การเรนเดอร์วิดีโอหรือการบันทึกทับบางส่วนขนาด &gt; 16 MB</strong> ลง <code>Z:</code> โดยตรงจะแจ้งว่าไม่รองรับ ให้ส่งออกลงโฟลเดอร์ในเครื่องก่อนแล้วจึงคัดลอกไปยัง <code>Z:</code> หรือลากเข้าสู่ Explorer ในตัวของ CryptDrive นอกจากนี้ หากคัดลอกไฟล์ทับลงในโฟลเดอร์บนไดรฟ์ USB เสมือน (โดยเฉพาะโฟลเดอร์ที่มีตัวติดตั้ง <code>.exe</code> / <code>.msi</code> ขนาดใหญ่) ขณะเปิดโฟลเดอร์นั้นค้างไว้ใน File Explorer อาจทับซ้อนกับการสแกนของ Windows Defender หรือการอ่านไอคอนของ Explorer จนแสดงข้อความ “โฟลเดอร์/ไฟล์กำลังใช้งานอยู่” ชั่วคราว ให้รอสักครู่ (ไม่กี่วินาทีถึงหลายสิบวินาทีสำหรับไฟล์ขนาดใหญ่) แล้วกด <strong>ลองอีกครั้ง</strong> ในกล่องโต้ตอบ หรือปิดโฟลเดอร์ปลายทางก่อนคัดลอกก็จะเสร็จสมบูรณ์</td>
             </tr>
           </tbody>
         </table>
@@ -1618,7 +1696,7 @@
             </tr>
             <tr>
               <th scope="row">Đăng nhập thất bại (chưa cấp quyền Google Drive) / Không thấy kho lưu trữ</th>
-              <td>Nếu bạn bỏ chọn ô cấp quyền truy cập Google Drive trên màn hình đồng ý của Google, đăng nhập sẽ thất bại ngay lập tức và không đăng ký tài khoản nào. Hãy bắt đầu đăng nhập lại và đánh dấu chọn quyền truy cập Google Drive trước khi tiếp tục. (Nếu tài khoản đã đăng nhập bị thu hồi quyền sau đó trong phần cài đặt Tài khoản Google, hãy dùng menu <code>⋯</code> góc trên bên phải của tab "Tài khoản" để chọn "Đăng xuất…" hoặc xác thực lại.)</td>
+              <td>Nếu bạn bỏ chọn ô cấp quyền truy cập Google Drive trên màn hình đồng ý của Google, đăng nhập sẽ thất bại ngay lập tức và không đăng ký tài khoản nào. Hãy bắt đầu đăng nhập lại và đánh dấu chọn quyền truy cập Google Drive trước khi tiếp tục. (Nếu tài khoản đã đăng nhập bị thu hồi quyền sau đó trong phần cài đặt Tài khoản Google, hãy dùng menu <code>⋯</code> góc trên bên phải của từng thẻ tài khoản trong tab "Tài khoản" để chọn "Đăng xuất…" hoặc xác thực lại.)</td>
             </tr>
             <tr>
               <th scope="row">Không thể khóa kho lưu trữ (đang truyền tệp / tệp đang được sử dụng)</th>
@@ -1631,6 +1709,10 @@
             <tr>
               <th scope="row">Giấy phép Microsoft Store chưa kích hoạt / Cài lại vẫn hiển thị bản dùng thử</th>
               <td>CryptDrive được <strong>tải miễn phí trên Microsoft Store</strong>: bấm "Dùng thử Kho Demo không cần thiết lập" trong trình hướng dẫn đầu tiên để trải nghiệm Kho lưu trữ dùng thử chỉ đọc trực tuyến mà không cần khóa OAuth hay đăng nhập Google. Để dùng kho của riêng bạn, hãy chạy bước kiểm tra nhanh khóa OAuth trước khi mua, mua tiện ích mua một lần (<code>FullLicense</code>, không thuê bao) ngay trong ứng dụng rồi đăng nhập Google sau khi mua. Nếu giấy phép chưa nhận sau khi cài lại hoặc đổi PC, hãy đảm bảo Microsoft Store đang đăng nhập cùng tài khoản Microsoft đã mua, rồi bấm <strong>Khôi phục giao dịch mua</strong> trên thanh thông báo trên cùng hoặc hộp thoại nâng cấp (hoặc "Kiểm tra lại giấy phép" ở tab "Cập nhật"). Về thanh toán, hóa đơn hoặc hoàn tiền, hãy liên hệ Hỗ trợ Microsoft Store qua <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Lịch sử đơn hàng Tài khoản Microsoft</a>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Cài đặt Ổ đĩa USB ảo (D:/Z:), lỗi lưu trực tiếp &gt; 16 MB &amp; thông báo “Đang được sử dụng” khi ghi đè</th>
+              <td>Để bật chế độ Ổ đĩa USB ảo (0 byte tiêu thụ tệp trên SSD cục bộ), hãy tải và cài đặt <code>DokanSetup.exe</code> từ mục <code>Assets</code> ở đầu trang <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 Releases</a> (hoạt động ngay không cần khởi động lại PC; CryptDrive tự nhận diện sau ~2 giây). Tệp &le; 16 MB có thể sửa và lưu trực tiếp, nhưng <strong>xuất video hoặc ghi đè từng phần / tìm kiếm ngược &gt; 16 MB</strong> trực tiếp vào <code>Z:</code> sẽ báo không hỗ trợ: hãy xuất ra thư mục cục bộ trên PC trước, rồi sao chép sang <code>Z:</code> hoặc kéo vào trình duyệt tệp tích hợp của CryptDrive. Ngoài ra, khi sao chép ghi đè tệp vào thư mục trên Ổ đĩa USB ảo (đặc biệt là thư mục chứa bộ cài <code>.exe</code> / <code>.msi</code> dung lượng lớn) trong lúc thư mục đó đang mở trong File Explorer, quá trình quét của Windows Defender hoặc đọc biểu tượng của Explorer có thể tạm thời gây thông báo “Thư mục/Tệp đang được sử dụng”. Hãy đợi vài giây (đến vài chục giây đối với bộ cài lớn) rồi bấm <strong>Thử lại</strong> trong hộp thoại, hoặc đóng thư mục đích trước khi sao chép để hoàn tất bình thường.</td>
             </tr>
           </tbody>
         </table>
@@ -1702,6 +1784,8 @@ var SUPPORT_FORM_URL = 'https://forms.gle/TPs9FR4PQVHrJYfE9';
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'cryptdrive-theme-mode';
   var LANG_KEY = 'cryptdrive-lang';
   var TITLES = {
@@ -1770,7 +1854,7 @@ var SUPPORT_FORM_URL = 'https://forms.gle/TPs9FR4PQVHrJYfE9';
       btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
     });
     var mt = document.getElementById('meta-theme-color');
-    if (mt) { mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5'); }
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
     var mc = document.getElementById('meta-color-scheme');
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
   }
@@ -1805,6 +1889,13 @@ var SUPPORT_FORM_URL = 'https://forms.gle/TPs9FR4PQVHrJYfE9';
         if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
         window.history.replaceState(null, '', u.pathname + u.search + u.hash);
       } catch (e) {}
+    }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
     }
   }
 

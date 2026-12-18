@@ -186,7 +186,7 @@ internal static class GoogleAccountStore
         {
             if (Parse(bytes, key) is { } record) return (AccountRecordRead.Read, record);
         }
-        catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException or ArgumentException) { Console.Error.WriteLine($"A Google account's record is not understood: {error.Message}"); }
+        catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException or ArgumentException) { Console.Error.WriteLine($"A Google account's record is not understood: {AppLog.Describe(error)}"); }
         return (AccountRecordRead.Unread, null);
     }
 
@@ -1431,7 +1431,7 @@ public sealed class GoogleAccountRegistry
                      .SelectMany(group => group.OrderByDescending(read => read.Read.Record!.UpdatedUtc).Skip(1)).ToList())
         {
             try { GoogleAccountStore.Delete(folder, duplicate.Key, duplicate.Read.Record!.Rev); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"A duplicate Google account record could not be retired: {error.Message}"); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"A duplicate Google account record could not be retired: {AppLog.Describe(error)}"); }
             reads.Remove(duplicate);
         }
         var client = ClientIdRead.Now();

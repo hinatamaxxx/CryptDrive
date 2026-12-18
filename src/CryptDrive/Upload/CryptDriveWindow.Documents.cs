@@ -373,7 +373,7 @@ public sealed partial class CryptDriveWindow
 
     /// <summary>
     /// "サードパーティ製ソフトウェアと参考資料の通知": first that CryptDrive itself is commercial software (not open source),
-    /// then ① the components it uses under the MIT License (.NET Runtime / WPF, Vanara), ② the public specifications it
+    /// then ① the components it uses under the MIT License (.NET Runtime / WPF / Windows Forms, Vanara, GitHub Primer Octicons, DokanNet, LTRData.Extensions), ② the public specifications it
     /// follows (written in C# by CryptDrive itself), ③ the public references consulted for the Windows integration, UI,
     /// typography and icons (no code or image copied), each with its links (clicked, the browser opens them), and, folded,
     /// the MIT License's text that applies to the components of ① only. As THIRD-PARTY-NOTICES.txt says it.
@@ -390,19 +390,26 @@ public sealed partial class CryptDriveWindow
             if (links.Length > 0) item.Children.Add(DocumentLinks(links));
             return DocumentCard(item, 6);
         }
-        page.Children.Add(DocumentNotice(Loc.T("CryptDrive 本体は商用ソフトウェアであり、オープンソース（MIT ライセンス）ではありません。以下のライセンスは、内部で利用している外部コンポーネント（.NET Runtime・Vanara・GitHub Octicons）にのみ適用されます。")));
+        page.Children.Add(DocumentNotice(Loc.T("CryptDrive 本体は商用ソフトウェアであり、オープンソース（MIT ライセンス）ではありません。以下のライセンスは、内部で利用している外部コンポーネント（.NET Runtime・Vanara・GitHub Octicons・DokanNet・LTRData.Extensions）にのみ適用されます。")));
 
         // ① the components used (MIT License)
         page.Children.Add(DocumentHeading(Loc.T("内部で利用している外部コンポーネント（MIT License）")));
-        page.Children.Add(Item(".NET Runtime / WPF", "Copyright (c) .NET Foundation and Contributors",
-            Loc.T("CryptDrive の実行環境と UI の基盤です（Microsoft Store パッケージに同梱）。"),
-            "https://github.com/dotnet/runtime", "https://github.com/dotnet/wpf"));
-        page.Children.Add(Item("Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole)", "Copyright (c) 2017 David Hall",
+        page.Children.Add(Item(".NET Runtime / WPF / Windows Forms", "Copyright (c) .NET Foundation and Contributors",
+            Loc.T("CryptDrive の実行環境と UI の基盤です（Microsoft Store パッケージに同梱。MIT ライセンスのオープンソース部品に加え、自己完結型 Windows デスクトップビルドに含まれる 6 つのネイティブランタイム DLL〔coreclr.dll / Microsoft.DiaSymReader.Native.amd64.dll / PresentationNative_cor3.dll / vcruntime140_cor3.dll / wpfgfx_cor3.dll〕は Microsoft .NET Library License、D3DCompiler_47_cor3.dll は Microsoft Windows SDK License に基づき再配布しています）。"),
+            "https://github.com/dotnet/runtime", "https://github.com/dotnet/wpf", "https://github.com/dotnet/winforms", "https://github.com/dotnet/core/blob/main/license-information-windows.md"));
+        page.Children.Add(Item("Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole, Vanara.Core, Vanara.PInvoke.Cryptography, Vanara.PInvoke.Rpc, Vanara.PInvoke.Security)", "Copyright (c) 2017 David Hall",
             Loc.T("エクスプローラーへ保管庫を表示するための Windows クラウド ファイル API 呼び出しなどに使っています。"),
             "https://github.com/dahall/Vanara"));
         page.Children.Add(Item("GitHub Primer Octicons (mark-github-16)", "Copyright (c) GitHub, Inc.",
             Loc.T("GitHub リポジトリおよび GitHub Issues へのリンクボタンに公式の Invertocat マークを使用しています（GitHub および Invertocat マークは GitHub, Inc. の商標です）。"),
             "https://github.com/primer/octicons"));
+        page.Children.Add(Item("DokanNet (.NET wrapper for Dokan user-mode file system)",
+            "Copyright (C) 2015 - 2019 Adrien J. <liryna.stark@gmail.com> and Maxime C. <maxime@islog.com>\nCopyright (c) 2007 Hiroki Asakawa\nCopyright (C) 2025 Dokan-dev\n(Optional user-installed Dokan Library — dokan2.dll / dokan2.sys — is separate external open-source software under LGPL / MIT and is not bundled with CryptDrive.)",
+            Loc.T("仮想 USB ドライブ機能で利用する MIT ライセンスの .NET マネージド ラッパーです（MIT ライセンスの DokanNet とその依存ライブラリ LTRData.Extensions のみを同梱し、Dokan カーネル ドライバーや dokan2.dll は一切同梱しません。任意で Dokan Library v2 を別途導入した場合のみ Windows システムディレクトリから動的読み込みします）。"),
+            "https://github.com/dokan-dev/dokan-dotnet"));
+        page.Children.Add(Item("LTRData.Extensions / LTRData.Extensions.Native", "Copyright (c) 2011-2025 Olof Lagerkvist, LTR Data",
+            Loc.T("DokanNet が利用する MIT ライセンスの .NET 補助ライブラリです。"),
+            "https://github.com/LTRData/Library"));
 
         // ② the public specifications followed
         page.Children.Add(DocumentHeading(Loc.T("準拠している公開仕様"), top: 12));
@@ -444,7 +451,7 @@ public sealed partial class CryptDriveWindow
         var end = start < 0 ? -1 : notices.IndexOf("SOFTWARE.", start, StringComparison.Ordinal);
         var license = start >= 0 && end > start ? notices[start..(end + "SOFTWARE.".Length)] : notices;
         var mit = new StackPanel();
-        mit.Children.Add(DocumentCaption(Loc.T("上記の外部コンポーネント（.NET Runtime・Vanara・GitHub Octicons）に適用される MIT License の原文です。CryptDrive 本体には適用されません。")));
+        mit.Children.Add(DocumentCaption(Loc.T("上記の外部コンポーネント（.NET Runtime・Vanara・GitHub Octicons・DokanNet・LTRData.Extensions）に適用される MIT License の原文です。CryptDrive 本体には適用されません。")));
         mit.Children.Add(new Border { Height = 8 });
         foreach (var paragraph in license.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
         {
@@ -453,7 +460,7 @@ public sealed partial class CryptDriveWindow
             mit.Children.Add(DocumentParagraph(joined.ToString(), 10));
         }
         page.Children.Add(new Border { Height = 8 });
-        page.Children.Add(DocumentFold(Loc.T("外部コンポーネント（.NET / Vanara / GitHub Octicons）の MIT License 原文を表示"), mit));
+        page.Children.Add(DocumentFold(Loc.T("外部コンポーネント（.NET / Vanara / GitHub Octicons / DokanNet / LTRData.Extensions）の MIT License 原文を表示"), mit));
         return page;
     }
 
@@ -475,7 +482,7 @@ public sealed partial class CryptDriveWindow
             {
                 e.Handled = true;
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); }
-                catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { Console.Error.WriteLine($"Could not open a link: {error.Message}"); }
+                catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { Console.Error.WriteLine($"Could not open a link: {Windows.AppLog.Describe(error)}"); }
             };
             block.Inlines.Add(link);
         }
@@ -502,6 +509,9 @@ public sealed partial class CryptDriveWindow
     [GeneratedRegex(@"(?i)(""?(?:access_token|refresh_token|id_token|client_secret|password|masterkey|recovery_key)""?\s*[:=]\s*""?)[^""\s,&}\]]+")]
     private static partial Regex SecretFieldPattern();
 
+    [GeneratedRegex(@"\bS-1-(?:5-21|12-1)(?:-\d+){3,}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex WindowsSidPattern();
+
     /// <summary>"トラブル解決・お問い合わせ": AI-first troubleshooting prompt, contact form &amp; GitHub Issues links, and explicit-copy sanitized diagnostic preview.</summary>
     private void ShowSupport() => Dialogs.ShowDocument(DialogOwner, Loc.T("トラブル解決・お問い合わせ"), SupportDocument(DialogOwner));
 
@@ -510,6 +520,9 @@ public sealed partial class CryptDriveWindow
 
     /// <summary>Localized contact and feedback form URL with the user's current UI language query parameter.</summary>
     internal static string LocalizedContactUrl => Windows.AppUpdater.ContactUrl + "?lang=" + Uri.EscapeDataString(Loc.EffectiveLanguage);
+
+    /// <summary>Localized contact form URL with <c>&amp;diag=1</c> to display the clipboard diagnostic banner when the user has copied diagnostics.</summary>
+    internal static string LocalizedContactUrlWithDiagnostic => LocalizedContactUrl + "&diag=1";
 
     /// <summary>
     /// Builds the in-app support document: (1) AI-first self-troubleshooting prompt + guide link, (2) Contact form &amp; GitHub Issues for
@@ -524,6 +537,8 @@ public sealed partial class CryptDriveWindow
         var aiPromptText = BuildAiSupportPrompt(reportText);
         var supportUrl = LocalizedSupportUrl;
         var contactUrl = LocalizedContactUrl;
+        var contactWithDiagUrl = LocalizedContactUrlWithDiagnostic;
+        var diagnosticCopied = false;
 
         // Card 1: Ask AI first (recommended) — explicit copy prompt + troubleshooting guide in browser.
         var aiCard = new StackPanel();
@@ -548,7 +563,7 @@ public sealed partial class CryptDriveWindow
         issuesCard.Children.Add(DocumentParagraph(Loc.T("機能のご要望・ご意見や、GitHub アカウントをお持ちでない方の不具合報告は「お問い合わせフォーム」からお送りください（個人開発のため原則として個別返信は行っていませんが、すべて確認し改善に反映します）。公開でのバグ報告は GitHub Issues もご利用いただけます。なお、購入・決済・領収書・返金は Microsoft Store サポートが窓口です。"), bottom: 10));
         var issuesButtons = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
         var openContact = DocumentActionButton(owner, Loc.T("お問い合わせフォームを開く"),
-            () => OpenBrowserUrl(owner, contactUrl), accent: true, glyph: "\uE715");
+            () => OpenBrowserUrl(owner, diagnosticCopied ? contactWithDiagUrl : contactUrl), accent: true, glyph: "\uE715");
         System.Windows.Automation.AutomationProperties.SetAutomationId(openContact, "OpenContactFormButton");
         var openIssues = DocumentActionButton(owner, Loc.T("GitHub Issues を開く"),
             () => OpenBrowserUrl(owner, Windows.AppUpdater.IssuesUrl), accent: false, icon: GitHubMarkIcon());
@@ -567,6 +582,7 @@ public sealed partial class CryptDriveWindow
 
         var diagButtons = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
         var copy = CopyButton(Loc.T("診断ログのみコピー"), reportText, new Thickness(14, 6, 14, 6));
+        copy.Click += (_, _) => diagnosticCopied = true;
         copy.HorizontalAlignment = HorizontalAlignment.Left;
         copy.VerticalAlignment = VerticalAlignment.Center;
         copy.Margin = new Thickness(0, 0, 8, 6);
@@ -708,7 +724,7 @@ public sealed partial class CryptDriveWindow
     {
         var settings = AppSettings.Load();
         var packaging = Windows.MsixPackage.IsStorePackage ? "Store MSIX" : "Unpackaged";
-        const string edition = "Full";
+        var edition = Windows.StoreLicense.IsLicensed ? "Full" : "Unlicensed";
         var arch = Environment.Is64BitOperatingSystem ? "x64" : "x86";
         var theme = AppTheme.Normalize(settings.Theme) is { Length: > 0 } namedTheme ? namedTheme : "Auto";
         var apiClient = Google.GoogleAccount.HasOwnClient ? "registered" : "none";
@@ -716,6 +732,7 @@ public sealed partial class CryptDriveWindow
         var totalVaults = settings.Vaults.Count;
         var unlockedVaults = settings.Vaults.Count(NativeUnlock.HasKeyInMemory);
         var explorerSyncVaults = settings.Vaults.Count(vault => vault.ExplorerSync);
+        var usbMountVaults = settings.Vaults.Count(vault => vault.UsbDriveMount);
 
         var scrubbers = BuildDiagnosticScrubbers(settings);
         var lines = ReadRecentLogLines(logFolder ?? Windows.AppLog.Folder, DiagnosticLogMaxLines);
@@ -726,6 +743,7 @@ public sealed partial class CryptDriveWindow
         report.AppendLine($"Language / Theme: {Loc.EffectiveLanguage} / {theme}");
         report.AppendLine($"Google API client: {apiClient}, Active accounts: {activeAccounts}");
         report.AppendLine($"Vaults: {totalVaults} (unlocked: {unlockedVaults}, Explorer sync enabled: {explorerSyncVaults})");
+        report.AppendLine($"Virtual USB Drive: {usbMountVaults} enabled (Dokan v2: {(Windows.DokanUsbDriveProvider.IsDriverInstalled ? "installed" : "not installed")})");
         report.AppendLine($"Recent log (last <= {DiagnosticLogMaxLines} sanitized lines):");
         if (lines.Count == 0)
             report.AppendLine("(none)");
@@ -787,6 +805,7 @@ public sealed partial class CryptDriveWindow
                 : clean.Replace(scrubber.Value, scrubber.Replacement, StringComparison.OrdinalIgnoreCase);
         }
         clean = UserProfilePathPattern().Replace(clean, "$1<user>");
+        clean = WindowsSidPattern().Replace(clean, "<sid>");
         clean = EmailAddressPattern().Replace(clean, "<email>");
         return clean;
     }

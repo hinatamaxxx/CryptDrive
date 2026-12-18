@@ -175,6 +175,13 @@ public sealed partial class NativeVault : IDisposable
 
     private static void Sync(Func<Task> run) => Task.Run(run).GetAwaiter().GetResult();
 
+    /// <summary>Learns the vault's whole encrypted tree in a few bulk requests (<see cref="IVaultStorage.WarmTreeAsync"/>).</summary>
+    public Task WarmTreeAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        return _storage.WarmTreeAsync(cancellationToken);
+    }
+
     /// <summary>The entries of a directory, with cleartext names and sizes.</summary>
     public IReadOnlyList<Entry> List(string path) => Sync(() => ListAsync(path));
 
@@ -493,6 +500,31 @@ public sealed partial class NativeVault : IDisposable
         finally { IndexChanged(path); }
     }
 
+    /// <summary>
+    /// Updates the last-modified timestamp (UTC) of an existing file without re-uploading its contents (contract B).
+    /// Returns the updated entry, or null when the underlying storage does not support metadata-only timestamp updates.
+    /// </summary>
+    public async Task<Entry?> SetModifiedTimeAsync(string path, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken cancellationToken = default, string? expectedObjectId = null)
+    {
+        ThrowIfDisposed();
+        path = Normalize(path);
+        var (_, name) = Split(path);
+        var contents = await FileContentsAsync(path, cancellationToken).ConfigureAwait(false);
+        var found = await _storage.FindAsync(contents, cancellationToken).ConfigureAwait(false)
+                    ?? throw new FileNotFoundException(Loc.T("保管庫にファイルがありません。"), path);
+        if (found.IsDirectory) throw new IOException(Loc.F("「{0}」はフォルダーです。", name));
+        if (!string.IsNullOrEmpty(expectedObjectId) && found.ObjectId is not null && !string.Equals(found.ObjectId, expectedObjectId, StringComparison.Ordinal))
+            throw new StorageConflictException(path, "another item");
+        var target = new StorageTarget(contents, !string.IsNullOrEmpty(expectedObjectId) ? expectedObjectId : found.ObjectId, found.ParentId, VaultStorage.Name(contents), expectedVersion);
+        var result = await _storage.MutateAsync(target, new StorageMutation.SetModifiedTime(modifiedUtc.ToUniversalTime()), cancellationToken).ConfigureAwait(false);
+        if (result.Outcome == MutationOutcome.Unsupported) return null;
+        var applied = result.Required(path);
+        var updated = applied.Entry ?? await _storage.FindAsync(contents, cancellationToken).ConfigureAwait(false);
+        if (updated is null) return null;
+        IndexChanged(path);
+        return new Entry(name, path, false, CryptomatorFormat.ListedSize(updated.Size), updated.ModifiedUtc, updated.Version, updated.ObjectId, updated.Content);
+    }
+
     private async Task<Entry?> WriteCoreAsync(string path, Stream source, ChangeBinding binding, bool confirm, CancellationToken cancellationToken, DateTime? modifiedUtc, long? length, bool createOnly = false)
     {
         ThrowIfDisposed();
@@ -511,7 +543,8 @@ public sealed partial class NativeVault : IDisposable
         {
             if (shortened && !await _storage.FileExistsAsync(In(node, "name.c9s"), cancellationToken).ConfigureAwait(false))
                 await _storage.WriteAllBytesAsync(In(node, "name.c9s"), Encoding.UTF8.GetBytes(encrypted), cancellationToken).ConfigureAwait(false);
-            var cipherLength = CryptomatorFormat.CiphertextSize(length ?? source.Length - source.Position);
+            var plainLength = length ?? (source.CanSeek ? source.Length - source.Position : -1L);
+            var cipherLength = plainLength < 0 ? -1L : CryptomatorFormat.CiphertextSize(plainLength);
             if (!confirm)
             {
                 await _storage.WriteAsync(contents, cipherLength, modifiedUtc, output => _format.EncryptAsync(source, output, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -603,7 +636,7 @@ public sealed partial class NativeVault : IDisposable
             var parentId = await DirectoryForChangeAsync(parent, cancellationToken).ConfigureAwait(false);
             binding.RequireParent(parent, parentId);
             if (await ChildDirectoryIdAsync(parentId, name, cancellationToken).ConfigureAwait(false) is { } existing) return existing;
-            return await CreateDirectoryCoreAsync(path, binding with { ParentId = parentId }, cancellationToken, reuseExisting: true).ConfigureAwait(false);
+            return await CreateDirectoryCoreAsync(path, binding with { ParentId = parentId }, cancellationToken, reuseExisting: true, skipInitialNodeCheck: true).ConfigureAwait(false);
         }
         finally { IndexChanged(path); }
     }
@@ -634,7 +667,8 @@ public sealed partial class NativeVault : IDisposable
         if (DepthOf(path) > MaxDepth) throw new PathTooLongException();
     }
 
-    private async Task<string> CreateDirectoryCoreAsync(string path, ChangeBinding binding, CancellationToken cancellationToken, bool reuseExisting = false)
+    private async Task<string> CreateDirectoryCoreAsync(string path, ChangeBinding binding, CancellationToken cancellationToken,
+        bool reuseExisting = false, bool skipInitialNodeCheck = false)
     {
         ThrowIfDisposed();
         CheckDirectoryDepth(Normalize(path));
@@ -647,14 +681,17 @@ public sealed partial class NativeVault : IDisposable
         // As it is now (asked again, not remembered): another PC may have made the name since this PC last looked. An
         // empty entry folder (a directory whose making was cut short, by another writer or a dropped connection) is
         // taken over; anything else of that name is in the way.
-        _storage.Forget(node);
-        if (await _storage.FindAsync(node, cancellationToken).ConfigureAwait(false) is { } existing &&
-            !(existing.IsDirectory && (await _storage.ListAsync(node, cancellationToken).ConfigureAwait(false)).All(item => item.Name == "name.c9s")))
+        if (!skipInitialNodeCheck)
         {
-            if (reuseExisting && existing.IsDirectory &&
-                await ChildDirectoryIdAsync(parentId, name, cancellationToken).ConfigureAwait(false) is { } winner)
-                return winner;
-            throw new IOException(Loc.F("「{0}」はすでにあります。", name));
+            _storage.Forget(node);
+            if (await _storage.FindAsync(node, cancellationToken).ConfigureAwait(false) is { } existing &&
+                !(existing.IsDirectory && (await _storage.ListAsync(node, cancellationToken).ConfigureAwait(false)).All(item => item.Name == "name.c9s")))
+            {
+                if (reuseExisting && existing.IsDirectory &&
+                    await ChildDirectoryIdAsync(parentId, name, cancellationToken).ConfigureAwait(false) is { } winner)
+                    return winner;
+                throw new IOException(Loc.F("「{0}」はすでにあります。", name));
+            }
         }
         var id = Guid.NewGuid().ToString();
         var folder = CipherDirectory(id);

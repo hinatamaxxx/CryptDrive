@@ -82,6 +82,8 @@ public abstract record StorageMutation
     public sealed record Move(string NewPath) : StorageMutation;
     /// <summary>New content for the object's name, verified against the expected object and version when given.</summary>
     public sealed record Write(long Length, DateTime? ModifiedUtc, Func<Stream, Task> Produce) : StorageMutation;
+    /// <summary>Updates the object's last-modified time (UTC) without modifying its content, verified against the expected object and version when given.</summary>
+    public sealed record SetModifiedTime(DateTime ModifiedUtc) : StorageMutation;
 }
 
 /// <summary>The answer to a change of one object (see <see cref="MutationOutcome"/>); <see cref="Entry"/> is the object after a change that was applied.</summary>
@@ -513,6 +515,8 @@ public static class VaultStorage
     /// <summary>Makes <see cref="Open"/> answer with <paramref name="storage"/> for its location (other kinds of storage, tests).</summary>
     public static void Register(IVaultStorage storage) => Registered[RootKey(storage.Location)] = storage;
 
+    internal static bool IsRegistered(string location) => Registered.ContainsKey(RootKey(location));
+
     public static string Parent(string path)
     {
         var slash = path.LastIndexOf('/');
@@ -693,7 +697,7 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
             try
             {
                 await write(output).ConfigureAwait(false);
-                if (output.Length != length) throw new IOException("Unexpected ciphertext length.");
+                if (length >= 0 && output.Length != length) throw new IOException("Unexpected ciphertext length.");
             }
             finally { await output.DisposeAsync().ConfigureAwait(false); }
             if (modifiedUtc is { } modified) File.SetLastWriteTimeUtc(temporary, modified);
@@ -749,7 +753,7 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
         using var _ = parent;
         if (expected.ParentId is { } parentId && CryptDrive.Windows.FileHandles.TryIdentity(parent)?.ToString() != parentId) return new MutationResult(MutationOutcome.Conflict, Detail: "another folder");
         Microsoft.Win32.SafeHandles.SafeFileHandle handle;
-        try { handle = CryptDrive.Windows.FileHandles.Open(full, CryptDrive.Windows.FileHandles.GenericRead | CryptDrive.Windows.FileHandles.Delete, FileShare.Read, directory); }
+        try { handle = CryptDrive.Windows.FileHandles.Open(full, CryptDrive.Windows.FileHandles.GenericRead | (change is StorageMutation.SetModifiedTime ? CryptDrive.Windows.FileHandles.WriteAttributes : CryptDrive.Windows.FileHandles.Delete), FileShare.Read, directory); }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return new MutationResult(MutationOutcome.Conflict, Detail: "gone"); }
         using (handle)
         {
@@ -760,8 +764,15 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
                 CryptDrive.Windows.FileHandles.MarkForDeletion(handle);
                 return new MutationResult(MutationOutcome.Applied);
             }
-            if (change is not StorageMutation.Move) return MutationResult.Unsupported;
+            if (change is StorageMutation.SetModifiedTime touch)
+            {
+                if (directory) return new MutationResult(MutationOutcome.Conflict, Detail: "directory");
+                File.SetLastWriteTimeUtc(handle, touch.ModifiedUtc.ToUniversalTime());
+            }
+            else if (change is not StorageMutation.Move) return MutationResult.Unsupported;
         }
+        if (change is StorageMutation.SetModifiedTime)
+            return new MutationResult(MutationOutcome.Applied, Find(expected.Path));
         var target = Full(((StorageMutation.Move)change).NewPath);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         if (File.Exists(target) || Directory.Exists(target)) throw new IOException(Loc.F("「{0}」はすでにあります。", VaultStorage.Name(((StorageMutation.Move)change).NewPath)));

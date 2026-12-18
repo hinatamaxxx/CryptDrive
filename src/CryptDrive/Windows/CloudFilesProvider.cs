@@ -108,6 +108,8 @@ public sealed class CloudFilesProvider : IDisposable
 
     private int _rescanChanges;
     private int _disposed;
+    private readonly object _stopBridgeLock = new();
+    private Task? _stopBridgeTask;
     private int _startupWalkDone;
     private CF_CONNECTION_KEY _connectionKey;
     private bool _connected;
@@ -2814,17 +2816,30 @@ public sealed class CloudFilesProvider : IDisposable
                         continue;
                     }
                     if (entry is FileInfo && TransientSyncFiles.IsIgnoredForCloudSync(entry.Name)) continue;
-                    if ((entry.Attributes & FileAttributes.ReparsePoint) == 0)
+                    var attributes = entry.Attributes;
+                    if ((attributes & FileAttributes.ReparsePoint) == 0)
                     {
                         if (entry is FileInfo plain && LockedExplorerFolder.WasKeptInSyncWithBytes(kept, root, plain)) continue;
                         return true;
                     }
-                    if (entry.LinkTarget is null && !IsInSyncPlaceholder(entry.FullName)) return true;
+                    if (IsUnsentReparseFile(attributes, entry.LinkTarget, () => IsInSyncPlaceholder(entry.FullName))) return true;
                 }
                 return false;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return true; }
         }
+    }
+
+    /// <summary>
+    /// Whether a reparse-point file entry holds unsent local changes: symbolic links (<paramref name="linkTarget"/> is not null)
+    /// and dehydrated cloud-only placeholders (<c>RECALL_ON_DATA_ACCESS</c> or <c>OFFLINE</c>, 0 local bytes on this PC) are
+    /// never unsent local files; hydrated placeholders are unsent only when Windows does not mark them IN_SYNC.
+    /// </summary>
+    internal static bool IsUnsentReparseFile(FileAttributes attributes, string? linkTarget, Func<bool> isInSyncPlaceholder)
+    {
+        if (linkTarget is not null) return false;
+        if ((attributes & (RecallOnDataAccessAttribute | FileAttributes.Offline)) != 0) return false;
+        return !isInSyncPlaceholder();
     }
 
     /// <summary>
@@ -2843,20 +2858,22 @@ public sealed class CloudFilesProvider : IDisposable
     /// with the bytes the lock noted (a line without them is no receipt, GPT W-07).
     /// </para>
     /// </summary>
-    internal static IReadOnlyList<CryptDrive.Upload.LocalCleanup.Verified> InSyncFiles(string root, IReadOnlyCollection<string> localOnly, Func<FileInfo, bool>? isVaults = null, string vaultId = "")
+    internal static IReadOnlyList<CryptDrive.Upload.LocalCleanup.Verified> InSyncFiles(string root, IReadOnlyCollection<string> localOnly, Func<FileInfo, bool>? isVaults = null, string vaultId = "", CancellationToken stop = default)
     {
         var inSync = new List<CryptDrive.Upload.LocalCleanup.Verified>();
-        if (!Directory.Exists(root)) return inSync;
+        if (stop.IsCancellationRequested || !Directory.Exists(root)) return inSync;
         var kept = LockedExplorerFolder.KeptInSync(root, vaultId);
         var pending = new Stack<DirectoryInfo>();
         pending.Push(new DirectoryInfo(root));
         while (pending.Count > 0)
         {
+            if (stop.IsCancellationRequested) break;
             var folder = pending.Pop();
             try
             {
                 foreach (var entry in PlaceholderCompatibility.ListHere(folder))
                 {
+                    if (stop.IsCancellationRequested) break;
                     if (entry.LinkTarget is not null) continue;
                     if (entry is DirectoryInfo inner)
                     {
@@ -2870,7 +2887,7 @@ public sealed class CloudFilesProvider : IDisposable
                     {
                         // (the tests' stand-in: placeholders cannot be made without a registered sync root)
                         if (isVaults(file) && KeptSha256(kept, root, file) is var (known, expected) && (!known || expected is not null) &&
-                            CryptDrive.Upload.LocalCleanup.Verified.InSync(file.FullName, expected) is { } tested) inSync.Add(tested);
+                            CryptDrive.Upload.LocalCleanup.Verified.InSync(file.FullName, expected, stop) is { } tested) inSync.Add(tested);
                         continue;
                     }
                     // (a file kept since the lock is the vault's only while it holds the bytes the lock's note recorded: its size
@@ -2878,10 +2895,10 @@ public sealed class CloudFilesProvider : IDisposable
                     if (plain)
                     {
                         if (LockedExplorerFolder.WasKeptInSyncWithBytes(kept, root, file) && KeptSha256(kept, root, file) is (true, { } noted) &&
-                            CryptDrive.Upload.LocalCleanup.Verified.InSync(file.FullName, noted) is { } keptFile) inSync.Add(keptFile);
+                            CryptDrive.Upload.LocalCleanup.Verified.InSync(file.FullName, noted, stop) is { } keptFile) inSync.Add(keptFile);
                     }
                     // (in sync on the very handle its bytes are read through, W-08)
-                    else if (CryptDrive.Upload.LocalCleanup.Verified.InSyncPlaceholder(file.FullName) is { } verified) inSync.Add(verified);
+                    else if (CryptDrive.Upload.LocalCleanup.Verified.InSyncPlaceholder(file.FullName, stop: stop) is { } verified) inSync.Add(verified);
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
@@ -3636,6 +3653,12 @@ public sealed class CloudFilesProvider : IDisposable
 
     internal bool Connected { get => _connected; set => _connected = value; }
 
+    /// <summary>For the tests: overrides <c>CfDisconnectSyncRoot</c> inside <see cref="StopBridgeAsync"/> and returns an HRESULT code.</summary>
+    internal Func<int>? DisconnectSyncRootForTesting { get; init; }
+
+    /// <summary>Delay between disconnect retry attempts in <see cref="StopBridgeAsync"/> (tests set <see cref="TimeSpan.Zero"/>).</summary>
+    internal TimeSpan DisconnectRetryDelay { get; init; } = TimeSpan.FromSeconds(1);
+
     /// <summary>
     /// The strict teardown of a vault's bridge (post-audit P0-2a): the provider stops taking work, the kept files are
     /// noted while the folder is still connected (as <see cref="Dispose"/> does, with its deadline), the folder is
@@ -3644,18 +3667,32 @@ public sealed class CloudFilesProvider : IDisposable
     /// returns may the vault behind it be closed and the bridge taken for settled. <see cref="Dispose"/> afterwards does
     /// nothing; one of the two only ever runs.
     /// </summary>
-    internal async Task StopBridgeAsync()
+    internal Task StopBridgeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _shutdown.Cancel();
-        _watcher?.Dispose();
-        _hydrationQueue.Writer.TryComplete();
-        _keptChecks.Writer.TryComplete();
-        // (as Dispose: the loop and the uploads, called off by the shutdown, are given a moment before the note)
-        try { await (_refreshTask ?? Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false); }
-        catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException) { }
-        try { await Task.WhenAll([.. _uploads.Keys]).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false); }
-        catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException) { }
+        lock (_stopBridgeLock)
+        {
+            if (_stopBridgeTask is null || _stopBridgeTask.IsFaulted || _stopBridgeTask.IsCanceled)
+                _stopBridgeTask = StopBridgeCoreAsync();
+            return _stopBridgeTask;
+        }
+    }
+
+    private async Task StopBridgeCoreAsync()
+    {
+        var firstStop = Interlocked.Exchange(ref _disposed, 1) == 0;
+        if (!firstStop && !_connected) return;
+        if (firstStop)
+        {
+            _shutdown.Cancel();
+            _watcher?.Dispose();
+            _hydrationQueue.Writer.TryComplete();
+            _keptChecks.Writer.TryComplete();
+            // (as Dispose: the loop and the uploads, called off by the shutdown, are given a moment before the note)
+            try { await (_refreshTask ?? Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false); }
+            catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException) { }
+            try { await Task.WhenAll([.. _uploads.Keys]).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false); }
+            catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException) { }
+        }
         var noted = false;
         await DisconnectAndDrainAsync(() =>
         {
@@ -3665,11 +3702,13 @@ public sealed class CloudFilesProvider : IDisposable
                 noted = true;
                 NoteKeptBeforeDisconnect();
             }
-            var disconnected = CfDisconnectSyncRoot(_connectionKey);
+            var disconnected = DisconnectSyncRootForTesting is { } fakeDisconnect
+                ? new HRESULT(fakeDisconnect())
+                : CfDisconnectSyncRoot(_connectionKey);
             if (disconnected.Failed)
             {
                 // Permanent handle/registration errors mean the root is already disconnected; stop spinning.
-                var code = unchecked((uint)disconnected.Code);
+                var code = unchecked((uint)(int)disconnected);
                 if (code is 0x80070006u or 0x80070490u or 0x80070186u)
                 {
                     Console.Error.WriteLine($"{DisplayName}: sync root is no longer connected ({disconnected}); stopping disconnect retries.");
@@ -3681,7 +3720,7 @@ public sealed class CloudFilesProvider : IDisposable
             }
             _connected = false;
             return true;
-        }, () => Task.Delay(TimeSpan.FromSeconds(1)), DrainAsync).ConfigureAwait(false);
+        }, () => DisconnectRetryDelay <= TimeSpan.Zero ? Task.CompletedTask : Task.Delay(DisconnectRetryDelay), DrainAsync).ConfigureAwait(false);
         if (_connected)
             throw new BridgeTeardownException($"{DisplayName}: sync root is still connected to Windows.");
         _syncState?.Dispose();

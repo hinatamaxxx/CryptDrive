@@ -1634,6 +1634,51 @@ public sealed class ExplorerTests : IDisposable
         });
     }
 
+    [Fact]
+    public void Search_clear_button_toggles_with_magnifier_and_clears_query_on_click()
+    {
+        var (vault, key) = DriveVault();
+        UseSettings(new AppSettings { Vaults = [vault] });
+        WindowPagesTests.OnSta(() =>
+        {
+            Loc.SetForTesting(Loc.Source);
+            NativeUnlock.Unlock(vault, key, remember: false);
+            var window = NewWindow(vault.Id);
+            try
+            {
+                Wait(window.LoadForTesting());
+                Layout(window);
+                var (box, _) = window.SearchBoxForTesting;
+                var search = window.SearchTextBoxForTesting;
+                var magnifier = Descendants(box!).OfType<System.Windows.Controls.TextBlock>().Single(tb => tb.Text == "\uE721");
+                var clearButton = Descendants(box!).OfType<System.Windows.Controls.Button>()
+                    .Single(btn => System.Windows.Automation.AutomationProperties.GetAutomationId(btn) == "SearchClearButton");
+
+                // Empty: magnifier visible, clear button collapsed.
+                Assert.Equal("", search.Text);
+                Assert.Equal(System.Windows.Visibility.Visible, magnifier.Visibility);
+                Assert.Equal(System.Windows.Visibility.Collapsed, clearButton.Visibility);
+                Assert.Equal("検索をクリア", clearButton.ToolTip as string);
+
+                // Typed query: magnifier collapsed, clear button visible.
+                search.Text = "hello";
+                Assert.Equal(System.Windows.Visibility.Collapsed, magnifier.Visibility);
+                Assert.Equal(System.Windows.Visibility.Visible, clearButton.Visibility);
+
+                // Click clear button: clears text, restores magnifier, collapses clear button.
+                clearButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Equal("", search.Text);
+                Assert.Equal(System.Windows.Visibility.Visible, magnifier.Visibility);
+                Assert.Equal(System.Windows.Visibility.Collapsed, clearButton.Visibility);
+            }
+            finally
+            {
+                window.Close();
+                NativeUnlock.Lock(vault);
+            }
+        });
+    }
+
     public void Dispose()
     {
         AppSettings.PathForTesting.Value = null;

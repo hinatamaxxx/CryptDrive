@@ -13,3 +13,5 @@ google-client.json
 client_secret*.json
 rclone.conf
 .env
+__pycache__/
+*.pyc

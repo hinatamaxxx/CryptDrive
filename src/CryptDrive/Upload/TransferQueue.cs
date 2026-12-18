@@ -613,7 +613,9 @@ public sealed class TransferQueue
     public TransferJob Upload(Explorer.IVaultFileSystem fileSystem, IReadOnlyList<Explorer.ITransferSource> sources, string destination,
         ExistingFilePolicy policy, ISet<string>? conflictingNames, bool deleteSources, Action<string>? uploaded = null,
         IReadOnlyCollection<string>? localOnly = null, IAsyncDisposable? owned = null, Explorer.DirectoryKey? destinationKey = null, bool? provenOutside = null,
-        CryptDrive.Google.GoogleAccountSession? quotaAccount = null)
+        CryptDrive.Google.GoogleAccountSession? quotaAccount = null,
+        Func<IReadOnlyList<string>, CancellationToken, Task<ExistingFilePolicy?>>? resolveConflicts = null,
+        Action? onAccepted = null)
     {
         localOnly ??= [];
         destination = CryptDrive.Vault.NativeVault.Normalize(destination);
@@ -621,9 +623,34 @@ public sealed class TransferQueue
         var title = sources.Count == 1 ? NormalizeName(sources[0].Name) : Loc.F("{0} 個の項目", sources.Count);
         var job = new TransferJob(Loc.F("{0} をアップロード", title), destination, async (job, token) =>
         {
+            // Fast local-only pre-count (~30 ms for thousands of files) so TransferStatusWindow exits "コピーの準備中…"
+            // immediately before any remote network calls, WarmTreeAsync, or conflict scan.
+            var (preFiles, preFolders, preBytes) = sources.Count > 0
+                ? await PreCountLocalAsync(sources, destination, localOnly, token)
+                : (0, 0, 0L);
+            var preFoldersOnly = preFiles == 0 && preFolders > 0;
+            var preItemsTotal = preFoldersOnly ? preFolders : preFiles;
+            var preBytesTotal = preFoldersOnly ? 0L : Math.Max(1, preBytes);
+            var doing = Loc.T("暗号化してクラウドへ送信中");
+            var preflightGate = new object();
+            var lastPreflightReport = DateTime.MinValue;
+            void ReportPreflight(string currentName, bool force = false)
+            {
+                if (preItemsTotal <= 0) return;
+                lock (preflightGate)
+                {
+                    var now = DateTime.UtcNow;
+                    if (!force && now - lastPreflightReport < TimeSpan.FromMilliseconds(120)) return;
+                    lastPreflightReport = now;
+                    Report(job, new TransferProgress(currentName, 0, preBytesTotal, 0, null, 0, preItemsTotal), doing);
+                }
+            }
+            if (sources.Count > 0 && (preFolders > 0 || resolveConflicts is not null))
+                ReportPreflight(NormalizeName(sources[0].Name), force: true);
+
             // Every folder of the upload is bound to the directory it is in, level by level (contract A, round 4): check
             // or create the destination first so replaced directories fail fast and listing sees the exact destination.
-            var keys = new Dictionary<string, Explorer.DirectoryKey?>(StringComparer.Ordinal);
+            var keys = new System.Collections.Concurrent.ConcurrentDictionary<string, Explorer.DirectoryKey?>(StringComparer.Ordinal);
             if (destinationKey is { } key)
             {
                 if (await fileSystem.DirectoryKeyAsync(destination, token) != key) throw new CryptDrive.Vault.DirectoryReplacedException(destination);
@@ -642,9 +669,51 @@ public sealed class TransferQueue
                 : [];
             // Existing entries in each visited destination folder, compared case-insensitively as Windows does.
             var there = await EntriesInAsync(fileSystem, destination, token);
-            var listed = new Dictionary<string, Dictionary<string, Explorer.VaultFsItem>>(StringComparer.Ordinal) { [destination] = there };
-            async Task<Dictionary<string, Explorer.VaultFsItem>> EntriesAsync(string folder) =>
-                listed.TryGetValue(folder, out var known) ? known : listed[folder] = await EntriesInAsync(fileSystem, folder, token);
+            var listed = new System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, Explorer.VaultFsItem>>(StringComparer.Ordinal);
+            listed[destination] = there;
+            async Task<Dictionary<string, Explorer.VaultFsItem>> EntriesAsync(string folder, CancellationToken ct)
+            {
+                if (listed.TryGetValue(folder, out var known)) return known;
+                var entries = await EntriesInAsync(fileSystem, folder, ct);
+                return listed.GetOrAdd(folder, entries);
+            }
+
+            // When merging into an existing destination folder tree, bulk-warm the encrypted folder tree once so
+            // ScanUploadConflictsAsync resolves nested listings and dir.c9r/.c9s checks straight from memory.
+            var mergingExistingFolder = sources.Any(source =>
+                source.IsDirectory &&
+                !(source.LocalPath is { } localDir && IsDirectoryLink(localDir)) &&
+                there.TryGetValue(NormalizeName(source.Name), out var existing) &&
+                existing.IsDirectory);
+            if (mergingExistingFolder)
+            {
+                await job.WaitIfPausedAsync(token);
+                try { await fileSystem.WarmTreeAsync(token); }
+                catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or IOException && !token.IsCancellationRequested) { }
+            }
+
+            // Single parallelized preflight pass: lists every existing matching destination folder ONCE level-by-level
+            // (bounded concurrency = 6) into `listed` and detects colliding leaf files / type mismatches in the same
+            // walk, so TransferStatusWindow stays responsive from 0s and CollectAsync performs zero duplicate listings.
+            var conflicts = await ScanUploadConflictsAsync(
+                fileSystem, sources, destination, localOnly, EntriesAsync, job.WaitIfPausedAsync, token,
+                onFolderScanned: folderName => ReportPreflight(folderName));
+
+            if (conflicts.Count > 0 && resolveConflicts is not null)
+            {
+                if (await resolveConflicts(conflicts, token) is not { } chosen)
+                {
+                    job.Cancel();
+                    throw new OperationCanceledException(token);
+                }
+                policy = chosen;
+                conflictingNames = new HashSet<string>(conflicts, StringComparer.OrdinalIgnoreCase);
+            }
+            else if (resolveConflicts is not null)
+            {
+                conflictingNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
+            onAccepted?.Invoke();
 
             // Per-folder names claimed by this upload job (Neon P1-2 / Sol P1-01): givenDirs tracks directories planned
             // by CollectAsync; writtenInFolder tracks files written during execution so siblings never clobber each other.
@@ -662,7 +731,7 @@ public sealed class TransferQueue
             // whole is known before the first byte is sent. Same-named folders automatically merge (Windows Explorer
             // behavior): only colliding leaf files (or file<->folder type mismatches) follow policy.
             var files = new List<UploadFile>();
-            var folders = new List<string>();
+            var folders = new List<UploadFolder>();
             var names = new string[sources.Count];
             var skippedTop = new bool[sources.Count];
             var given = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -726,7 +795,7 @@ public sealed class TransferQueue
                 }
                 given.Add(name);
                 names[index] = name;
-                await CollectAsync(source, Combine(destination, name), index, files, folders, localOnly, policy, existingDir, EntriesAsync, GivenDirsOf, () => skippedTop[index] = true, token);
+                await CollectAsync(source, Combine(destination, name), index, files, folders, localOnly, policy, existingDir, folder => EntriesAsync(folder, token), GivenDirsOf, () => skippedTop[index] = true, token);
             }
             if (quotaAccount is not null && files.Count > 0)
             {
@@ -742,40 +811,86 @@ public sealed class TransferQueue
                     throw new IOException(Loc.F("アップロード先の Google ドライブの空き容量が不足しています（必要: 約 {0}、空き: {1}）。",
                         FileSizes.Short(requiredCipher), FileSizes.Short(availDrive)));
             }
-            var total = Math.Max(1, files.Sum(item => item.Source.Length));
+            var foldersOnly = files.Count == 0 && folders.Count > 0;
+            var total = foldersOnly ? 0L : Math.Max(1, files.Sum(item => item.Source.Length));
             long copied = 0;
             long sentBytes = 0;
             var filesDone = 0;
-            var doing = Loc.T("暗号化してクラウドへ送信中");
+            var itemsTotal = foldersOnly ? folders.Count : files.Count;
             var estimate = new TransferEstimate();
             System.Diagnostics.Stopwatch? sendClock = null;
             var pausedAtSendStart = TimeSpan.Zero;
             var seenResumes = job.ResumeCount;
             var lastReport = DateTime.MinValue;
-            void Progress(string file)
+            var progressGate = new object();
+            void Progress(string file, bool force = true)
             {
-                lastReport = DateTime.UtcNow;
-                if (sendClock is not null)
+                lock (progressGate)
                 {
-                    var activeElapsed = sendClock.Elapsed - (job.PausedTime - pausedAtSendStart);
-                    if (job.ResumeCount != seenResumes)
+                    var now = DateTime.UtcNow;
+                    if (!force && now - lastReport < TimeSpan.FromMilliseconds(150)) return;
+                    lastReport = now;
+                    if (sendClock is not null)
                     {
-                        seenResumes = job.ResumeCount;
-                        estimate.ResetWindow(activeElapsed, sentBytes);
+                        var activeElapsed = sendClock.Elapsed - (job.PausedTime - pausedAtSendStart);
+                        if (job.ResumeCount != seenResumes)
+                        {
+                            seenResumes = job.ResumeCount;
+                            estimate.ResetWindow(activeElapsed, sentBytes);
+                        }
+                        else
+                        {
+                            estimate.Sample(activeElapsed, sentBytes);
+                        }
                     }
-                    else
-                    {
-                        estimate.Sample(activeElapsed, sentBytes);
-                    }
+                    Report(job, new TransferProgress(file, copied, total, estimate.BytesPerSecond, estimate.Remaining(total - copied), Volatile.Read(ref filesDone), itemsTotal), doing);
                 }
-                Report(job, new TransferProgress(file, copied, total, estimate.BytesPerSecond, estimate.Remaining(total - copied), filesDone, files.Count), doing);
             }
-            // (parents come before their children in the list: each one's key is known when its children are made)
-            foreach (var folder in folders)
+            async ValueTask<Explorer.DirectoryKey?> EnsureFolderKeyAsync(string folder)
             {
-                await job.WaitIfPausedAsync(token);
-                keys[folder] = await fileSystem.CreateFolderInAsync(folder, keys.GetValueOrDefault(CryptDrive.Vault.VaultStorage.Parent(folder)), token);
+                if (folder == destination) return keys.GetValueOrDefault(destination);
+                if (keys.TryGetValue(folder, out var known)) return known;
+                var chain = new Stack<string>();
+                for (var cur = folder; cur != destination && !keys.ContainsKey(cur); cur = CryptDrive.Vault.VaultStorage.Parent(cur))
+                {
+                    chain.Push(cur);
+                    if (cur.Length == 0) break;
+                }
+                while (chain.Count > 0)
+                {
+                    var anc = chain.Pop();
+                    await job.WaitIfPausedAsync(token);
+                    Progress(NormalizeName(CryptDrive.Vault.VaultStorage.Name(anc)), force: false);
+                    keys[anc] = await fileSystem.CreateFolderInAsync(anc, keys.GetValueOrDefault(CryptDrive.Vault.VaultStorage.Parent(anc)), token);
+                }
+                return keys.GetValueOrDefault(folder);
             }
+            async Task CreateFoldersParallelAsync(IEnumerable<string> folderPaths, bool trackProgress)
+            {
+                foreach (var level in folderPaths.Distinct(StringComparer.Ordinal).GroupBy(path => path.Count(c => c == '/')).OrderBy(group => group.Key))
+                {
+                    await Parallel.ForEachAsync(level, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = token }, async (folderPath, ct) =>
+                    {
+                        await job.WaitIfPausedAsync(ct);
+                        var folderName = NormalizeName(CryptDrive.Vault.VaultStorage.Name(folderPath));
+                        Progress(folderName, force: false);
+                        keys[folderPath] = await fileSystem.CreateFolderInAsync(folderPath, keys.GetValueOrDefault(CryptDrive.Vault.VaultStorage.Parent(folderPath)), ct);
+                        if (trackProgress)
+                        {
+                            Interlocked.Increment(ref filesDone);
+                            Progress(folderName, force: false);
+                        }
+                    });
+                }
+            }
+            // Empty-folder-only uploads have no files to trigger on-demand folder creation: create them depth-parallel now.
+            if (foldersOnly)
+            {
+                Progress(NormalizeName(CryptDrive.Vault.VaultStorage.Name(folders[0].Path)));
+                await CreateFoldersParallelAsync(folders.Select(f => f.Path), trackProgress: true);
+                Progress(NormalizeName(CryptDrive.Vault.VaultStorage.Name(folders[^1].Path)));
+            }
+            var firstFileReported = false;
             // (the files of what was cut that were sent but stay where they were: said when the job ends, never silent)
             var kept = 0;
             for (var index = 0; index < sources.Count; index++)
@@ -796,7 +911,7 @@ public sealed class TransferQueue
                     var destinationPath = to;
                     var folder = CryptDrive.Vault.VaultStorage.Parent(destinationPath);
                     var leafName = NormalizeName(CryptDrive.Vault.VaultStorage.Name(destinationPath));
-                    var folderEntries = await EntriesAsync(folder);
+                    var folderEntries = await EntriesAsync(folder, token);
                     var claimedByJob = ClaimedInFolder(folder, leafName);
                     var existing = folderEntries.GetValueOrDefault(leafName);
                     // Live existence check under Skip / KeepBoth so files created concurrently (or after a pause) are never overwritten.
@@ -854,6 +969,9 @@ public sealed class TransferQueue
                         }
                     }
 
+                    // Create only this file's ancestor folder chain on demand (top-down, bound by DirectoryKey) BEFORE
+                    // starting sendClock so File #1 begins streaming immediately without waiting on sibling folders.
+                    var into = await EnsureFolderKeyAsync(folder);
                     // Create-only writes under Skip / KeepBoth / uniquified siblings refuse any file that arrived after listing (Sol P1-05).
                     Explorer.VaultFsItem? landed;
                     var skipOnConflict = false;
@@ -868,13 +986,16 @@ public sealed class TransferQueue
                             pausedAtSendStart = job.PausedTime;
                             seenResumes = job.ResumeCount;
                         }
-                        if (filesDone == 0 || DateTime.UtcNow - lastReport >= TimeSpan.FromMilliseconds(200)) Progress(shown);
+                        if (!firstFileReported || DateTime.UtcNow - lastReport >= TimeSpan.FromMilliseconds(200))
+                        {
+                            firstFileReported = true;
+                            Progress(shown);
+                        }
                         // Only compute full-file SHA-256 receipts when deleting cut sources (Contract E); normal copy/drop skips redundant hashing.
                         var pausable = new PausableSource(file, job, token);
                         HashingSource? hashed = canRemoveSources ? new HashingSource(pausable) : null;
                         Explorer.ITransferSource uploadSource = hashed is not null ? hashed : pausable;
                         // (into the very directory its folder was bound to above, at any depth: never one put at the path since)
-                        var into = keys.GetValueOrDefault(CryptDrive.Vault.VaultStorage.Parent(destinationPath));
                         try
                         {
                             landed = createOnly
@@ -938,6 +1059,16 @@ public sealed class TransferQueue
                     filesDone++;
                     written++;
                 }
+                // Ensure any remaining empty folders belonging to sources[index] exist in the vault BEFORE LocalCleanup.
+                if (!foldersOnly)
+                {
+                    var remainingFolders = folders
+                        .Where(f => f.Top == index && !keys.ContainsKey(f.Path))
+                        .Select(f => f.Path)
+                        .ToList();
+                    if (remainingFolders.Count > 0)
+                        await CreateFoldersParallelAsync(remainingFolders, trackProgress: false);
+                }
                 uploaded?.Invoke(target);
                 // (a file skipped because its name was taken: nothing of it was uploaded)
                 if (!(skipped && !source.IsDirectory) && !(skippedTop[index] && written == 0)) job.Made(target, source.IsDirectory);
@@ -977,6 +1108,49 @@ public sealed class TransferQueue
 
     /// <summary>One file of an upload: where it goes, and which of the chosen items (by its place among them) it belongs to.</summary>
     private readonly record struct UploadFile(Explorer.ITransferSource Source, string Target, int Top);
+
+    /// <summary>One folder of an upload: its destination path, and which of the chosen items it belongs to.</summary>
+    private readonly record struct UploadFolder(string Path, int Top);
+
+    /// <summary>
+    /// Fast local-only pre-count of the upload sources (skipping symlinks and <paramref name="localOnly"/> folders) so
+    /// TransferStatusWindow can display real item counts and total size immediately before remote preflight starts.
+    /// </summary>
+    private static async Task<(int Files, int Folders, long Bytes)> PreCountLocalAsync(
+        IReadOnlyList<Explorer.ITransferSource> sources,
+        string destination,
+        IReadOnlyCollection<string> localOnly,
+        CancellationToken token)
+    {
+        int fileCount = 0, folderCount = 0;
+        long totalBytes = 0;
+        var baseDepth = destination.Length == 0 ? 0 : destination.Count(c => c == '/') + 1;
+        var stack = new Stack<(Explorer.ITransferSource Source, int Depth)>();
+        for (var i = sources.Count - 1; i >= 0; i--) stack.Push((sources[i], baseDepth));
+        while (stack.Count > 0)
+        {
+            token.ThrowIfCancellationRequested();
+            var (source, depth) = stack.Pop();
+            if (!source.IsDirectory)
+            {
+                if (source.LocalPath is { } localFile && IsFileLink(localFile)) continue;
+                fileCount++;
+                totalBytes += Math.Max(0L, LengthOrZero(source));
+                continue;
+            }
+            if (source.LocalPath is { } localDir && IsDirectoryLink(localDir)) continue;
+            folderCount++;
+            if (depth >= CryptDrive.Vault.NativeVault.MaxDepth) continue;
+            var children = await source.ChildrenAsync(token);
+            for (var i = children.Count - 1; i >= 0; i--)
+            {
+                var child = children[i];
+                if (child.IsDirectory && localOnly.Contains(NormalizeName(child.Name), StringComparer.OrdinalIgnoreCase)) continue;
+                stack.Push((child, depth + 1));
+            }
+        }
+        return (fileCount, folderCount, totalBytes);
+    }
 
     /// <summary>
     /// Whether an item of this PC holds what an upload leaves out: a folder named in <paramref name="localOnly"/>, or a
@@ -1027,7 +1201,7 @@ public sealed class TransferQueue
     }
 
     /// <summary>The files under a source (a folder's, all the way down), with where each goes, and the folders to make.</summary>
-    private static async Task CollectAsync(Explorer.ITransferSource source, string target, int top, List<UploadFile> files, List<string> folders,
+    private static async Task CollectAsync(Explorer.ITransferSource source, string target, int top, List<UploadFile> files, List<UploadFolder> folders,
         IReadOnlyCollection<string> localOnly, ExistingFilePolicy policy, bool existingDir,
         Func<string, Task<Dictionary<string, Explorer.VaultFsItem>>> entriesOf, Func<string, HashSet<string>> givenDirsOf, Action markSkipped,
         CancellationToken token)
@@ -1040,7 +1214,7 @@ public sealed class TransferQueue
         }
         if (source.LocalPath is { } localDir && IsDirectoryLink(localDir)) { markSkipped(); return; }
         if (target.Count(c => c == '/') >= CryptDrive.Vault.NativeVault.MaxDepth) throw new PathTooLongException();
-        folders.Add(target);
+        folders.Add(new UploadFolder(target, top));
         Dictionary<string, Explorer.VaultFsItem>? existingChildren = existingDir ? await entriesOf(target) : null;
         var folderGiven = givenDirsOf(target);
         foreach (var child in await source.ChildrenAsync(token))
@@ -1077,6 +1251,87 @@ public sealed class TransferQueue
             }
             await CollectAsync(child, Combine(target, childName), top, files, folders, localOnly, policy, childExistingDir, entriesOf, givenDirsOf, markSkipped, token);
         }
+    }
+
+    /// <summary>
+    /// Explorer-identical parallel conflict scan for uploading items into a vault folder: lists every existing matching
+    /// destination folder level-by-level (bounded concurrency = 6) and reports only colliding leaf files and
+    /// file&lt;-&gt;folder type mismatches (never matching folders themselves).
+    /// </summary>
+    internal static async Task<List<string>> ScanUploadConflictsAsync(
+        Explorer.IVaultFileSystem fileSystem,
+        IReadOnlyList<Explorer.ITransferSource> sources,
+        string destination,
+        IReadOnlyCollection<string> localOnly,
+        Func<string, CancellationToken, Task<Dictionary<string, Explorer.VaultFsItem>>>? entriesAsync = null,
+        Func<CancellationToken, Task>? waitIfPausedAsync = null,
+        CancellationToken token = default,
+        Action<string>? onFolderScanned = null)
+    {
+        destination = CryptDrive.Vault.NativeVault.Normalize(destination);
+        var baseDepth = destination.Length == 0 ? 0 : destination.Count(c => c == '/') + 1;
+        var fetchEntries = entriesAsync ?? ((folder, ct) => EntriesInAsync(fileSystem, folder, ct));
+        var there = await fetchEntries(destination, token);
+        var conflicts = new List<string>();
+        var frontier = new List<(Explorer.ITransferSource Source, string RemotePath, string Relative, int Depth)>();
+        var topSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in sources)
+        {
+            token.ThrowIfCancellationRequested();
+            var name = NormalizeName(source.Name);
+            if (string.IsNullOrEmpty(name) || !topSeen.Add(name)) continue;
+            if (!there.TryGetValue(name, out var remoteEntry)) continue;
+            if (!source.IsDirectory || !remoteEntry.IsDirectory)
+            {
+                if (source.LocalPath is { } lp && (source.IsDirectory ? IsDirectoryLink(lp) : IsFileLink(lp))) continue;
+                conflicts.Add(name);
+                continue;
+            }
+            if (source.LocalPath is { } localDir && IsDirectoryLink(localDir)) continue;
+            frontier.Add((source, Combine(destination, remoteEntry.Name), name, baseDepth));
+        }
+        while (frontier.Count > 0)
+        {
+            if (waitIfPausedAsync is not null) await waitIfPausedAsync(token);
+            var nextLevel = new System.Collections.Concurrent.ConcurrentBag<(Explorer.ITransferSource Source, string RemotePath, string Relative, int Depth)>();
+            var levelConflicts = new System.Collections.Concurrent.ConcurrentBag<string>();
+            await Parallel.ForEachAsync(frontier, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = token }, async (node, ct) =>
+            {
+                if (waitIfPausedAsync is not null) await waitIfPausedAsync(ct);
+                if (node.Depth >= CryptDrive.Vault.NativeVault.MaxDepth) return;
+                onFolderScanned?.Invoke(NormalizeName(node.Source.Name));
+                var remoteChildren = await fetchEntries(node.RemotePath, ct);
+                if (remoteChildren.Count == 0) return;
+                var localChildren = await node.Source.ChildrenAsync(ct);
+                var seenInFolder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var child in localChildren)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var childName = NormalizeName(child.Name);
+                    if (string.IsNullOrEmpty(childName) || !seenInFolder.Add(childName)) continue;
+                    if (child.IsDirectory && localOnly.Contains(childName, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (!remoteChildren.TryGetValue(childName, out var remoteChild)) continue;
+                    var childRelative = node.Relative + "/" + childName;
+                    if (!child.IsDirectory || !remoteChild.IsDirectory)
+                    {
+                        if (child.LocalPath is { } lp && (child.IsDirectory ? IsDirectoryLink(lp) : IsFileLink(lp))) continue;
+                        levelConflicts.Add(childRelative);
+                        continue;
+                    }
+                    if (child.LocalPath is { } childLocalDir && IsDirectoryLink(childLocalDir)) continue;
+                    if (node.Depth + 1 < CryptDrive.Vault.NativeVault.MaxDepth)
+                        nextLevel.Add((child, Combine(node.RemotePath, remoteChild.Name), childRelative, node.Depth + 1));
+                }
+            });
+            if (!levelConflicts.IsEmpty)
+            {
+                var sorted = levelConflicts.ToList();
+                sorted.Sort(StringComparer.OrdinalIgnoreCase);
+                conflicts.AddRange(sorted);
+            }
+            frontier = nextLevel.ToList();
+        }
+        return conflicts;
     }
 
     /// <summary>The entries in a vault folder, by name as Windows compares them (case aside), empty if the folder does not exist yet.</summary>

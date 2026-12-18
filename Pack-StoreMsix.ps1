@@ -9,7 +9,7 @@
 #     package to depend on, so a clean Windows PC starts it at once), built with StoreBuild=true (updated by the Store
 #     only: no Velopack, no experimental features) and ReleaseBuild=true; no .pdb files.
 #   (nothing else: CryptDrive talks to Google Drive itself, and has no Explorer extension; its own explorer is in CryptDrive.exe)
-#   LICENSE.txt, THIRD-PARTY-NOTICES.txt, docs\ (the guide the account page opens, the privacy policy, the site's top page
+#   LICENSE.txt, THIRD-PARTY-NOTICES.txt, DOTNET-RUNTIME-THIRD-PARTY-NOTICES.TXT, docs\ (the guide the account page opens, the privacy policy, the site's top page
 #     with docs\guides\*.html and llms.txt, so its links work offline; not the web site's sitemap.xml and robots.txt)
 #   AppxManifest.xml (src\CryptDrive\StorePackage, with this version), Assets\ and resources.pri (makepri: the images'
 #     scales and target sizes)
@@ -54,7 +54,7 @@ if (-not $SkipAssets) {
     finally { Remove-Item Env:\CRYPTDRIVE_STORE_SCREENSHOTS -ErrorAction SilentlyContinue }
 }
 $assets = Join-Path $root 'src/CryptDrive/StorePackage/Assets'
-if (-not (Get-ChildItem -LiteralPath $assets -Filter 'Square44x44Logo.targetsize-*.png' -ErrorAction SilentlyContinue)) { throw "The package's images are missing: run Generate-StoreAssets.ps1." }
+if (-not (Get-ChildItem -LiteralPath $assets -Filter 'Square44x44Logo.targetsize-*.png' -ErrorAction SilentlyContinue) -or -not (Get-ChildItem -LiteralPath $assets -Filter 'ExplorerSquare44x44Logo.targetsize-*.png' -ErrorAction SilentlyContinue)) { throw "The package's images are missing: run Generate-StoreAssets.ps1." }
 
 # 2. CryptDrive itself, self-contained, for the Store.
 dotnet publish (Join-Path $root 'src/CryptDrive/CryptDrive.csproj') -c Release -r win-x64 `
@@ -73,6 +73,34 @@ if ($velopack.Count -gt 0) { throw "The Store's package must carry no Velopack (
 # 3. The license, the notices and the documents.
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE.txt') -Destination $layout
 Copy-Item -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.txt') -Destination $layout
+$depsPath = Join-Path $layout 'CryptDrive.deps.json'
+if (-not (Test-Path -LiteralPath $depsPath)) { throw "CryptDrive.deps.json is missing from the published layout ($depsPath)." }
+$deps = Get-Content -LiteralPath $depsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$runtimePackVersion = $null
+foreach ($libName in $deps.libraries.PSObject.Properties.Name) {
+    if ($libName -match '^runtimepack\.Microsoft\.NETCore\.App\.Runtime\.win-x64/(.+)$') {
+        $runtimePackVersion = $Matches[1]
+        break
+    }
+}
+if (-not $runtimePackVersion) {
+    throw "Could not determine the exact Microsoft.NETCore.App.Runtime.win-x64 version from $depsPath."
+}
+$nugetGlobal = $null
+$nugetLine = (& dotnet nuget locals global-packages --list 2>$null | Select-Object -First 1)
+if ($LASTEXITCODE -eq 0 -and $nugetLine -match 'global-packages:\s*(.+)$') {
+    $nugetGlobal = $Matches[1].Trim()
+}
+$nugetRoot = if ($nugetGlobal) { $nugetGlobal } elseif ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
+$noticeCandidates = @(
+    (Join-Path $nugetRoot "microsoft.netcore.app.runtime.win-x64\$runtimePackVersion\THIRD-PARTY-NOTICES.TXT"),
+    "C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Runtime.win-x64\$runtimePackVersion\THIRD-PARTY-NOTICES.TXT"
+)
+$dotnetNotices = $noticeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $dotnetNotices) {
+    throw "The exact .NET runtime THIRD-PARTY-NOTICES.TXT for version $runtimePackVersion was not found in: $($noticeCandidates -join ', ')"
+}
+Copy-Item -LiteralPath $dotnetNotices -Destination (Join-Path $layout 'DOTNET-RUNTIME-THIRD-PARTY-NOTICES.TXT')
 New-Item -ItemType Directory -Path (Join-Path $layout 'docs') | Out-Null
 # (sitemap.xml and robots.txt are for the web site only: the package does not carry them)
 Get-ChildItem -LiteralPath (Join-Path $root 'docs') -File |
@@ -87,7 +115,7 @@ $docsAssetsDest = Join-Path $layout 'docs/assets'
 New-Item -ItemType Directory -Path $docsAssetsDest | Out-Null
 $favicon = Join-Path $root 'docs/assets/favicon.svg'
 if (Test-Path -LiteralPath $favicon) { Copy-Item -LiteralPath $favicon -Destination $docsAssetsDest }
-foreach ($assetSub in @('badges', 'screenshots')) {
+foreach ($assetSub in @('badges', 'screenshots', 'showcase')) {
     $srcSub = Join-Path $root "docs/assets/$assetSub"
     if (Test-Path -LiteralPath $srcSub) { Copy-Item -LiteralPath $srcSub -Destination (Join-Path $docsAssetsDest $assetSub) -Recurse }
 }
