@@ -282,6 +282,19 @@ Los registros diarios de la versión de Microsoft Store se guardan en `%LOCALAPP
 
 ---
 
+## Historial de versiones
+
+*Lanzado tras la fase de prototipos y reescritura total v0.7–v0.18 (2026/10–11), eliminando dependencias externas en favor de un motor de cifrado en C# puro e integración nativa con Windows 11.*
+
+- **v1.1.4** (2026/12/19): Comprobación de actualizaciones de Microsoft Store desde la app y «Actualizar y reiniciar» seguro (protege transferencias activas y archivos abiertos, detecta actualizaciones externas de Store y reinicia limpiamente); notas de desinstalación ampliadas en la Política de privacidad.
+- **v1.1.3** (2026/12/19): Mejor compatibilidad con nombres NFD de Cryptomator en macOS / iOS, fechas anteriores a 1601 y recuperación automática de archivos de estado locales dañados.
+- **v1.1.2** (2026/12/19): Accesos del menú Inicio alineados 1:1: «CryptDrive» abre Configuración y «CryptDrive Explorer» abre el explorador integrado.
+- **v1.1.1** (2026/12/19): Restauración en línea mejorada de licencias de Microsoft Store tras instalar en otro PC o usar «Restaurar compra».
+- **v1.1.0** (2026/12/18): Nuevo modo Unidad USB Virtual (Dokan, D:–Z:) con 0 bytes de SSD local; botón borrar búsqueda (×), detección automática de bóvedas eliminadas/en papelera, regreso al primer plano tras el inicio de sesión y diseño de Configuración 16:9.
+- **v1.0.3** (2026/12/14): Lanzamiento inicial en Microsoft Store (12 idiomas, Bóveda Demo de solo lectura sin configuración, verificación OAuth previa a la compra y prompt gratuito con IA).
+
+---
+
 ## Desarrolladores y licencia
 
 ### Compilar desde el código fuente (requiere .NET 10 SDK)

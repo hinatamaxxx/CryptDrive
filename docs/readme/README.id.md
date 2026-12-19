@@ -282,6 +282,19 @@ Pada versi Microsoft Store, log operasi harian ditulis di `%LOCALAPPDATA%\Packag
 
 ---
 
+## Riwayat Versi
+
+*Dirilis setelah fase prototipe dan perombakan total v0.7–v0.18 (2026/10–11) yang menghapus semua ketergantungan alat eksternal menjadi mesin enkripsi C# murni dan integrasi asli Windows 11.*
+
+- **v1.1.4** (2026/12/19): Pemeriksaan pembaruan Microsoft Store dalam aplikasi dan “Perbarui & mulai ulang” yang aman (melindungi transfer aktif serta file yang terbuka, mendeteksi pembaruan Store eksternal, dan memulai ulang otomatis); catatan pencopotan di Kebijakan Privasi diperluas.
+- **v1.1.3** (2026/12/19): Peningkatan kompatibilitas nama file NFD Cryptomator macOS / iOS, penanganan stempel waktu sebelum 1601, dan pemulihan otomatis file status lokal yang rusak.
+- **v1.1.2** (2026/12/19): Penyelarasan pintasan Menu Mulai 1:1: “CryptDrive” selalu membuka Pengaturan dan “CryptDrive Explorer” membuka explorer bawaan.
+- **v1.1.1** (2026/12/19): Peningkatan pemulihan lisensi Microsoft Store online segera setelah pemasangan di PC lain dan saat memilih “Pulihkan pembelian”.
+- **v1.1.0** (2026/12/18): Mode Drive USB Virtual (Dokan, D:–Z:) dengan pemakaian SSD lokal 0 byte; tombol hapus pencarian (×), deteksi otomatis brankas terhapus/sampah di cloud, fokus kembali ke depan setelah login Google, dan tata letak Pengaturan 16:9.
+- **v1.0.3** (2026/12/14): Rilis perdana Microsoft Store (12 bahasa, Brankas Demo baca-saja tanpa pengaturan, verifikasi kunci OAuth pra-pembelian, dan prompt pengaturan AI gratis).
+
+---
+
 ## Pengembang & Lisensi
 
 ### Build dari Kode Sumber (Memerlukan .NET 10 SDK)

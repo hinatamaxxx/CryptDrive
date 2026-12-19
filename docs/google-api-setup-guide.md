@@ -115,7 +115,7 @@ CryptDrive.exe status | Out-String
 ```
 
 - `register-google` は接続キーを `%APPDATA%\CryptDrive\google-client.json` に保存します。
-- `sign-in` はブラウザーを開き、認証後のトークンを Windows DPAPI で暗号化して `%LOCALAPPDATA%\CryptDrive\google-accounts\<key>.bin` に保存します（旧 `%LOCALAPPDATA%\CryptDrive\google-token.bin` は単一アカウント版からの移行入力のみ）。
+- `sign-in` はブラウザーを開き、認証後のトークンを Windows DPAPI で暗号化して `%LOCALAPPDATA%\CryptDrive\google-accounts\<key>.bin` に保存します。
 - `status` で `transport: Google Drive API (own client, project <プロジェクト ID>)` と `google-sign-in: yes`（および `- google-account: <メールアドレス>: <状態>` として `Active`〔要再認証時は `NeedsReauth (…)`〕等の `GoogleAccountState` 値）が表示されれば完了です。ダウンロードした元の JSON ファイルは、2 台目の PC 用に安全な場所へ保管するか、不要であれば手動で削除してください。
 
 ---

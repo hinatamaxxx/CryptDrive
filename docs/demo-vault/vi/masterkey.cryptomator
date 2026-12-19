@@ -1,9 +1,9 @@
 {
   "version": 999,
-  "scryptSalt": "bm9OaQkqlw4=",
+  "scryptSalt": "CSCv1\u002B8kI4A=",
   "scryptCostParam": 32768,
   "scryptBlockSize": 8,
-  "primaryMasterKey": "cbRZ1ePwzkHHVHPmQFrZU1mH4A2V1du26Pr85CFV9O8i\u002BJ2KHkZkjA==",
-  "hmacMasterKey": "/bvwgTXB2MQld\u002BhZrbyijhDVCK2dN1Op64FFG\u002BZeMizfWVdX2AFgqg==",
-  "versionMac": "iPYfzEfME\u002BGmqXU2Kef6wAhGB3LddCGsfAJBVZhIwlA="
+  "primaryMasterKey": "Q/vdHguu8bKrKuhbCse7Wxhj5NchS9enSz\u002BkybEPpX6ibpxeEiDoiQ==",
+  "hmacMasterKey": "2mzi2BqDkxC9wCH2JKiMIb7bBjk4udmn5RoSo/ekOtHwsHL4wwuyeg==",
+  "versionMac": "cA1R/oFZBaUwhCl6PK8OqgGHviZE3rLZEFfDpkOFXtQ="
 }

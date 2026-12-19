@@ -439,7 +439,7 @@ public static class StoreLicense
     }
 
     /// <summary>StoreContext.GetDefault(), created once under <see cref="ContextGate"/> and kept.</summary>
-    private static nint StoreContextInstance()
+    internal static nint StoreContextInstance()
     {
         lock (ContextGate)
         {
@@ -556,8 +556,8 @@ public static class StoreLicense
         }
     }
 
-    /// <summary>IInitializeWithWindow.Initialize(owner): attaches the Store purchase UI to CryptDrive's window.</summary>
-    private static bool InitializeWithWindow(nint context, nint owner)
+    /// <summary>IInitializeWithWindow.Initialize(owner): attaches the Store UI to CryptDrive's window.</summary>
+    internal static bool InitializeWithWindow(nint context, nint owner)
     {
         if (owner == 0) return false;
         var iid = Store.InitializeWithWindow;

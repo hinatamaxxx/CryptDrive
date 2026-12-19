@@ -282,6 +282,19 @@ Na versão da Microsoft Store, os logs diários ficam em `%LOCALAPPDATA%\Package
 
 ---
 
+## Histórico de versões
+
+*Lançado após a fase de protótipos e reescrita completa v0.7–v0.18 (2026/10–11), eliminando todas as ferramentas externas em favor de um motor de criptografia em C# puro e integração nativa ao Windows 11.*
+
+- **v1.1.4** (2026/12/19): Verificação de atualizações da Microsoft Store no app e “Atualizar e reiniciar” seguro (protege transferências ativas e arquivos abertos, detecta atualizações externas da Store e reinicia com segurança); notas de desinstalação ampliadas na Política de Privacidade.
+- **v1.1.3** (2026/12/19): Melhor compatibilidade com nomes NFD do Cryptomator no macOS / iOS, datas anteriores a 1601 e recuperação automática de arquivos de estado locais corrompidos.
+- **v1.1.2** (2026/12/19): Atalhos do Menu Iniciar alinhados 1:1: “CryptDrive” abre Configurações e “CryptDrive Explorer” abre o explorador integrado.
+- **v1.1.1** (2026/12/19): Restauração online aprimorada de licenças da Microsoft Store logo após instalar em outro PC ou usar “Restaurar compra”.
+- **v1.1.0** (2026/12/18): Modo Unidade USB Virtual (Dokan, D:–Z:) com 0 bytes no SSD local; botão limpar busca (×), detecção automática de cofres excluídos/na lixeira, retorno ao primeiro plano após login no navegador e layout de Configurações 16:9.
+- **v1.0.3** (2026/12/14): Lançamento inicial na Microsoft Store (12 idiomas, Cofre Demo somente leitura sem configuração, verificação OAuth pré-compra e prompt gratuito de configuração com IA).
+
+---
+
 ## Desenvolvedores e licença
 
 ### Compilar a partir do código-fonte (requer .NET 10 SDK)

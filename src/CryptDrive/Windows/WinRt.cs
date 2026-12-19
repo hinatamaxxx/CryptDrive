@@ -26,6 +26,8 @@ internal static unsafe class WinRt
     private const int AsyncInfoStatus = FirstMethod + 1, AsyncInfoErrorCode = FirstMethod + 2, AsyncInfoCancel = FirstMethod + 3;
     // IAsyncOperation<T>: put_Completed, get_Completed, GetResults.
     private const int AsyncOperationGetResults = FirstMethod + 2;
+    // IAsyncOperationWithProgress<TResult, TProgress>: put_Progress, get_Progress, put_Completed, get_Completed, GetResults.
+    internal const int AsyncOperationWithProgressGetResults = FirstMethod + 4;
 
     private enum AsyncStatus { Started = 0, Completed = 1, Canceled = 2, Error = 3 }
 
@@ -128,11 +130,27 @@ internal static unsafe class WinRt
         return result;
     }
 
+    /// <summary>A method that takes a 32-bit unsigned index and gives one interface pointer (such as IVectorView.GetAt).</summary>
+    public static nint CallForPointerAt(nint instance, int slot, uint index, string what)
+    {
+        nint result;
+        Check(((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Slot(instance, slot))(instance, index, &result), what);
+        return result;
+    }
+
     /// <summary>A getter of a 32-bit value (an enum, an HRESULT).</summary>
     public static int CallForInt32(nint instance, int slot, string what)
     {
         int result;
         Check(((delegate* unmanaged[Stdcall]<nint, int*, int>)Slot(instance, slot))(instance, &result), what);
+        return result;
+    }
+
+    /// <summary>A getter of a 64-bit value or 8-byte struct (such as Windows.ApplicationModel.PackageVersion).</summary>
+    public static ulong CallForUInt64(nint instance, int slot, string what)
+    {
+        ulong result;
+        Check(((delegate* unmanaged[Stdcall]<nint, ulong*, int>)Slot(instance, slot))(instance, &result), what);
         return result;
     }
 
@@ -177,6 +195,19 @@ internal static unsafe class WinRt
         {
             Wait(operation, timeout, cancellation, what);
             return CallForPointer(operation, AsyncOperationGetResults, what);
+        }
+        finally { Release(operation); }
+    }
+
+    /// <summary>
+    /// Waits for an IAsyncOperationWithProgress (which is released) and gives its result, an interface pointer the caller releases.
+    /// </summary>
+    public static nint WaitForPointerWithProgress(nint operation, TimeSpan timeout, CancellationToken cancellation, string what)
+    {
+        try
+        {
+            Wait(operation, timeout, cancellation, what);
+            return CallForPointer(operation, AsyncOperationWithProgressGetResults, what);
         }
         finally { Release(operation); }
     }
@@ -269,7 +300,11 @@ internal static unsafe class WinRtEventHandler
     }
 
     /// <summary>A handler for the delegate <paramref name="delegateId"/>; the caller holds its one reference (released with <see cref="WinRt.Release"/>).</summary>
-    public static nint Create(Guid delegateId, Action action)
+    public static nint Create(Guid delegateId, Action action) =>
+        Create(delegateId, (_, _) => action());
+
+    /// <summary>A handler for a two-argument TypedEventHandler delegate receiving raw (sender, args) interface pointers.</summary>
+    public static nint Create(Guid delegateId, Action<nint, nint> action)
     {
         var instance = (Instance*)NativeMemory.Alloc((nuint)sizeof(Instance));
         instance->Table = Table;
@@ -310,7 +345,7 @@ internal static unsafe class WinRtEventHandler
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int Invoke(Instance* self, nint sender, nint args)
     {
-        try { ((Action)GCHandle.FromIntPtr(self->Action).Target!)(); }
+        try { ((Action<nint, nint>)GCHandle.FromIntPtr(self->Action).Target!)(sender, args); }
         catch (Exception error) { Console.Error.WriteLine($"A Windows event handler failed: {error.Message}"); }
         return 0;
     }

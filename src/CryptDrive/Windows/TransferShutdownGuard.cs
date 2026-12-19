@@ -12,12 +12,15 @@ internal sealed class TransferShutdownGuard : IDisposable
 {
     internal const int WmQueryEndSession = 0x0011;
     internal const int WmEndSession = 0x0016;
+    internal const long EndSessionCloseApp = 0x00000001L;
     internal const long EndSessionCritical = 0x40000000L;
 
     private readonly Func<bool> _hasUnfinishedTransfers;
     private readonly Func<bool> _isExiting;
     private readonly Func<IReadOnlyList<IntPtr>> _targetHandles;
     private readonly Action _onEndSession;
+    private readonly Func<bool> _isApplyingUpdate;
+    private readonly Action? _onCloseAppRestart;
     private readonly Func<IntPtr, string, bool> _createReason;
     private readonly Func<IntPtr, bool> _destroyReason;
     private readonly Dictionary<IntPtr, string> _registered = [];
@@ -29,12 +32,16 @@ internal sealed class TransferShutdownGuard : IDisposable
         Func<IReadOnlyList<IntPtr>> targetHandles,
         Action onEndSession,
         Func<IntPtr, string, bool>? createReason = null,
-        Func<IntPtr, bool>? destroyReason = null)
+        Func<IntPtr, bool>? destroyReason = null,
+        Func<bool>? isApplyingUpdate = null,
+        Action? onCloseAppRestart = null)
     {
         _hasUnfinishedTransfers = hasUnfinishedTransfers;
         _isExiting = isExiting;
         _targetHandles = targetHandles;
         _onEndSession = onEndSession;
+        _isApplyingUpdate = isApplyingUpdate ?? (() => false);
+        _onCloseAppRestart = onCloseAppRestart;
         _createReason = createReason ?? ShutdownBlockReasonCreate;
         _destroyReason = destroyReason ?? ShutdownBlockReasonDestroy;
     }
@@ -85,7 +92,8 @@ internal sealed class TransferShutdownGuard : IDisposable
         if (_disposed) return IntPtr.Zero;
         if (msg == WmQueryEndSession)
         {
-            if ((lParam.ToInt64() & EndSessionCritical) != 0)
+            var flags = lParam.ToInt64();
+            if ((flags & EndSessionCritical) != 0)
             {
                 Release();
                 _onEndSession();
@@ -97,16 +105,30 @@ internal sealed class TransferShutdownGuard : IDisposable
                 handled = true;
                 return IntPtr.Zero;
             }
+            // Intentional in-app Store update restart (ENDSESSION_CLOSEAPP while no transfers are active):
+            // explicitly answer TRUE (1) so Restart Manager proceeds cleanly without blocking on SessionEnding.
+            if ((flags & EndSessionCloseApp) != 0 && _isApplyingUpdate())
+            {
+                Release();
+                handled = true;
+                return new IntPtr(1);
+            }
             return IntPtr.Zero;
         }
         if (msg == WmEndSession)
         {
-            // wParam != 0: Windows is actually ending the session (no block or user chose forced shutdown).
+            // wParam != 0: Windows is actually ending the session (or Restart Manager is closing only this app).
             // wParam == 0: user clicked Cancel on Windows' shutdown screen -> leave active transfers running!
             if (wParam != IntPtr.Zero)
             {
                 Release();
                 _onEndSession();
+                if ((lParam.ToInt64() & EndSessionCloseApp) != 0)
+                    _onCloseAppRestart?.Invoke();
+            }
+            else if (!_isExiting() && _hasUnfinishedTransfers())
+            {
+                Update();
             }
             return IntPtr.Zero;
         }

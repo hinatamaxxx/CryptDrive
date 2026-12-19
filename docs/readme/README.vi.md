@@ -282,6 +282,19 @@ Bản Microsoft Store ghi nhật ký hoạt động mỗi ngày một tệp tạ
 
 ---
 
+## Lịch sử phiên bản
+
+*Ra mắt sau giai đoạn thử nghiệm và viết lại toàn bộ v0.7–v0.18 (2026/10–11), loại bỏ hoàn toàn công cụ ngoài để xây dựng lõi mã hóa C# thuần và tích hợp gốc Windows 11.*
+
+- **v1.1.4** (2026/12/19): Thêm kiểm tra cập nhật Microsoft Store trong ứng dụng và “Cập nhật và khởi động lại” an toàn (bảo vệ tác vụ đang truyền & tệp đang mở, phát hiện cập nhật từ Store bên ngoài và khởi động lại sạch sẽ); mở rộng mục gỡ cài đặt trong Chính sách quyền riêng tư.
+- **v1.1.3** (2026/12/19): Cải thiện tương thích tên tệp NFD của Cryptomator trên macOS / iOS, xử lý mốc thời gian trước năm 1601 và tự khôi phục tệp trạng thái cục bộ bị hỏng.
+- **v1.1.2** (2026/12/19): Đồng nhất lối tắt Start Menu 1:1: “CryptDrive” mở Cài đặt và “CryptDrive Explorer” mở trình duyệt tệp tích hợp.
+- **v1.1.1** (2026/12/19): Cải thiện khôi phục giấy phép Microsoft Store trực tuyến ngay sau khi cài đặt trên PC khác và khi chọn “Khôi phục giao dịch mua”.
+- **v1.1.0** (2026/12/18): Thêm chế độ Ổ USB Ảo (Dokan, D:–Z:) tiêu thụ 0 byte SSD cục bộ; thêm nút xóa tìm kiếm (×), tự động phát hiện kho đã xóa/trong thùng rác trên đám mây, đưa cửa sổ lên trước sau khi đăng nhập và tinh chỉnh bố cục Cài đặt 16:9.
+- **v1.0.3** (2026/12/14): Phát hành lần đầu trên Microsoft Store (12 ngôn ngữ, Kho Demo chỉ đọc không cần cấu hình, kiểm tra khóa OAuth trước khi mua và prompt thiết lập bằng AI miễn phí).
+
+---
+
 ## Dành cho nhà phát triển & giấy phép
 
 ### Tự biên dịch từ mã nguồn (cần .NET 10 SDK)

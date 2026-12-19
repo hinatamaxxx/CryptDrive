@@ -325,7 +325,9 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                 Assert.Contains("Microsoft Store で確認", updates);
                 Assert.DoesNotContain(updates, text => text.Contains("自動でインストール"));
                 Assert.Empty(All<System.Windows.Controls.Primitives.ToggleButton>(window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth)));
-                Assert.DoesNotContain("更新を確認", All<Button>(window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth)).Select(Words));
+                var updateButtons = All<Button>(window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth)).Select(Words).ToList();
+                if (store) Assert.Contains("更新を確認", updateButtons);
+                else Assert.DoesNotContain("更新を確認", updateButtons);
                 // "アカウント" is a page of its own; locking every vault is at the top of "保管庫".
                 Assert.Contains("すべての保管庫をロックする", All<Button>(window.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth)).Select(Words));
                 Assert.DoesNotContain("すべての保管庫をロックする", All<Button>(window.BuildPageForTesting(CryptDriveWindow.Page.Account, CryptDriveWindow.DefaultWidth)).Select(Words));

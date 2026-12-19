@@ -1055,6 +1055,798 @@ public sealed class StorePackageTests
         Assert.Throws<COMException>(() => WinRt.CallForPointer(0, WinRt.FirstMethod, "NullCall"));
         Assert.Throws<COMException>(() => WinRt.CallForInt32(0, WinRt.FirstMethod, "NullInt32"));
         Assert.Throws<COMException>(() => WinRt.WaitForPointer(0, TimeSpan.FromSeconds(1), CancellationToken.None, "NullOp"));
+        Assert.Throws<COMException>(() => WinRt.WaitForPointerWithProgress(0, TimeSpan.FromSeconds(1), CancellationToken.None, "NullProgressOp"));
         Assert.Throws<COMException>(() => WinRt.WaitForInt32(0, TimeSpan.FromSeconds(1), CancellationToken.None, "NullOp"));
+    }
+
+    [Fact]
+    public void StorePackageUpdater_WinRt_IIDs_and_vtable_slots_match_Windows_SDK_10_0_26100_0()
+    {
+        Assert.Equal(unchecked((int)0x80073D02), StorePackageUpdater.Abi.ErrorPackagesInUse);
+        Assert.Equal(new Guid("ac98b6be-f4fd-4912-babd-5035e5e8bcab"), StorePackageUpdater.Abi.StoreContextInterface);
+        Assert.Equal(WinRt.FirstMethod + 17, StorePackageUpdater.Abi.ContextGetAppAndOptionalStorePackageUpdatesAsync);
+        Assert.Equal(WinRt.FirstMethod + 18, StorePackageUpdater.Abi.ContextRequestDownloadStorePackageUpdatesAsync);
+        Assert.Equal(WinRt.FirstMethod + 19, StorePackageUpdater.Abi.ContextRequestDownloadAndInstallStorePackageUpdatesAsync);
+
+        // IAsyncOperationWithProgress<TResult, TProgress>: GetResults is slot 10 (FirstMethod + 4), NOT slot 8!
+        Assert.Equal(10, StorePackageUpdater.Abi.AsyncOperationWithProgressGetResults);
+        Assert.Equal(WinRt.FirstMethod + 4, WinRt.AsyncOperationWithProgressGetResults);
+
+        Assert.Equal(new Guid("971c3ea6-4388-5a38-ae13-4929b6d6d780"), StorePackageUpdater.Abi.StorePackageUpdateVectorView);
+        Assert.Equal(WinRt.FirstMethod, StorePackageUpdater.Abi.VectorViewGetAt);
+        Assert.Equal(WinRt.FirstMethod + 1, StorePackageUpdater.Abi.VectorViewSize);
+        Assert.Equal(new Guid("6b076c51-849e-5ec5-aed5-9b0585591902"), StorePackageUpdater.Abi.StorePackageUpdateIterable);
+        Assert.Equal(new Guid("140fa150-3cbf-4a35-b91f-48271c31b072"), StorePackageUpdater.Abi.StorePackageUpdateInterface);
+        Assert.Equal(WinRt.FirstMethod, StorePackageUpdater.Abi.StorePackageUpdatePackage);
+        Assert.Equal(new Guid("e79142ed-61f9-4893-b4fe-cf191603af7b"), StorePackageUpdater.Abi.StorePackageUpdateResultInterface);
+        Assert.Equal(WinRt.FirstMethod, StorePackageUpdater.Abi.StorePackageUpdateResultOverallState);
+
+        Assert.Equal(new Guid("a18c9696-e65b-4634-ba21-5e63eb7244a7"), StorePackageUpdater.Abi.PackageCatalogStatics);
+        Assert.Equal(WinRt.FirstMethod, StorePackageUpdater.Abi.PackageCatalogStaticsOpenForCurrentPackage);
+        Assert.Equal(new Guid("230a3751-9de3-4445-be74-91fb325abefe"), StorePackageUpdater.Abi.PackageCatalogInterface);
+        Assert.Equal(WinRt.FirstMethod + 4, StorePackageUpdater.Abi.PackageCatalogPackageUpdatingAdd);
+        Assert.Equal(new Guid("c23e15f6-c618-522a-82ab-4fab36665ce5"), StorePackageUpdater.Abi.PackageUpdatingHandler);
+        Assert.Equal(new Guid("cd7b4228-fd74-443e-b114-23e677b0e86f"), StorePackageUpdater.Abi.PackageUpdatingEventArgsInterface);
+        Assert.Equal(WinRt.FirstMethod + 2, StorePackageUpdater.Abi.PackageUpdatingArgsTargetPackage);
+        Assert.Equal(WinRt.FirstMethod + 4, StorePackageUpdater.Abi.PackageUpdatingArgsIsComplete);
+        Assert.Equal(WinRt.FirstMethod + 5, StorePackageUpdater.Abi.PackageUpdatingArgsErrorCode);
+        Assert.Equal(new Guid("163c792f-bd75-413c-bf23-b1fe7b95d825"), StorePackageUpdater.Abi.PackageInterface);
+        Assert.Equal(WinRt.FirstMethod, StorePackageUpdater.Abi.PackageId);
+        Assert.Equal(new Guid("1adb665e-37c7-4790-9980-dd7ae74e8bb2"), StorePackageUpdater.Abi.PackageIdInterface);
+        Assert.Equal(WinRt.FirstMethod + 1, StorePackageUpdater.Abi.PackageIdVersion);
+
+        Assert.Equal(StorePackageUpdateOutcome.Completed, StorePackageUpdater.MapUpdateState(3));
+        Assert.Equal(StorePackageUpdateOutcome.Canceled, StorePackageUpdater.MapUpdateState(4));
+        Assert.Equal(StorePackageUpdateOutcome.Error, StorePackageUpdater.MapUpdateState(5));
+        Assert.Equal(StorePackageUpdateOutcome.Error, StorePackageUpdater.MapUpdateState(8));
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComQi(nint self, ref Guid iid, out nint result);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate uint ComRef(nint self);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComGetInt32(nint self, out int value);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComGetBool(nint self, out byte value);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComGetPtr(nint self, out nint value);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComGetUInt64(nint self, out ulong value);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComEventInvoke(nint self, nint sender, nint args);
+
+    private sealed class FakeComObject : IDisposable
+    {
+        private readonly List<Delegate> _pinned = [];
+        private readonly nint _vtable;
+        public nint Ptr { get; }
+
+        public FakeComObject(int slotCount, Dictionary<int, Delegate> slots)
+        {
+            _vtable = Marshal.AllocHGlobal(slotCount * nint.Size);
+            for (var i = 0; i < slotCount; i++) Marshal.WriteIntPtr(_vtable, i * nint.Size, 0);
+            foreach (var (slot, del) in slots)
+            {
+                _pinned.Add(del);
+                Marshal.WriteIntPtr(_vtable, slot * nint.Size, Marshal.GetFunctionPointerForDelegate(del));
+            }
+            Ptr = Marshal.AllocHGlobal(nint.Size);
+            Marshal.WriteIntPtr(Ptr, _vtable);
+        }
+
+        public void Dispose()
+        {
+            Marshal.FreeHGlobal(Ptr);
+            Marshal.FreeHGlobal(_vtable);
+        }
+    }
+
+    [Fact]
+    public void WinRt_WaitForPointerWithProgress_reads_GetResults_from_slot_10_not_slot_8()
+    {
+        var slot8Called = false;
+        var slot10Called = false;
+        var expectedResult = new IntPtr(0x123456);
+        var releasedOp = 0;
+        var releasedInfo = 0;
+
+        using var fakeInfo = new FakeComObject(10, new Dictionary<int, Delegate>
+        {
+            [2] = (ComRef)(_ => (uint)++releasedInfo),
+            [WinRt.FirstMethod + 1] = (ComGetInt32)((nint _, out int status) => { status = 1; return 0; }) // Completed
+        });
+
+        using var fakeOp = new FakeComObject(11, new Dictionary<int, Delegate>
+        {
+            [0] = (ComQi)((nint _, ref Guid iid, out nint result) =>
+            {
+                if (iid == WinRt.IAsyncInfo) { result = fakeInfo.Ptr; return 0; }
+                result = 0;
+                return unchecked((int)0x80004002);
+            }),
+            [2] = (ComRef)(_ => (uint)++releasedOp),
+            [WinRt.FirstMethod + 2] = (ComGetPtr)((nint _, out nint value) => { slot8Called = true; value = 0; return unchecked((int)0x8000FFFF); }),
+            [WinRt.FirstMethod + 4] = (ComGetPtr)((nint _, out nint value) => { slot10Called = true; value = expectedResult; return 0; })
+        });
+
+        var result = WinRt.WaitForPointerWithProgress(fakeOp.Ptr, TimeSpan.FromSeconds(5), CancellationToken.None, "FakeProgressOp");
+        Assert.Equal(expectedResult, result);
+        Assert.False(slot8Called);
+        Assert.True(slot10Called);
+        Assert.Equal(1, releasedInfo);
+        Assert.Equal(1, releasedOp);
+    }
+
+    [Fact]
+    public void PackageUpdating_event_handler_catches_0x80073D02_and_extracts_newer_target_version()
+    {
+        StorePackageUpdater.ResetForTesting();
+        try
+        {
+            var blockedVersions = new List<string?>();
+            Action<string?> onBlocked = v => blockedVersions.Add(v);
+            StorePackageUpdater.ExternalUpdateBlocked += onBlocked;
+            try
+            {
+                // Pack PackageVersion { Major = 9, Minor = 2, Build = 5, Revision = 0 }.
+                ulong packedVersion = 9UL | (2UL << 16) | (5UL << 32);
+                var isComplete = false;
+                var errorCode = 0;
+
+                using var fakePkgId = new FakeComObject(10, new Dictionary<int, Delegate>
+                {
+                    [2] = (ComRef)(_ => 0u),
+                    [StorePackageUpdater.Abi.PackageIdVersion] = (ComGetUInt64)((nint _, out ulong v) => { v = packedVersion; return 0; })
+                });
+                using var fakePkg = new FakeComObject(10, new Dictionary<int, Delegate>
+                {
+                    [2] = (ComRef)(_ => 0u),
+                    [StorePackageUpdater.Abi.PackageId] = (ComGetPtr)((nint _, out nint id) => { id = fakePkgId.Ptr; return 0; })
+                });
+                using var fakeArgs = new FakeComObject(12, new Dictionary<int, Delegate>
+                {
+                    [StorePackageUpdater.Abi.PackageUpdatingArgsTargetPackage] = (ComGetPtr)((nint _, out nint pkg) => { pkg = fakePkg.Ptr; return 0; }),
+                    [StorePackageUpdater.Abi.PackageUpdatingArgsIsComplete] = (ComGetBool)((nint _, out byte c) => { c = (byte)(isComplete ? 1 : 0); return 0; }),
+                    [StorePackageUpdater.Abi.PackageUpdatingArgsErrorCode] = (ComGetInt32)((nint _, out int hr) => { hr = errorCode; return 0; })
+                });
+
+                var handler = WinRtEventHandler.Create(StorePackageUpdater.Abi.PackageUpdatingHandler, (_, args) => StorePackageUpdater.HandlePackageUpdatingArgs(args));
+                try
+                {
+                    var invoke = Method<ComEventInvoke>(handler, 3);
+
+                    // Not complete yet -> ignored.
+                    Assert.Equal(0, invoke(handler, 0, fakeArgs.Ptr));
+                    Assert.False(StorePackageUpdater.HasPendingUpdate);
+                    Assert.Empty(blockedVersions);
+
+                    // Complete with S_OK (not 0x80073D02) -> ignored.
+                    isComplete = true;
+                    errorCode = 0;
+                    Assert.Equal(0, invoke(handler, 0, fakeArgs.Ptr));
+                    Assert.False(StorePackageUpdater.HasPendingUpdate);
+                    Assert.Empty(blockedVersions);
+
+                    // Complete with 0x80073D02 (ERROR_PACKAGES_IN_USE) -> sets HasPendingUpdate + version and notifies!
+                    errorCode = StorePackageUpdater.Abi.ErrorPackagesInUse;
+                    Assert.Equal(0, invoke(handler, 0, fakeArgs.Ptr));
+                    Assert.True(StorePackageUpdater.HasPendingUpdate);
+                    Assert.Equal("9.2.5", StorePackageUpdater.PendingVersion);
+                    Assert.Equal(["9.2.5"], blockedVersions);
+                }
+                finally
+                {
+                    WinRt.Release(handler);
+                }
+            }
+            finally
+            {
+                StorePackageUpdater.ExternalUpdateBlocked -= onBlocked;
+            }
+        }
+        finally
+        {
+            StorePackageUpdater.ResetForTesting();
+        }
+    }
+
+    [Fact]
+    public void Restart_command_line_selection_and_sanitization_never_leak_secrets()
+    {
+        // Background + auto-unlock only -> "tray".
+        Assert.Equal("tray", StorePackageUpdater.ResolveRestartCommandLine(mainWindowVisible: false, openExplorerCount: 0, hasManualUnlockedVault: false));
+        // Visible main window -> "gui".
+        Assert.Equal("gui", StorePackageUpdater.ResolveRestartCommandLine(mainWindowVisible: true, openExplorerCount: 0, hasManualUnlockedVault: false));
+        // Open Explorer window -> "gui".
+        Assert.Equal("gui", StorePackageUpdater.ResolveRestartCommandLine(mainWindowVisible: false, openExplorerCount: 1, hasManualUnlockedVault: false));
+        // Any unlocked manual-unlock (AutoUnlock == false) vault -> "gui" so user can re-enter password immediately.
+        Assert.Equal("gui", StorePackageUpdater.ResolveRestartCommandLine(mainWindowVisible: false, openExplorerCount: 0, hasManualUnlockedVault: true));
+
+        // Strict allow-list: arbitrary strings, keys, passwords, or vault IDs can NEVER reach RegisterApplicationRestart.
+        var registered = new List<(string Args, uint Flags)>();
+        StorePackageUpdater.RegisterRestartForTesting = (args, flags) => registered.Add((args, flags));
+        try
+        {
+            StorePackageUpdater.RegisterForUpdateRestart("gui");
+            StorePackageUpdater.RegisterForUpdateRestart("tray");
+            StorePackageUpdater.RegisterForUpdateRestart("super-secret-master-key-12345");
+            StorePackageUpdater.RegisterForUpdateRestart("gui --password=secret");
+
+            Assert.Equal(
+                [("gui", 3u), ("tray", 3u), ("tray", 3u), ("tray", 3u)],
+                registered);
+            Assert.All(registered, entry => Assert.True(entry.Args is "gui" or "tray"));
+        }
+        finally
+        {
+            StorePackageUpdater.ResetForTesting();
+        }
+    }
+
+    [Fact]
+    public async Task Silent_startup_update_check_notifies_once_when_available_and_stays_silent_when_up_to_date_or_offline()
+    {
+        StorePackageUpdater.ResetForTesting();
+        MsixPackage.KindForTesting.Value = PackageKind.Store;
+        try
+        {
+            StorePackageUpdater.StartupCheckDelay = TimeSpan.Zero;
+            var notifications = new List<string?>();
+
+            // 1. Offline / failed -> stays completely silent, HasPendingUpdate remains false.
+            StorePackageUpdater.CheckUpdatesForTesting = _ => Task.FromResult(new StoreUpdateCheckResult(false, 0, Failed: true));
+            await StorePackageUpdater.RunSilentStartupCheckAsync(v => notifications.Add(v), CancellationToken.None);
+            Assert.False(StorePackageUpdater.HasPendingUpdate);
+            Assert.Empty(notifications);
+
+            // 2. Up to date -> stays completely silent.
+            StorePackageUpdater.CheckUpdatesForTesting = _ => Task.FromResult(new StoreUpdateCheckResult(false, 0));
+            await StorePackageUpdater.RunSilentStartupCheckAsync(v => notifications.Add(v), CancellationToken.None);
+            Assert.False(StorePackageUpdater.HasPendingUpdate);
+            Assert.Empty(notifications);
+
+            // 3. Update available -> sets HasPendingUpdate = true and notifies once per session.
+            StorePackageUpdater.CheckUpdatesForTesting = _ => Task.FromResult(new StoreUpdateCheckResult(true, 1, "9.3.0"));
+            await StorePackageUpdater.RunSilentStartupCheckAsync(v => notifications.Add(v), CancellationToken.None);
+            Assert.True(StorePackageUpdater.HasPendingUpdate);
+            Assert.Equal("9.3.0", StorePackageUpdater.PendingVersion);
+            Assert.Equal(["9.3.0"], notifications);
+
+            // 4. Subsequent silent startup check does NOT re-query or show a duplicate balloon.
+            var calledAgain = false;
+            StorePackageUpdater.CheckUpdatesForTesting = _ => { calledAgain = true; return Task.FromResult(new StoreUpdateCheckResult(true, 1, "9.3.0")); };
+            await StorePackageUpdater.RunSilentStartupCheckAsync(v => notifications.Add(v), CancellationToken.None);
+            Assert.False(calledAgain);
+            Assert.Single(notifications);
+
+            // 5. Non-Store package skips completely.
+            StorePackageUpdater.ResetForTesting();
+            StorePackageUpdater.StartupCheckDelay = TimeSpan.Zero;
+            MsixPackage.KindForTesting.Value = PackageKind.None;
+            var nonStoreCalled = false;
+            StorePackageUpdater.CheckUpdatesForTesting = _ => { nonStoreCalled = true; return Task.FromResult(new StoreUpdateCheckResult(true, 1, "9.3.0")); };
+            await StorePackageUpdater.RunSilentStartupCheckAsync(v => notifications.Add(v), CancellationToken.None);
+            Assert.False(nonStoreCalled);
+        }
+        finally
+        {
+            MsixPackage.KindForTesting.Value = null;
+            StorePackageUpdater.ResetForTesting();
+        }
+    }
+
+    [Fact]
+    public void Store_pre_update_safety_gate_blocks_transfers_and_open_files_warns_manual_vaults_and_flips_Updates_card_on_0x80073D02()
+    {
+        var root = Path.Combine(TestIsolation.Root, "store-upd-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        VaultProfile? manualVault = null;
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            var vaultDir = CryptomatorVaultCreator.Create(Path.Combine(root, "manual-vault"), "test-pass").Folder;
+            var key = VaultKeys.UnlockWithPassword(vaultDir, "test-pass");
+            manualVault = new VaultProfile { Id = "v-manual", Name = "SecretVault", EncryptedFolder = vaultDir, SyncFolder = "", ExplorerSync = false };
+
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    Loc.SetForTesting(Loc.Source);
+                    MsixPackage.KindForTesting.Value = PackageKind.Store;
+                    StoreLicense.LicensedForTesting.Value = true;
+                    AppSettings.PathForTesting.Value = settingsPath;
+                    CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = true;
+                    StorePackageUpdater.ResetForTesting();
+                    new AppSettings { Vaults = [manualVault] }.Save();
+                    NativeUnlock.Unlock(manualVault, key, remember: false);
+                    Assert.True(NativeUnlock.IsUnlocked(manualVault));
+                    Assert.False(NativeUnlock.IsAutoUnlockEnabled(manualVault));
+
+                    var registeredRestarts = new List<(string Args, uint Flags)>();
+                    var appliedArgs = new List<string>();
+                    StorePackageUpdater.RegisterRestartForTesting = (args, flags) => registeredRestarts.Add((args, flags));
+                    StorePackageUpdater.ApplyUpdatesForTesting = (_, restartArgs, _) =>
+                    {
+                        appliedArgs.Add(restartArgs);
+                        return Task.FromResult(StorePackageUpdateOutcome.Completed);
+                    };
+
+                    var shownDialogs = new List<(string Title, string Body)>();
+                    var confirmAnswer = false;
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        var texts = new List<string>();
+                        static void Collect(object? node, List<string> dst)
+                        {
+                            if (node is System.Windows.Controls.TextBlock tb && !string.IsNullOrEmpty(tb.Text)) dst.Add(tb.Text);
+                            if (node is DependencyObject d)
+                            {
+                                foreach (var child in LogicalTreeHelper.GetChildren(d))
+                                    Collect(child, dst);
+                            }
+                        }
+                        Collect(dlg.Content, texts);
+                        shownDialogs.Add((dlg.Title, string.Join("\n", texts)));
+                        if (confirmAnswer)
+                        {
+                            static System.Windows.Controls.Button? FindConfirmOk(object? node)
+                            {
+                                if (node is System.Windows.Controls.Button b
+                                    && System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "ConfirmOkButton")
+                                    return b;
+                                if (node is DependencyObject d)
+                                {
+                                    foreach (var child in LogicalTreeHelper.GetChildren(d))
+                                        if (FindConfirmOk(child) is { } found) return found;
+                                }
+                                return null;
+                            }
+                            var okBtn = FindConfirmOk(dlg.Content);
+                            if (okBtn is not null)
+                            {
+                                okBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                                return;
+                            }
+                        }
+                        dlg.Close();
+                    };
+
+                    var window = new CryptDriveWindow(_ => null, () => []) { AllowClose = true };
+                    try
+                    {
+                        static void Pump()
+                        {
+                            var frame = new DispatcherFrame();
+                            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                            Dispatcher.PushFrame(frame);
+                        }
+
+                        static T RunAsyncOnSta<T>(Task<T> task)
+                        {
+                            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+                            while (!task.IsCompleted && DateTime.UtcNow < deadline) { Pump(); Thread.Sleep(10); }
+                            Assert.True(task.IsCompleted);
+                            return task.GetAwaiter().GetResult();
+                        }
+
+                        // 1. Before external 0x80073D02: StoreUpdateCard shows "更新を確認" (StoreCheckUpdateButton).
+                        var pageBefore = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.NotNull(FindByAutomationId(pageBefore, "StoreCheckUpdateButton"));
+                        Assert.Null(FindByAutomationId(pageBefore, "StoreInstallUpdateButton"));
+
+                        // 2. External 0x80073D02 event flips StoreUpdateCard to "更新して再起動" (StoreInstallUpdateButton) + pending caption!
+                        StorePackageUpdater.SimulateExternalUpdateBlockedForTesting("9.9.9");
+                        Pump();
+                        var pageAfter = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Null(FindByAutomationId(pageAfter, "StoreCheckUpdateButton"));
+                        Assert.NotNull(FindByAutomationId(pageAfter, "StoreInstallUpdateButton"));
+                        var pendingStatus = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(pageAfter, "StoreUpdatePendingStatus"));
+                        Assert.Contains("9.9.9", pendingStatus.Text);
+
+                        // Balloon click routing opens Page.Updates when pending update balloon is active.
+                        Assert.True(TrayApplication.ShouldOpenUpdatesPageOnBalloonClick(pendingUpdateBalloonActive: true, hasPendingUpdate: true));
+                        Assert.False(TrayApplication.ShouldOpenUpdatesPageOnBalloonClick(pendingUpdateBalloonActive: false, hasPendingUpdate: true));
+                        Assert.False(TrayApplication.ShouldOpenUpdatesPageOnBalloonClick(pendingUpdateBalloonActive: true, hasPendingUpdate: false));
+
+                        // 3. Active transfer blocks TryInstallStoreUpdateAsync BEFORE confirmation or Store API call.
+                        var transferGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        var job = window.Queue.Enqueue(new TransferJob("Upload", "", async (_, ct) => await transferGate.Task.WaitAsync(ct)));
+                        Pump();
+                        shownDialogs.Clear();
+                        Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
+                        Assert.Single(shownDialogs);
+                        Assert.Equal("転送中のため更新できません", shownDialogs[0].Title);
+                        Assert.Empty(appliedArgs);
+                        transferGate.TrySetResult();
+                        while (!job.Finished.IsCompleted) { Pump(); Thread.Sleep(10); }
+
+                        // 4. Open file in an unlocked vault blocks TryInstallStoreUpdateAsync.
+                        CryptDriveWindow.FindFilesInUseForUpdateTesting = _ => (manualVault, new FileInUseInfo(Path.Combine(vaultDir, "notes.docx"), "notes.docx", "Word"));
+                        shownDialogs.Clear();
+                        Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
+                        Assert.Single(shownDialogs);
+                        Assert.Equal("ファイルが使用中です", shownDialogs[0].Title);
+                        Assert.Contains("notes.docx", shownDialogs[0].Body);
+                        Assert.Empty(appliedArgs);
+                        CryptDriveWindow.FindFilesInUseForUpdateTesting = null;
+
+                        // 5. Idle + manual-unlock vault unlocked -> confirmation includes AutoUnlock OFF security notice & registers "gui" (never secrets!).
+                        shownDialogs.Clear();
+                        confirmAnswer = true;
+                        Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
+                        Assert.Single(shownDialogs);
+                        Assert.Equal("CryptDrive を更新して再起動しますか？", shownDialogs[0].Title);
+                        Assert.Contains("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[0].Body);
+                        Assert.Equal(["gui"], appliedArgs);
+                        Assert.Equal([("gui", 3u)], registeredRestarts);
+
+                        // 6. Idle + window hidden + NO manual-unlock vault unlocked -> registers "tray" silently!
+                        NativeUnlock.Lock(manualVault);
+                        shownDialogs.Clear();
+                        appliedArgs.Clear();
+                        registeredRestarts.Clear();
+                        StorePackageUpdater.SimulateExternalUpdateBlockedForTesting();
+                        Pump();
+                        Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
+                        Assert.Single(shownDialogs);
+                        Assert.DoesNotContain("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[0].Body);
+                        Assert.Equal(["tray"], appliedArgs);
+                        Assert.Equal([("tray", 3u)], registeredRestarts);
+                    }
+                    finally
+                    {
+                        window.Close();
+                        Dispatcher.CurrentDispatcher.InvokeShutdown();
+                        CryptDriveWindow.FindFilesInUseForUpdateTesting = null;
+                        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
+                        Dialogs.ShowForTesting = null;
+                        StorePackageUpdater.ResetForTesting();
+                        MsixPackage.KindForTesting.Value = null;
+                        StoreLicense.LicensedForTesting.Value = null;
+                        AppSettings.PathForTesting.Value = null;
+                        Loc.SetForTesting(Loc.Source);
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            if (manualVault is not null) NativeUnlock.Forget(manualVault);
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task Stale_CheckForUpdatesAsync_does_not_erase_newer_0x80073D02_pending_update()
+    {
+        StorePackageUpdater.ResetForTesting();
+        try
+        {
+            var staleStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseStale = new TaskCompletionSource<StoreUpdateCheckResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            StorePackageUpdater.CheckUpdatesForTesting = _ =>
+            {
+                staleStarted.TrySetResult();
+                return releaseStale.Task;
+            };
+
+            // Start an older check that will eventually return (Available: false, Count: 0).
+            var staleCheck = StorePackageUpdater.CheckForUpdatesAsync();
+            await staleStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Authoritative 0x80073D02 event arrives while the older check is still in flight.
+            StorePackageUpdater.SimulateExternalUpdateBlockedForTesting("9.2.5");
+            Assert.True(StorePackageUpdater.HasPendingUpdate);
+            Assert.Equal("9.2.5", StorePackageUpdater.PendingVersion);
+
+            // Older check finishes with (false, 0) -> MUST NOT erase the newer 0x80073D02 pending state.
+            releaseStale.SetResult(new StoreUpdateCheckResult(false, 0));
+            var staleResult = await staleCheck.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(staleResult.Available);
+            Assert.True(StorePackageUpdater.HasPendingUpdate);
+            Assert.Equal("9.2.5", StorePackageUpdater.PendingVersion);
+
+            // A brand-new check started AFTER 0x80073D02 has a higher ticket and CAN update state.
+            StorePackageUpdater.CheckUpdatesForTesting = _ => Task.FromResult(new StoreUpdateCheckResult(false, 0));
+            await StorePackageUpdater.CheckForUpdatesAsync();
+            Assert.False(StorePackageUpdater.HasPendingUpdate);
+            Assert.Null(StorePackageUpdater.PendingVersion);
+        }
+        finally
+        {
+            StorePackageUpdater.ResetForTesting();
+        }
+    }
+
+    [Theory]
+    [InlineData(StorePackageUpdateOutcome.Canceled)]
+    [InlineData(StorePackageUpdateOutcome.Error)]
+    [InlineData(StorePackageUpdateOutcome.NoUpdates)]
+    public async Task Non_completed_install_outcome_restores_RegisterApplicationRestart_back_to_tray(StorePackageUpdateOutcome outcome)
+    {
+        StorePackageUpdater.ResetForTesting();
+        try
+        {
+            var registered = new List<(string Args, uint Flags)>();
+            StorePackageUpdater.RegisterRestartForTesting = (args, flags) => registered.Add((args, flags));
+            StorePackageUpdater.ApplyUpdatesForTesting = (_, _, _) => Task.FromResult(outcome);
+
+            var actual = await StorePackageUpdater.DownloadAndInstallUpdatesAsync(new IntPtr(1), "gui");
+            Assert.Equal(outcome, actual);
+            Assert.False(StorePackageUpdater.ApplyingUpdate);
+            Assert.Equal([("gui", 3u), ("tray", 3u)], registered);
+        }
+        finally
+        {
+            StorePackageUpdater.ResetForTesting();
+        }
+    }
+
+    [Fact]
+    public async Task Thrown_install_exception_restores_RegisterApplicationRestart_back_to_tray_and_Completed_keeps_gui()
+    {
+        StorePackageUpdater.ResetForTesting();
+        try
+        {
+            var registered = new List<(string Args, uint Flags)>();
+            StorePackageUpdater.RegisterRestartForTesting = (args, flags) => registered.Add((args, flags));
+            StorePackageUpdater.ApplyUpdatesForTesting = (_, _, _) => Task.FromException<StorePackageUpdateOutcome>(new InvalidOperationException("boom"));
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => StorePackageUpdater.DownloadAndInstallUpdatesAsync(new IntPtr(1), "gui"));
+            Assert.False(StorePackageUpdater.ApplyingUpdate);
+            Assert.Equal([("gui", 3u), ("tray", 3u)], registered);
+
+            // Completed keeps "gui" without resetting back to "tray".
+            registered.Clear();
+            StorePackageUpdater.ApplyUpdatesForTesting = (_, _, _) => Task.FromResult(StorePackageUpdateOutcome.Completed);
+            Assert.Equal(StorePackageUpdateOutcome.Completed, await StorePackageUpdater.DownloadAndInstallUpdatesAsync(new IntPtr(1), "gui"));
+            Assert.Equal([("gui", 3u)], registered);
+        }
+        finally
+        {
+            StorePackageUpdater.ResetForTesting();
+        }
+    }
+
+    [Fact]
+    public void Two_phase_download_runs_before_install_aborts_on_post_download_or_post_scan_transfer_and_rechecks_manual_vaults()
+    {
+        var root = Path.Combine(TestIsolation.Root, "store-twophase-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        VaultProfile? manualVault = null;
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            var vaultDir = CryptomatorVaultCreator.Create(Path.Combine(root, "manual-vault"), "test-pass").Folder;
+            var key = VaultKeys.UnlockWithPassword(vaultDir, "test-pass");
+            manualVault = new VaultProfile { Id = "v-manual-2", Name = "SecretVault2", EncryptedFolder = vaultDir, SyncFolder = "", ExplorerSync = false };
+
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    Loc.SetForTesting(Loc.Source);
+                    MsixPackage.KindForTesting.Value = PackageKind.Store;
+                    StoreLicense.LicensedForTesting.Value = true;
+                    AppSettings.PathForTesting.Value = settingsPath;
+                    CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = true;
+                    StorePackageUpdater.ResetForTesting();
+                    new AppSettings { Vaults = [manualVault] }.Save();
+
+                    var shownDialogs = new List<(string Title, string Body)>();
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        var texts = new List<string>();
+                        static void Collect(object? node, List<string> dst)
+                        {
+                            if (node is System.Windows.Controls.TextBlock tb && !string.IsNullOrEmpty(tb.Text)) dst.Add(tb.Text);
+                            if (node is DependencyObject d)
+                            {
+                                foreach (var child in LogicalTreeHelper.GetChildren(d))
+                                    Collect(child, dst);
+                            }
+                        }
+                        Collect(dlg.Content, texts);
+                        shownDialogs.Add((dlg.Title, string.Join("\n", texts)));
+                        static System.Windows.Controls.Button? FindConfirmOk(object? node)
+                        {
+                            if (node is System.Windows.Controls.Button b
+                                && System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "ConfirmOkButton")
+                                return b;
+                            if (node is DependencyObject d)
+                            {
+                                foreach (var child in LogicalTreeHelper.GetChildren(d))
+                                    if (FindConfirmOk(child) is { } found) return found;
+                            }
+                            return null;
+                        }
+                        var okBtn = FindConfirmOk(dlg.Content);
+                        if (okBtn is not null)
+                        {
+                            okBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                            return;
+                        }
+                        dlg.Close();
+                    };
+
+                    var window = new CryptDriveWindow(_ => null, () => []) { AllowClose = true };
+                    try
+                    {
+                        static void Pump()
+                        {
+                            var frame = new DispatcherFrame();
+                            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                            Dispatcher.PushFrame(frame);
+                        }
+
+                        static T RunAsyncOnSta<T>(Task<T> task)
+                        {
+                            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+                            while (!task.IsCompleted && DateTime.UtcNow < deadline) { Pump(); Thread.Sleep(10); }
+                            Assert.True(task.IsCompleted);
+                            return task.GetAwaiter().GetResult();
+                        }
+
+                        var phases = new List<string>();
+                        var registeredRestarts = new List<(string Args, uint Flags)>();
+                        StorePackageUpdater.RegisterRestartForTesting = (args, flags) => registeredRestarts.Add((args, flags));
+
+                        // 1. Download-first ordering + manual-unlock vault unlocked during the first scan (Opus LOW-1) shows notice.
+                        var scanCount = 0;
+                        CryptDriveWindow.FindFilesInUseForUpdateTesting = _ =>
+                        {
+                            if (Interlocked.Increment(ref scanCount) == 1)
+                                NativeUnlock.Unlock(manualVault, key, remember: false);
+                            return null;
+                        };
+                        StorePackageUpdater.DownloadOnlyForTesting = (_, _) =>
+                        {
+                            Assert.False(StorePackageUpdater.ApplyingUpdate);
+                            phases.Add("download");
+                            return Task.FromResult(StorePackageUpdateOutcome.Completed);
+                        };
+                        StorePackageUpdater.ApplyUpdatesForTesting = (_, restartArgs, _) =>
+                        {
+                            phases.Add("install:" + restartArgs);
+                            return Task.FromResult(StorePackageUpdateOutcome.Completed);
+                        };
+
+                        Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
+                        Assert.Equal(["download", "install:gui"], phases);
+                        Assert.Single(shownDialogs);
+                        Assert.Contains("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[0].Body);
+
+                        // 2. Transfer started DURING DownloadUpdatesOnlyAsync aborts BEFORE DownloadAndInstallUpdatesAsync (Opus MEDIUM-1).
+                        NativeUnlock.Lock(manualVault);
+                        phases.Clear();
+                        shownDialogs.Clear();
+                        CryptDriveWindow.FindFilesInUseForUpdateTesting = _ => null;
+                        var postDownloadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        TransferJob? postDownloadJob = null;
+                        StorePackageUpdater.DownloadOnlyForTesting = (_, _) =>
+                        {
+                            phases.Add("download");
+                            postDownloadJob = window.Queue.Enqueue(new TransferJob("PostDownloadUpload", "", async (_, ct) => await postDownloadGate.Task.WaitAsync(ct)));
+                            return Task.FromResult(StorePackageUpdateOutcome.Completed);
+                        };
+                        StorePackageUpdater.ApplyUpdatesForTesting = (_, _, _) =>
+                        {
+                            phases.Add("install");
+                            return Task.FromResult(StorePackageUpdateOutcome.Completed);
+                        };
+
+                        Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
+                        Assert.Equal(["download"], phases);
+                        Assert.Contains(shownDialogs, d => d.Title == "転送中のため更新できません");
+                        postDownloadGate.TrySetResult();
+                        while (postDownloadJob is not null && !postDownloadJob.Finished.IsCompleted) { Pump(); Thread.Sleep(10); }
+
+                        // 3. Transfer started DURING the post-download findFilesInUse scan aborts BEFORE DownloadAndInstallUpdatesAsync (Opus MEDIUM-1).
+                        phases.Clear();
+                        shownDialogs.Clear();
+                        var postScanGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        TransferJob? postScanJob = null;
+                        var postScanCount = 0;
+                        CryptDriveWindow.FindFilesInUseForUpdateTesting = _ =>
+                        {
+                            if (Interlocked.Increment(ref postScanCount) == 2)
+                            {
+                                window.Dispatcher.Invoke(() =>
+                                {
+                                    postScanJob = window.Queue.Enqueue(new TransferJob("PostScanUpload", "", async (_, ct) => await postScanGate.Task.WaitAsync(ct)));
+                                });
+                            }
+                            return null;
+                        };
+                        StorePackageUpdater.DownloadOnlyForTesting = (_, _) =>
+                        {
+                            phases.Add("download");
+                            return Task.FromResult(StorePackageUpdateOutcome.Completed);
+                        };
+                        StorePackageUpdater.ApplyUpdatesForTesting = (_, _, _) =>
+                        {
+                            phases.Add("install");
+                            return Task.FromResult(StorePackageUpdateOutcome.Completed);
+                        };
+
+                        Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
+                        Assert.Equal(["download"], phases);
+                        Assert.Contains(shownDialogs, d => d.Title == "転送中のため更新できません");
+                        postScanGate.TrySetResult();
+                        while (postScanJob is not null && !postScanJob.Finished.IsCompleted) { Pump(); Thread.Sleep(10); }
+
+                        // 4. Manual-unlock vault unlocked DURING DownloadUpdatesOnlyAsync (not warned in step 2) triggers re-confirmation with notice and registers "gui".
+                        phases.Clear();
+                        shownDialogs.Clear();
+                        CryptDriveWindow.FindFilesInUseForUpdateTesting = _ => null;
+                        StorePackageUpdater.DownloadOnlyForTesting = (_, _) =>
+                        {
+                            phases.Add("download");
+                            NativeUnlock.Unlock(manualVault, key, remember: false);
+                            return Task.FromResult(StorePackageUpdateOutcome.Completed);
+                        };
+                        StorePackageUpdater.ApplyUpdatesForTesting = (_, restartArgs, _) =>
+                        {
+                            phases.Add("install:" + restartArgs);
+                            return Task.FromResult(StorePackageUpdateOutcome.Completed);
+                        };
+
+                        Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
+                        Assert.Equal(["download", "install:gui"], phases);
+                        Assert.Equal(2, shownDialogs.Count);
+                        Assert.DoesNotContain("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[0].Body);
+                        Assert.Contains("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[1].Body);
+                    }
+                    finally
+                    {
+                        window.Close();
+                        Dispatcher.CurrentDispatcher.InvokeShutdown();
+                        CryptDriveWindow.FindFilesInUseForUpdateTesting = null;
+                        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
+                        Dialogs.ShowForTesting = null;
+                        StorePackageUpdater.ResetForTesting();
+                        MsixPackage.KindForTesting.Value = null;
+                        StoreLicense.LicensedForTesting.Value = null;
+                        AppSettings.PathForTesting.Value = null;
+                        Loc.SetForTesting(Loc.Source);
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            if (manualVault is not null) NativeUnlock.Forget(manualVault);
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    private static DependencyObject? FindByAutomationId(DependencyObject root, string automationId)
+    {
+        if (System.Windows.Automation.AutomationProperties.GetAutomationId(root) == automationId) return root;
+        if (root is System.Windows.Controls.Panel panel)
+        {
+            foreach (UIElement child in panel.Children)
+                if (FindByAutomationId(child, automationId) is { } found) return found;
+        }
+        else if (root is System.Windows.Controls.Decorator decorator && decorator.Child is not null)
+        {
+            return FindByAutomationId(decorator.Child, automationId);
+        }
+        else if (root is System.Windows.Controls.ContentControl cc && cc.Content is DependencyObject contentObj)
+        {
+            return FindByAutomationId(contentObj, automationId);
+        }
+        return null;
     }
 }

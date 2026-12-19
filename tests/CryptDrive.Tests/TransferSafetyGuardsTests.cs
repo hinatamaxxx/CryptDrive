@@ -356,6 +356,83 @@ public sealed class TransferSafetyGuardsTests : IDisposable
         Assert.Contains(hwnd, destroyed);
     }
 
+    [Fact]
+    public void RuleC_ShutdownGuard_handles_ENDSESSION_CLOSEAPP_for_intentional_update_restart_and_blocks_unexpected_transfers()
+    {
+        var hwnd = new IntPtr(0x5005);
+        var hasUnfinished = true;
+        var applyingUpdate = false;
+        var events = new List<string>();
+
+        using var guard = new TransferShutdownGuard(
+            () => hasUnfinished,
+            () => false,
+            () => [hwnd],
+            () => events.Add("EndSession"),
+            (_, _) => true,
+            _ => true,
+            isApplyingUpdate: () => applyingUpdate,
+            onCloseAppRestart: () => events.Add("CloseAppRestart"));
+
+        guard.Update();
+        Assert.True(guard.IsBlocking);
+
+        // 1. External Restart Manager CLOSEAPP while transfers are active and NOT applying in-app update -> BLOCKED (returns 0).
+        var handled = false;
+        var blockedResult = guard.HandleWindowMessage(hwnd, TransferShutdownGuard.WmQueryEndSession, IntPtr.Zero, new IntPtr(TransferShutdownGuard.EndSessionCloseApp), ref handled);
+        Assert.True(handled);
+        Assert.Equal(IntPtr.Zero, blockedResult);
+        Assert.True(guard.ShouldCancelSessionEnding());
+        Assert.Empty(events);
+
+        // 2. Even while ApplyingUpdate is true, unfinished transfers MUST still veto BOTH WM_QUERYENDSESSION and ShouldCancelSessionEnding (Astra HIGH-1):
+        //    - Unexpected full system shutdown (lParam == 0) is blocked.
+        applyingUpdate = true;
+        handled = false;
+        var sysShutdownResult = guard.HandleWindowMessage(hwnd, TransferShutdownGuard.WmQueryEndSession, IntPtr.Zero, IntPtr.Zero, ref handled);
+        Assert.True(handled);
+        Assert.Equal(IntPtr.Zero, sysShutdownResult);
+        Assert.True(guard.ShouldCancelSessionEnding());
+
+        //    - ENDSESSION_CLOSEAPP query is ALSO vetoed while unfinished transfers exist (100% agreement with SessionEnding).
+        handled = false;
+        var closeAppBlocked = guard.HandleWindowMessage(hwnd, TransferShutdownGuard.WmQueryEndSession, IntPtr.Zero, new IntPtr(TransferShutdownGuard.EndSessionCloseApp), ref handled);
+        Assert.True(handled);
+        Assert.Equal(IntPtr.Zero, closeAppBlocked);
+        Assert.True(guard.ShouldCancelSessionEnding());
+        Assert.True(guard.IsBlocking);
+        Assert.Empty(events);
+
+        // 3. Canceled WM_ENDSESSION (wParam == 0) while unfinished transfers exist restores IsBlocking via Update() (Astra LOW-3)
+        //    and runs neither EndSession nor CloseAppRestart.
+        guard.Release();
+        Assert.False(guard.IsBlocking);
+        handled = false;
+        _ = guard.HandleWindowMessage(hwnd, TransferShutdownGuard.WmEndSession, IntPtr.Zero, new IntPtr(TransferShutdownGuard.EndSessionCloseApp), ref handled);
+        Assert.True(guard.IsBlocking);
+        Assert.Empty(events);
+
+        // 4. Once unfinished transfers finish (hasUnfinished == false) during intentional ApplyingUpdate:
+        //    - ShouldCancelSessionEnding is false, and ENDSESSION_CLOSEAPP explicitly returns TRUE (1) and releases block reason.
+        hasUnfinished = false;
+        Assert.False(guard.ShouldCancelSessionEnding());
+        handled = false;
+        var closeAppAllowed = guard.HandleWindowMessage(hwnd, TransferShutdownGuard.WmQueryEndSession, IntPtr.Zero, new IntPtr(TransferShutdownGuard.EndSessionCloseApp), ref handled);
+        Assert.True(handled);
+        Assert.Equal(new IntPtr(1), closeAppAllowed);
+        Assert.False(guard.IsBlocking);
+        Assert.Empty(events);
+
+        // 5. Confirmed WM_ENDSESSION (wParam != 0) with ENDSESSION_CLOSEAPP runs EndSession first, then CloseAppRestart.
+        _ = guard.HandleWindowMessage(hwnd, TransferShutdownGuard.WmEndSession, new IntPtr(1), new IntPtr(TransferShutdownGuard.EndSessionCloseApp), ref handled);
+        Assert.Equal(["EndSession", "CloseAppRestart"], events);
+
+        // 6. Confirmed WM_ENDSESSION (wParam != 0) WITHOUT ENDSESSION_CLOSEAPP runs EndSession only (not CloseAppRestart).
+        events.Clear();
+        _ = guard.HandleWindowMessage(hwnd, TransferShutdownGuard.WmEndSession, new IntPtr(1), IntPtr.Zero, ref handled);
+        Assert.Equal(["EndSession"], events);
+    }
+
     // ---------------------------------------------------------------- Helpers
 
     private sealed class MemoryFs(Dictionary<string, List<VaultFsItem>>? folders = null) : IVaultFileSystem

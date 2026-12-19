@@ -121,7 +121,7 @@ CryptDrive は開発者サーバーや共有キーを持たず、利用者自身
 | 対象（Audience） | ユーザーの種類「外部」、公開ステータス「本番環境」 | 「テスト中」だと 403 エラーや 7 日失効が起きるため |
 | データアクセス（スコープ） | `https://www.googleapis.com/auth/drive` のみ（`openid`・`email` は自動要求のため追加不要。正は `src/CryptDrive/Google/GoogleAuth.cs` の `Scopes`） | 既存の Cryptomator 保管庫も読み書きするため |
 | クライアント | 種類「デスクトップ アプリ」（「AI 搭載エージェントに使用する」はオフ） | `http://127.0.0.1:<空きポート>` と PKCE で認証を受け取るため |
-| 登録 | `CryptDrive.exe register-google` で登録済み（キーは `%APPDATA%\CryptDrive\google-client.json`、アカウント別トークンは DPAPI で `%LOCALAPPDATA%\CryptDrive\google-accounts\<key>.bin` へ保存。`google-token.bin` は旧単一アカウント版の移行用ファイルのみ） | CryptDrive がここから読み込む |
+| 登録 | `CryptDrive.exe register-google` で登録済み（キーは `%APPDATA%\CryptDrive\google-client.json`、アカウント別トークンは DPAPI で `%LOCALAPPDATA%\CryptDrive\google-accounts\<key>.bin` へ保存） | CryptDrive がここから読み込む |
 | 課金・審査 | 請求先アカウント未登録、審査（検証）は申請しない | 無料枠で安全に個人・少人数（100 人まで）利用するため |
 
 ### 進め方

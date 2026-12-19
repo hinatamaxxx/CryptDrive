@@ -87,8 +87,10 @@ public sealed class TrayApplication : IDisposable
     private bool _busy;
     private bool _exiting;
     private bool _disposed;
+    private bool _pendingUpdateBalloonActive;
     /// <summary>The handlers of other classes' static events, taken off again when the tray goes (none outlives it).</summary>
     private readonly Action _languageChanged, _googleChanged, _licenseChanged, _driverAvailabilityChanged;
+    private readonly Action<string?> _externalUpdateBlocked;
     private readonly Action<CryptDrive.Google.GoogleAccountChange> _accountChanged;
 
     /// <summary>A running bridge, the vault settings it was started with (refreshed on surviving reconciliations), and the mount mode it owns.</summary>
@@ -228,7 +230,9 @@ public sealed class TrayApplication : IDisposable
             () => _window.HasUnfinishedTransfers,
             () => _exiting,
             ShutdownTargetHandles,
-            EndSession);
+            EndSession,
+            isApplyingUpdate: () => StorePackageUpdater.ApplyingUpdate,
+            onCloseAppRestart: CloseAppForRestart);
         _windowSource = System.Windows.Interop.HwndSource.FromHwnd(windowHwnd);
         _windowSource?.AddHook(_shutdownGuard.HandleWindowMessage);
         _tray = new Forms.NotifyIcon { Icon = _idleIcon, Text = Tooltip(), Visible = true };
@@ -272,7 +276,11 @@ public sealed class TrayApplication : IDisposable
         _window.RunExclusiveSyncFolderCleanup = RunExclusiveSyncFolderCleanupAsync;
         _window.ExitToken = _exitCts.Token;
         _window.ExitRequested += () => _ = ExitAsync(ask: false);
-        _tray.BalloonTipClicked += (_, _) => ShowWindow();
+        _tray.BalloonTipClicked += (_, _) => OnBalloonTipClicked();
+        // Register Windows Restart Manager ("tray") and PackageCatalog.PackageUpdating 0x80073D02 listener on Store packages.
+        _externalUpdateBlocked = _ => _app.Dispatcher.BeginInvoke(ShowPendingUpdateBalloon);
+        StorePackageUpdater.ExternalUpdateBlocked += _externalUpdateBlocked;
+        StorePackageUpdater.Initialize();
         // Register kernel signal waits after StartAfterLicenseAsync finishes initial license wait so early IPC requests
         // (such as "explore") are not prematurely downgraded to unlicensed before StoreLicense.InitializeAsync resolves.
         // Files opened read-only from the explorer last time (a program still had them open then) go now.
@@ -384,6 +392,11 @@ public sealed class TrayApplication : IDisposable
                 Handle,
                 Open,
                 action => _app.Dispatcher.BeginInvoke(action));
+            // Non-blocking silent background update check a few seconds after startup (Store package only).
+            if (MsixPackage.IsStorePackage)
+                _ = StorePackageUpdater.RunSilentStartupCheckAsync(
+                    _ => _app.Dispatcher.BeginInvoke(ShowPendingUpdateBalloon),
+                    _exitCts.Token);
         }
         finally
         {
@@ -1468,10 +1481,36 @@ public sealed class TrayApplication : IDisposable
         if (_tray is not null) _tray.Text = Tooltip();
     }
 
-    private void ShowBalloon(string title, string text)
+    private void ShowPendingUpdateBalloon()
     {
+        if (_exiting) return;
+        _window.RefreshInBackground();
+        var body = _window.Busy
+            ? Loc.T("転送完了後に「更新」画面から更新して再起動できます。")
+            : Loc.T("ここをクリックするか「更新」画面の「更新して再起動」から安全に適用できます。");
+        ShowBalloon(Loc.T("CryptDrive の更新準備ができました"), body, forPendingUpdate: true);
+    }
+
+    private void ShowBalloon(string title, string text, bool forPendingUpdate = false)
+    {
+        _pendingUpdateBalloonActive = forPendingUpdate;
         if (string.IsNullOrEmpty(text)) text = string.IsNullOrEmpty(title) ? "CryptDrive" : title;
         _tray.ShowBalloonTip(5000, title, text, Forms.ToolTipIcon.None);
+    }
+
+    internal static bool ShouldOpenUpdatesPageOnBalloonClick(bool pendingUpdateBalloonActive, bool hasPendingUpdate) =>
+        pendingUpdateBalloonActive && hasPendingUpdate;
+
+    private void OnBalloonTipClicked()
+    {
+        var openUpdates = ShouldOpenUpdatesPageOnBalloonClick(_pendingUpdateBalloonActive, StorePackageUpdater.HasPendingUpdate);
+        _pendingUpdateBalloonActive = false;
+        if (openUpdates)
+        {
+            _window.Show(CryptDriveWindow.Page.Updates);
+            return;
+        }
+        ShowWindow();
     }
 
     /// <summary>
@@ -1759,6 +1798,23 @@ public sealed class TrayApplication : IDisposable
     }
 
     /// <summary>
+    /// Completes a Windows Restart Manager <c>ENDSESSION_CLOSEAPP</c> shutdown (e.g., Microsoft Store package update)
+    /// by closing all WPF windows and exiting the process cleanly after <see cref="EndSession"/> tore down bridges.
+    /// </summary>
+    private void CloseAppForRestart()
+    {
+        _flyout.Close();
+        _window.AllowClose = true;
+        _window.CloseSetupWizardForExit();
+        foreach (var explorer in _window.ExplorerWindows.ToArray())
+        {
+            try { explorer.Close(); } catch (InvalidOperationException) { }
+        }
+        _window.Close();
+        _app.Shutdown();
+    }
+
+    /// <summary>
     /// Passes a request to the running CryptDrive; false when it is not running, or when the one running was started as
     /// administrator (its named objects cannot be opened from here, opus H-3: said in the log).
     /// </summary>
@@ -1946,6 +2002,7 @@ public sealed class TrayApplication : IDisposable
         Loc.Changed -= _languageChanged;
         DokanUsbDriveProvider.DriverAvailabilityChanged -= _driverAvailabilityChanged;
         StoreLicense.Changed -= _licenseChanged;
+        StorePackageUpdater.ExternalUpdateBlocked -= _externalUpdateBlocked;
         CryptDrive.Google.GoogleAuth.Changed -= _googleChanged;
         CryptDrive.Google.GoogleAccounts.Changed -= _accountChanged;
         _showEvent.Dispose();

@@ -297,6 +297,9 @@ public sealed partial class CryptDriveWindow : Window
         });
         StoreLicense.Changed += licenseChanged;
         Closed += (_, _) => StoreLicense.Changed -= licenseChanged;
+        Action storeUpdateChanged = () => Dispatcher.BeginInvoke(RefreshInBackground);
+        StorePackageUpdater.Changed += storeUpdateChanged;
+        Closed += (_, _) => StorePackageUpdater.Changed -= storeUpdateChanged;
         // Back and forward through the pages, as in a browser: the mouse's side buttons, Alt+← and Alt+→.
         PreviewMouseUp += (_, e) =>
         {

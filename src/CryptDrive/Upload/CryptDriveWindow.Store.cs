@@ -298,17 +298,223 @@ public sealed partial class CryptDriveWindow
 
     // ---------------------------------------------------------------- updates of the Store's package
 
+    private bool _checkingStoreUpdate;
+    private bool _installingStoreUpdate;
+
+    /// <summary>For unit tests: overrides open-file detection during pre-update safety checks.</summary>
+    internal static Func<IEnumerable<VaultProfile>, (VaultProfile Vault, FileInUseInfo File)?>? FindFilesInUseForUpdateTesting;
+
     /// <summary>
-    /// "更新" for the Store's package: updated by the Microsoft Store (no switch, no check here:
-    /// Store Policy 10.2.4), the version, the durable add-on license status, and "Microsoft Store で確認".
+    /// Checks for Microsoft Store package updates via <c>StoreContext.GetAppAndOptionalStorePackageUpdatesAsync</c>.
+    /// When an update is available, immediately enters <see cref="TryInstallStoreUpdateAsync"/>; otherwise notifies the user.
+    /// </summary>
+    internal Task CheckAndPromptStoreUpdateAsync() => CheckAndPromptStoreUpdateAsync(null);
+
+    internal async Task CheckAndPromptStoreUpdateAsync(Window? ownerWindow)
+    {
+        if (_checkingStoreUpdate || _installingStoreUpdate) return;
+        _checkingStoreUpdate = true;
+        try
+        {
+            var result = await StorePackageUpdater.CheckForUpdatesAsync();
+            Refresh();
+            var targetOwner = ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
+            if (result.Available)
+            {
+                await TryInstallStoreUpdateAsync(targetOwner);
+                return;
+            }
+            if (result.NotAvailable)
+            {
+                Dialogs.Message(targetOwner, Loc.T("更新を確認できませんでした"),
+                    Loc.T("このビルドではアプリ内からの更新を利用できません。Microsoft Store から確認してください。"));
+                return;
+            }
+            if (result.Failed)
+            {
+                Dialogs.Message(targetOwner, Loc.T("更新を確認できませんでした"),
+                    Loc.T("Microsoft Store への接続を確認してから、もう一度お試しください。"));
+                return;
+            }
+            Dialogs.Message(targetOwner, Loc.T("更新"), Loc.T("最新バージョンをお使いです。"));
+        }
+        finally { _checkingStoreUpdate = false; }
+    }
+
+    /// <summary>
+    /// Shared pre-update safety check and Store package update launcher:
+    /// refuses while transfers are active or vault files are open in other programs, confirms restart with a clear
+    /// manual-unlock (<c>AutoUnlock == false</c>) re-lock notice when applicable, re-checks state after confirmation,
+    /// registers <c>"gui"</c> or <c>"tray"</c> with <c>RegisterApplicationRestart</c>, and invokes
+    /// <see cref="StorePackageUpdater.DownloadAndInstallUpdatesAsync"/>.
+    /// </summary>
+    internal Task<bool> TryInstallStoreUpdateAsync() => TryInstallStoreUpdateAsync(null);
+
+    internal async Task<bool> TryInstallStoreUpdateAsync(Window? ownerWindow)
+    {
+        if (_installingStoreUpdate) return false;
+        _installingStoreUpdate = true;
+        try
+        {
+            Window? ResolveOwner() => ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
+            var targetOwner = ResolveOwner();
+            if (Busy || HasUnfinishedTransfers)
+            {
+                Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
+                    Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
+                return false;
+            }
+
+            var findFilesInUse = FindFilesInUseForUpdateTesting ?? VaultFilesInUse.FindInAnyVault;
+            var unlockedBefore = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
+            if (await Task.Run(() => findFilesInUse(unlockedBefore)) is var (_, open))
+            {
+                Dialogs.Message(targetOwner, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(open));
+                return false;
+            }
+
+            // Re-read unlocked vaults AFTER the first async scan so any manual-unlock vault unlocked during the scan
+            // still triggers the re-lock notice.
+            var unlocked = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
+            var manualUnlocked = unlocked.Where(v => !NativeUnlock.IsAutoUnlockEnabled(v)).ToList();
+            var warnedManualUnlock = manualUnlocked.Count > 0;
+            var confirmBody = warnedManualUnlock
+                ? Loc.T("Microsoft Store の更新を適用するため、CryptDrive を一度終了して自動で再起動します。\n\n自動解錠がオフの保管庫は再起動後にロック状態へ戻るため、再度パスワードを入力して解錠してください（自動解錠がオンの保管庫は自動で再接続します）。")
+                : Loc.T("Microsoft Store の更新を適用するため、CryptDrive を一度終了して自動で再起動します。");
+            if (!Dialogs.Confirm(
+                    targetOwner,
+                    Loc.T("CryptDrive を更新して再起動しますか？"),
+                    confirmBody,
+                    Loc.T("更新して再起動"),
+                    cancelFirst: true,
+                    cancelText: Loc.T("あとで")))
+                return false;
+
+            if (Busy || HasUnfinishedTransfers)
+            {
+                Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
+                    Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
+                return false;
+            }
+
+            nint ResolveOwnerHwnd(Window? owner)
+            {
+                var hwnd = new WindowInteropHelper(owner ?? this).Handle;
+                return hwnd != 0 ? hwnd : new WindowInteropHelper(this).Handle;
+            }
+
+            // Phase 1: Download and stage the update package while CryptDrive remains open and protected.
+            if (MsixPackage.IsStorePackage)
+            {
+                var downloadOutcome = await StorePackageUpdater.DownloadUpdatesOnlyAsync(ResolveOwnerHwnd(targetOwner));
+                targetOwner = ResolveOwner();
+                if (downloadOutcome != StorePackageUpdateOutcome.Completed)
+                {
+                    Refresh();
+                    return HandleStoreUpdateFailureOutcome(targetOwner, downloadOutcome);
+                }
+            }
+
+            // Phase 2: Post-download safety verification (transfers + open files + re-checking transfers right after scan).
+            if (Busy || HasUnfinishedTransfers)
+            {
+                Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
+                    Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
+                return false;
+            }
+            var unlockedAfter = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
+            if (await Task.Run(() => findFilesInUse(unlockedAfter)) is var (_, openAfter))
+            {
+                Dialogs.Message(targetOwner, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(openAfter));
+                return false;
+            }
+            if (Busy || HasUnfinishedTransfers)
+            {
+                Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
+                    Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
+                return false;
+            }
+
+            unlockedAfter = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
+            var hasManualAfter = unlockedAfter.Any(v => !NativeUnlock.IsAutoUnlockEnabled(v));
+            if (hasManualAfter && !warnedManualUnlock)
+            {
+                if (!Dialogs.Confirm(
+                        targetOwner,
+                        Loc.T("CryptDrive を更新して再起動しますか？"),
+                        Loc.T("Microsoft Store の更新を適用するため、CryptDrive を一度終了して自動で再起動します。\n\n自動解錠がオフの保管庫は再起動後にロック状態へ戻るため、再度パスワードを入力して解錠してください（自動解錠がオンの保管庫は自動で再接続します）。"),
+                        Loc.T("更新して再起動"),
+                        cancelFirst: true,
+                        cancelText: Loc.T("あとで")))
+                    return false;
+
+                if (Busy || HasUnfinishedTransfers)
+                {
+                    Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
+                        Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
+                    return false;
+                }
+                unlockedAfter = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
+                if (await Task.Run(() => findFilesInUse(unlockedAfter)) is var (_, openAfterReconfirm))
+                {
+                    Dialogs.Message(targetOwner, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(openAfterReconfirm));
+                    return false;
+                }
+                if (Busy || HasUnfinishedTransfers)
+                {
+                    Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
+                        Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
+                    return false;
+                }
+                unlockedAfter = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
+                hasManualAfter = unlockedAfter.Any(v => !NativeUnlock.IsAutoUnlockEnabled(v));
+            }
+
+            // Phase 3: Install staged package and restart cleanly.
+            var restartArgs = StorePackageUpdater.ResolveRestartCommandLine(IsVisible, ExplorerWindows.Count, hasManualAfter);
+            var ownerHwnd = ResolveOwnerHwnd(targetOwner);
+            var outcome = await StorePackageUpdater.DownloadAndInstallUpdatesAsync(ownerHwnd, restartArgs);
+            Refresh();
+            if (outcome == StorePackageUpdateOutcome.Completed)
+                return true;
+            return HandleStoreUpdateFailureOutcome(ResolveOwner(), outcome);
+        }
+        finally { _installingStoreUpdate = false; }
+    }
+
+    private static bool HandleStoreUpdateFailureOutcome(Window? targetOwner, StorePackageUpdateOutcome outcome)
+    {
+        switch (outcome)
+        {
+            case StorePackageUpdateOutcome.NoUpdates:
+                Dialogs.Message(targetOwner, Loc.T("更新"), Loc.T("最新バージョンをお使いです。"));
+                return false;
+            case StorePackageUpdateOutcome.Canceled:
+                return false;
+            case StorePackageUpdateOutcome.NotAvailable:
+                Dialogs.Message(targetOwner, Loc.T("更新を完了できませんでした"),
+                    Loc.T("このビルドではアプリ内からの更新を利用できません。Microsoft Store から確認してください。"));
+                return false;
+            default:
+                Dialogs.Message(targetOwner, Loc.T("更新を完了できませんでした"),
+                    Loc.T("Microsoft Store への接続を確認してから、もう一度お試しください。"));
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// "更新" for the Store's package: delivered exclusively by the Microsoft Store via official <c>StoreContext</c>
+    /// package update APIs (Store Policy 10.2.4), displaying version, pending update status, durable add-on license
+    /// status, and safe in-app check/install actions.
     /// </summary>
     private Border StoreUpdateCard()
     {
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.Children.Add(new Image { Source = AppIconImage, Width = 48, Height = 48, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center });
+        var outer = new StackPanel();
+        var top = new Grid();
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition());
+        top.Children.Add(new Image { Source = AppIconImage, Width = 48, Height = 48, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Top });
+
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(text, 1);
         text.Children.Add(Strong(Loc.T("Microsoft Store 版"), 17));
@@ -316,25 +522,62 @@ public sealed partial class CryptDriveWindow
         version.Margin = new Thickness(0, 4, 0, 0);
         text.Children.Add(version);
         text.Children.Add(Caption(Loc.T("更新は Microsoft Store から自動で配信されます。")));
+
+        if (MsixPackage.IsStorePackage && StorePackageUpdater.HasPendingUpdate)
+        {
+            var pendingText = StorePackageUpdater.PendingVersion is { Length: > 0 } pendingVersion
+                ? Loc.F("新しいバージョン（{0}）の更新準備ができています。", pendingVersion)
+                : Loc.T("新しいバージョンの更新準備ができています。");
+            var pendingLine = new TextBlock
+            {
+                Text = pendingText,
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            pendingLine.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(pendingLine, "StoreUpdatePendingStatus");
+            text.Children.Add(pendingLine);
+        }
+
         var licenseLine = Caption(StoreLicense.IsLicensed
             ? Loc.T("製品版ライセンス：有効")
             : Loc.T("製品版ライセンス：未購入（OAuth 接続キー確認後に購入できます）"));
         licenseLine.Margin = new Thickness(0, 4, 0, 0);
         System.Windows.Automation.AutomationProperties.SetAutomationId(licenseLine, "StoreUpdateLicenseStatus");
         text.Children.Add(licenseLine);
-        grid.Children.Add(text);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-        Grid.SetColumn(buttons, 2);
+        top.Children.Add(text);
+        outer.Children.Add(top);
+
+        var buttons = new WrapPanel { Margin = new Thickness(64, 12, 0, 0) };
+        if (MsixPackage.IsStorePackage)
+        {
+            if (StorePackageUpdater.HasPendingUpdate)
+            {
+                var install = ActionButton(Loc.T("更新して再起動"), () => TryInstallStoreUpdateAsync(), accent: true, glyph: "\uE777");
+                install.Margin = new Thickness(0, 0, 8, 4);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(install, "StoreInstallUpdateButton");
+                buttons.Children.Add(install);
+            }
+            else
+            {
+                var check = ActionButton(Loc.T("更新を確認"), () => CheckAndPromptStoreUpdateAsync(), glyph: "\uE895");
+                check.Margin = new Thickness(0, 0, 8, 4);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(check, "StoreCheckUpdateButton");
+                buttons.Children.Add(check);
+            }
+        }
+        var store = ActionButton(Loc.T("Microsoft Store で確認"), OpenStorePage, glyph: "\uE719");
+        store.Margin = new Thickness(0, 0, 8, 4);
+        buttons.Children.Add(store);
         if (!StoreLicense.IsLicensed)
         {
             var refresh = ActionButton(Loc.T("購入状態を再確認"), RefreshLicenseStatusAsync, glyph: "\uE72C");
-            refresh.Margin = new Thickness(0, 0, 8, 0);
+            refresh.Margin = new Thickness(0, 0, 0, 4);
             buttons.Children.Add(refresh);
         }
-        var store = ActionButton(Loc.T("Microsoft Store で確認"), OpenStorePage, glyph: "\uE719");
-        store.Margin = new Thickness(0);
-        buttons.Children.Add(store);
-        grid.Children.Add(buttons);
-        return Card(grid, 8);
+        outer.Children.Add(buttons);
+        return Card(outer, 8);
     }
 }

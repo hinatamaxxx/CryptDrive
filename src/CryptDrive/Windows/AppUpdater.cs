@@ -3,7 +3,7 @@ namespace CryptDrive.Windows;
 /// <summary>
 /// Application version, repository URL, and Microsoft Store build identity.
 /// CryptDrive is distributed exclusively via the Microsoft Store, which delivers all updates
-/// (Microsoft Store Policy 10.2.4); the app never checks or downloads updates on its own.
+/// via official <c>StoreContext</c> package update APIs (Microsoft Store Policy 10.2.4).
 /// </summary>
 public static class AppUpdater
 {

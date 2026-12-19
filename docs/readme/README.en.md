@@ -282,6 +282,19 @@ For the Microsoft Store version, daily operation logs are written to `%LOCALAPPD
 
 ---
 
+## Version History
+
+*Built after the v0.7–v0.18 (2026/10–11) prototyping and full rewrite era, eliminating all external tool dependencies in favor of a pure C# encryption engine and native Windows 11 integration.*
+
+- **v1.1.4** (2026/12/19): Added in-app Microsoft Store update check and safe "Update & restart" (protects active transfers & open vault files, catches external Store updates, and restarts cleanly); expanded Privacy Policy uninstall notes.
+- **v1.1.3** (2026/12/19): Improved macOS / iOS Cryptomator NFD (decomposed) filename compatibility, pre-1601 file timestamp handling, and automatic recovery of corrupted local state files.
+- **v1.1.2** (2026/12/19): Aligned Start Menu shortcuts 1:1 so "CryptDrive" always opens Settings and "CryptDrive Explorer" always opens the built-in Explorer.
+- **v1.1.1** (2026/12/19): Improved online Microsoft Store license restoration right after installing on another PC and when clicking "Restore purchase".
+- **v1.1.0** (2026/12/18): Added Virtual USB Drive mode (Dokan, D:–Z:) with 0 bytes of local SSD usage; added search clear (×) button, automatic trashed/deleted cloud vault detection, browser sign-in foreground return, and 16:9 Settings layout polish.
+- **v1.0.3** (2026/12/14): Initial Microsoft Store release (12 languages, zero-setup read-only Demo Vault, pre-purchase OAuth key check guard, and free AI setup prompt).
+
+---
+
 ## Developers & License
 
 ### Building From Source (.NET 10 SDK required)
