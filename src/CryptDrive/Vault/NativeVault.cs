@@ -155,14 +155,165 @@ public sealed partial class NativeVault : IDisposable
     private string CipherDirectory(string directoryId) => _format.DirectoryPath(directoryId);
 
     /// <summary>Where an entry named <paramref name="name"/> in the directory <paramref name="parentId"/> lives (file or folder).</summary>
-    private (string NodePath, string EncryptedName, bool Shortened) Node(string parentId, string name)
+    private (string NodePath, string EncryptedName, bool Shortened) Node(string parentId, string name, bool raw = false)
     {
-        if (_nodes.TryGetValue((parentId, name), out var known)) return known;
-        var encrypted = _format.EncryptName(name, parentId) + ".c9r";
+        if (_nodes.TryGetValue((parentId, name, raw), out var known)) return known;
+        var encrypted = (raw ? _format.EncryptNameRaw(name, parentId) : _format.EncryptName(name, parentId)) + ".c9r";
         var shortened = encrypted.Length > _shorteningThreshold;
         var node = (CipherDirectory(parentId) + "/" + (shortened ? CryptomatorFormat.ShortenedName(encrypted) : encrypted), encrypted, shortened);
         if (_nodes.Count > 50_000) _nodes.Clear();
-        return _nodes[(parentId, name)] = node;
+        return _nodes[(parentId, name, raw)] = node;
+    }
+
+    private enum LiveNodeKind { File, Directory, ShortenedFile }
+
+    private readonly record struct LiveNode(
+        (string NodePath, string EncryptedName, bool Shortened) Node,
+        StorageEntry Entry,
+        LiveNodeKind Kind,
+        StorageEntry? Contents = null)
+    {
+        public bool IsDirectory => Kind == LiveNodeKind.Directory;
+        public string MarkerPath => In(Node.NodePath, "dir.c9r");
+        public StorageEntry Payload => Contents ?? Entry;
+    }
+
+    /// <summary>
+    /// Returns the Unicode NFD (decomposed) form of <paramref name="name"/> when it differs from <paramref name="name"/>,
+    /// or <c>null</c> when NFD == NFC (ASCII, pure kana/kanji without combining marks). Used only as a lookup fallback
+    /// for files and folders encrypted on macOS/iOS Cryptomator clients in NFD.
+    /// </summary>
+    private static string? AlternateNfdName(string name)
+    {
+        var nfd = name.Normalize(NormalizationForm.FormD);
+        return string.Equals(nfd, name, StringComparison.Ordinal) ? null : nfd;
+    }
+
+    /// <summary>
+    /// Ranks physical raw names sharing the same NFC form identically to <see cref="FindLiveNodeAsync"/>:
+    /// 0 = canonical NFC, 1 = pure FormD NFD, 2 = mixed/compatibility forms.
+    /// </summary>
+    private static int RawNameRank(string nfcName, string rawName) =>
+        string.Equals(rawName, nfcName, StringComparison.Ordinal) ? 0
+        : AlternateNfdName(nfcName) is { } nfd && string.Equals(rawName, nfd, StringComparison.Ordinal) ? 1
+        : 2;
+
+    private static bool RawNameBeats(string nfcName, string candidateRaw, string currentRaw)
+    {
+        var candidateRank = RawNameRank(nfcName, candidateRaw);
+        var currentRank = RawNameRank(nfcName, currentRaw);
+        return candidateRank != currentRank
+            ? candidateRank < currentRank
+            : StringComparer.Ordinal.Compare(candidateRaw, currentRaw) < 0;
+    }
+
+    /// <summary>
+    /// Records a decrypted raw filename whose encoding is neither canonical NFC nor full FormD (such as mixed NFC+NFD
+    /// or CJK compatibility ideographs) so lookups resolve it with zero extra storage probes.
+    /// </summary>
+    private void RememberRawName(string parentId, string nfcName, string rawName)
+    {
+        if (string.Equals(rawName, nfcName, StringComparison.Ordinal)) return;
+        if (AlternateNfdName(nfcName) is { } nfd && string.Equals(rawName, nfd, StringComparison.Ordinal)) return;
+        if (_rawNames.Count > 50_000) _rawNames.Clear();
+        _rawNames[(parentId, nfcName)] = rawName;
+    }
+
+    private void ForgetRawName(string parentId, string name, string nodePath)
+    {
+        if (_rawNames.TryGetValue((parentId, name), out var raw) &&
+            string.Equals(Node(parentId, raw, raw: true).NodePath, nodePath, StringComparison.Ordinal))
+            _rawNames.TryRemove(new KeyValuePair<(string, string), string>((parentId, name), raw));
+    }
+
+    /// <summary>Forgets cached storage entries for the canonical NFC node, its NFD fallback node, and any learned raw-name node.</summary>
+    private void ForgetNode(string parentId, string name)
+    {
+        _storage.Forget(Node(parentId, name).NodePath);
+        if (AlternateNfdName(name) is { } nfd) _storage.Forget(Node(parentId, nfd, raw: true).NodePath);
+        if (_rawNames.TryGetValue((parentId, name), out var raw)) _storage.Forget(Node(parentId, raw, raw: true).NodePath);
+    }
+
+    /// <summary>
+    /// Checks whether an already-found <paramref name="found"/> entry at <paramref name="candidate"/> holds a live vault
+    /// entry (a file, a directory with <c>dir.c9r</c>, or a shortened <c>.c9s</c> file with <c>contents.c9r</c>).
+    /// </summary>
+    private async Task<LiveNode?> ProbeFoundNodeAsync(
+        (string NodePath, string EncryptedName, bool Shortened) candidate, StorageEntry found, CancellationToken cancellationToken)
+    {
+        if (!found.IsDirectory) return new LiveNode(candidate, found, LiveNodeKind.File);
+        if (await _storage.FileExistsAsync(In(candidate.NodePath, "dir.c9r"), cancellationToken).ConfigureAwait(false))
+            return new LiveNode(candidate, found, LiveNodeKind.Directory);
+        if (candidate.Shortened && await _storage.FindAsync(ContentsPath(candidate.NodePath), cancellationToken).ConfigureAwait(false) is { IsDirectory: false } contents)
+            return new LiveNode(candidate, found, LiveNodeKind.ShortenedFile, contents);
+        return null;
+    }
+
+    private async Task<LiveNode?> ProbeLiveNodeAsync(
+        (string NodePath, string EncryptedName, bool Shortened) candidate, CancellationToken cancellationToken) =>
+        await _storage.FindAsync(candidate.NodePath, cancellationToken).ConfigureAwait(false) is { } found
+            ? await ProbeFoundNodeAsync(candidate, found, cancellationToken).ConfigureAwait(false)
+            : null;
+
+    private async Task<LiveNode?> FindAlternateLiveNodeAsync(string parentId, string name, CancellationToken cancellationToken)
+    {
+        if (AlternateNfdName(name) is { } nfd &&
+            await ProbeLiveNodeAsync(Node(parentId, nfd, raw: true), cancellationToken).ConfigureAwait(false) is { } nfdLive)
+            return nfdLive;
+        if (_rawNames.TryGetValue((parentId, name), out var rawName) &&
+            await ProbeLiveNodeAsync(Node(parentId, rawName, raw: true), cancellationToken).ConfigureAwait(false) is { } rawLive)
+            return rawLive;
+        return null;
+    }
+
+    /// <summary>
+    /// Resolves the single winning live vault entry for <paramref name="name"/> in <paramref name="parentId"/> in strict
+    /// priority order: canonical NFC first (1 <c>FindAsync</c> call total on normal NFC file hit), then full FormD NFD,
+    /// then any learned non-NFC/non-NFD raw name from <see cref="_rawNames"/>.
+    /// </summary>
+    private async Task<LiveNode?> FindLiveNodeAsync(string parentId, string name, CancellationToken cancellationToken) =>
+        await ProbeLiveNodeAsync(Node(parentId, name), cancellationToken).ConfigureAwait(false)
+        ?? await FindAlternateLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Directory-only fast path matching <see cref="FindLiveNodeAsync"/> priority order: checks <c>dir.c9r</c> directly
+    /// on the canonical NFC node (avoiding extra <c>FindAsync</c> calls on normal directory walks), and only probes for a
+    /// shadowing live file when an NFD or learned raw-name fallback exists.
+    /// </summary>
+    private async Task<((string NodePath, string EncryptedName, bool Shortened) Node, string MarkerPath)?> FindLiveDirectoryNodeAsync(
+        string parentId, string name, CancellationToken cancellationToken)
+    {
+        var primary = Node(parentId, name);
+        var primaryMarker = In(primary.NodePath, "dir.c9r");
+        if (await _storage.FileExistsAsync(primaryMarker, cancellationToken).ConfigureAwait(false))
+            return (primary, primaryMarker);
+
+        var nfd = AlternateNfdName(name);
+        var hasRaw = _rawNames.TryGetValue((parentId, name), out var rawName);
+        if (nfd is null && !hasRaw) return null;
+
+        // If the canonical NFC node is a live file, it wins immediately — never fall through to an NFD/raw directory twin.
+        if (await ProbeLiveNodeAsync(primary, cancellationToken).ConfigureAwait(false) is not null)
+            return null;
+
+        if (nfd is not null)
+        {
+            var nfdNode = Node(parentId, nfd, raw: true);
+            var nfdMarker = In(nfdNode.NodePath, "dir.c9r");
+            if (await _storage.FileExistsAsync(nfdMarker, cancellationToken).ConfigureAwait(false))
+                return (nfdNode, nfdMarker);
+            if (hasRaw && await ProbeLiveNodeAsync(nfdNode, cancellationToken).ConfigureAwait(false) is not null)
+                return null;
+        }
+
+        if (hasRaw)
+        {
+            var rawNode = Node(parentId, rawName!, raw: true);
+            var rawMarker = In(rawNode.NodePath, "dir.c9r");
+            if (await _storage.FileExistsAsync(rawMarker, cancellationToken).ConfigureAwait(false))
+                return (rawNode, rawMarker);
+        }
+        return null;
     }
 
     private static string In(string folder, string name) => folder + "/" + name;
@@ -205,7 +356,7 @@ public sealed partial class NativeVault : IDisposable
             folder = CipherDirectory(id);
             listed = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
         }
-        return await EntriesAsync(path, id, folder, listed, cancellationToken).ConfigureAwait(false);
+        return (await EntriesAsync(path, id, folder, listed, cancellationToken).ConfigureAwait(false)).ConvertAll(item => item.Entry);
     }
 
     /// <summary>
@@ -232,7 +383,7 @@ public sealed partial class NativeVault : IDisposable
             var listed = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
             // (not even its dirid.c9r: deleted elsewhere since this PC looked, perhaps; its entry is asked for again, and the check below sees it)
             if (listed.Count == 0 && path.Length > 0) await AskDirectoryAgainAsync(path, id, cancellationToken).ConfigureAwait(false);
-            var entries = await EntriesAsync(path, id, folder, listed, cancellationToken).ConfigureAwait(false);
+            var entries = (await EntriesAsync(path, id, folder, listed, cancellationToken).ConfigureAwait(false)).ConvertAll(item => item.Entry);
             if (AfterDirectoryListing is { } after) await after().ConfigureAwait(false);
             var now = await DirectoryIdAsync(path, cancellationToken).ConfigureAwait(false);
             if (now == id) return (entries, id);
@@ -254,22 +405,75 @@ public sealed partial class NativeVault : IDisposable
     /// <summary>For the tests: awaited inside each entry's read, while it holds its place among <see cref="MaxEntryReads"/>.</summary>
     internal Func<Task>? DuringEntryReadForTesting;
 
-    private async Task<IReadOnlyList<Entry>> EntriesAsync(string path, string id, string folder, IReadOnlyList<StorageEntry> listed, CancellationToken cancellationToken)
+    private readonly record struct ListedEntry(Entry Entry, string RawName, string NodePath, string? DirectoryId);
+
+    private async Task<List<(string Name, string NodePath)>> SplitRivalDirectoriesAsync(
+        string parentPath, string parentId, string name, string node, CancellationToken cancellationToken)
     {
+        var marker = In(node, "dir.c9r");
+        return _storage.Rivals(marker) is { Count: > 0 } rivals
+            ? await NameRivalDirectoriesAsync(parentPath, parentId, name, node, rivals, cancellationToken).ConfigureAwait(false)
+            : [];
+    }
+
+    private async Task<List<ListedEntry>> EntriesAsync(
+        string path,
+        string id,
+        string folder,
+        IReadOnlyList<StorageEntry> listed,
+        CancellationToken cancellationToken,
+        bool deduplicateNfc = true,
+        bool readDirectoryIds = false)
+    {
+        if (listed.Count == 0) return [];
         // Long names (.c9s) each need their own small reads: asked for side by side, at most MaxEntryReads at once.
         using var places = new SemaphoreSlim(MaxEntryReads, MaxEntryReads);
-        async Task<Entry?> Read(StorageEntry item)
+        async Task<ListedEntry?> Read(StorageEntry item)
         {
             await places.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 if (DuringEntryReadForTesting is { } during) await during().ConfigureAwait(false);
-                return await EntryOfAsync(path, id, folder, item, cancellationToken).ConfigureAwait(false);
+                return await EntryOfAsync(path, id, folder, item, readDirectoryIds, cancellationToken).ConfigureAwait(false);
             }
             finally { places.Release(); }
         }
-        var entries = (await Task.WhenAll(listed.Where(item => item.ConflictOf is null).Select(Read)).ConfigureAwait(false))
-            .OfType<Entry>().ToList();
+        var read = (await Task.WhenAll(listed.Where(item => item.ConflictOf is null).Select(Read)).ConfigureAwait(false))
+            .OfType<ListedEntry>().ToList();
+        List<ListedEntry> entries;
+        if (deduplicateNfc && read.Any(item => !string.Equals(item.RawName, item.Entry.Name, StringComparison.Ordinal)))
+        {
+            // Rank coexisting twins identically to FindLiveNodeAsync (NFC > pure FormD NFD > mixed/compat by Ordinal)
+            // and remember only the deterministic winning raw name.
+            var winners = new Dictionary<string, ListedEntry>(read.Count, StringComparer.Ordinal);
+            foreach (var item in read)
+            {
+                if (!winners.TryGetValue(item.Entry.Name, out var existing) ||
+                    RawNameBeats(item.Entry.Name, item.RawName, existing.RawName))
+                    winners[item.Entry.Name] = item;
+            }
+            entries = new List<ListedEntry>(winners.Count);
+            foreach (var winner in winners.Values)
+            {
+                RememberRawName(id, winner.Entry.Name, winner.RawName);
+                entries.Add(winner);
+            }
+        }
+        else
+        {
+            entries = read;
+        }
+        var count = entries.Count;
+        for (var i = 0; i < count; i++)
+        {
+            var current = entries[i];
+            if (!current.Entry.IsDirectory) continue;
+            foreach (var (fresh, rivalNode) in await SplitRivalDirectoriesAsync(path, id, current.Entry.Name, current.NodePath, cancellationToken).ConfigureAwait(false))
+            {
+                var rivalDirId = readDirectoryIds ? await ReadDirectoryIdAsync(In(rivalNode, "dir.c9r"), cancellationToken).ConfigureAwait(false) : null;
+                entries.Add(new ListedEntry(new Entry(fresh, VaultStorage.Combine(path, fresh), true, 0, current.Entry.ModifiedUtc), fresh, rivalNode, rivalDirId));
+            }
+        }
         if (listed.Any(item => item.ConflictOf is not null))
             entries.AddRange(await NameRivalFilesAsync(path, id, folder, listed.Where(item => item.ConflictOf is not null).ToList(), entries, cancellationToken).ConfigureAwait(false));
         return entries;
@@ -281,17 +485,19 @@ public sealed partial class NativeVault : IDisposable
     /// of its own in the vault ("name (2).ext"), by renaming its encrypted file to that name's encryption. Both files
     /// stay, with their contents; nothing is thrown away or hidden. A failure is only logged (the next listing tries again).
     /// </summary>
-    private async Task<List<Entry>> NameRivalFilesAsync(string path, string id, string folder, List<StorageEntry> rivals, List<Entry> entries, CancellationToken cancellationToken)
+    private async Task<List<ListedEntry>> NameRivalFilesAsync(string path, string id, string folder, List<StorageEntry> rivals, List<ListedEntry> entries, CancellationToken cancellationToken)
     {
-        var named = new List<Entry>();
-        var taken = entries.Select(entry => entry.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var named = new List<ListedEntry>();
+        var taken = entries.Select(entry => entry.Entry.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var rival in rivals)
         {
             if (rival.IsDirectory || !rival.ConflictOf!.EndsWith(".c9r", StringComparison.OrdinalIgnoreCase) || rival.ConflictOf.Length <= 4) continue;
             string? made = null;
             try
             {
-                var name = _format.DecryptName(rival.ConflictOf[..^4], id);
+                var rawName = _format.DecryptName(rival.ConflictOf[..^4], id);
+                if (!IsSafeName(rawName)) continue;
+                var name = Normalize(rawName);
                 if (!IsSafeName(name)) continue;
                 var fresh = RivalName(name, taken.Contains);
                 var target = Node(id, fresh);
@@ -301,9 +507,15 @@ public sealed partial class NativeVault : IDisposable
                     await _storage.CreateDirectoryAsync(target.NodePath, cancellationToken).ConfigureAwait(false);
                     await _storage.WriteAllBytesAsync(In(target.NodePath, "name.c9s"), Encoding.UTF8.GetBytes(target.EncryptedName), cancellationToken).ConfigureAwait(false);
                 }
-                await _storage.MoveAsync(In(folder, rival.Name), ContentsPath(target.NodePath), cancellationToken).ConfigureAwait(false);
+                var targetContents = ContentsPath(target.NodePath);
+                await _storage.MoveAsync(In(folder, rival.Name), targetContents, cancellationToken).ConfigureAwait(false);
+                var moved = await _storage.FindAsync(targetContents, cancellationToken).ConfigureAwait(false) ?? rival;
                 taken.Add(fresh);
-                named.Add(new Entry(fresh, VaultStorage.Combine(path, fresh), false, CryptomatorFormat.ListedSize(rival.Size), rival.ModifiedUtc));
+                named.Add(new ListedEntry(
+                    new Entry(fresh, VaultStorage.Combine(path, fresh), false, CryptomatorFormat.ListedSize(moved.Size), moved.ModifiedUtc, moved.Version, moved.ObjectId, moved.Content),
+                    fresh,
+                    target.NodePath,
+                    null));
                 IndexChanged(VaultStorage.Combine(path, fresh));
                 Console.Error.WriteLine("Two files of one name were found in the vault: the second was given a name of its own.");
             }
@@ -326,20 +538,21 @@ public sealed partial class NativeVault : IDisposable
     private static bool IsNotAnEntry(Exception error) =>
         error is System.Security.Cryptography.CryptographicException or FormatException or ArgumentException or FileNotFoundException or DirectoryNotFoundException;
 
-    private async Task<Entry?> EntryOfAsync(string path, string id, string folder, StorageEntry item, CancellationToken cancellationToken)
+    private async Task<ListedEntry?> EntryOfAsync(string path, string id, string folder, StorageEntry item, bool readDirectoryId, CancellationToken cancellationToken)
     {
         try
         {
             if (item.Name.Equals("dirid.c9r", StringComparison.OrdinalIgnoreCase)) return null;
+            var node = In(folder, item.Name);
             string encrypted;
             bool isDirectory;
+            string? directoryId = null;
             long size;
             var modified = item.ModifiedUtc;
             var version = item.IsDirectory ? null : item.Version;
             var (objectId, content) = item.IsDirectory ? (null, null) : (item.ObjectId, item.Content);
             if (item.Name.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase) && item.IsDirectory)
             {
-                var node = In(folder, item.Name);
                 // (a .c9s folder without its name.c9s is the rest of a write that was cut short: no entry)
                 if (!await _storage.FileExistsAsync(In(node, "name.c9s"), cancellationToken).ConfigureAwait(false)) return null;
                 encrypted = Encoding.UTF8.GetString(await _storage.ReadSmallAsync(In(node, "name.c9s"), cancellationToken).ConfigureAwait(false)).Trim();
@@ -350,7 +563,12 @@ public sealed partial class NativeVault : IDisposable
                 var contents = await _storage.FindAsync(In(node, "contents.c9r"), cancellationToken).ConfigureAwait(false);
                 // Neither a file's contents nor a directory's id: a long name whose writing was cut short. Not a folder.
                 isDirectory = contents is null;
-                if (isDirectory && !await _storage.FileExistsAsync(In(node, "dir.c9r"), cancellationToken).ConfigureAwait(false)) return null;
+                if (isDirectory)
+                {
+                    var marker = In(node, "dir.c9r");
+                    if (!await _storage.FileExistsAsync(marker, cancellationToken).ConfigureAwait(false)) return null;
+                    if (readDirectoryId) directoryId = await ReadDirectoryIdAsync(marker, cancellationToken).ConfigureAwait(false);
+                }
                 size = contents is null ? 0 : CryptomatorFormat.ListedSize(contents.Size);
                 if (contents is not null) (modified, version, objectId, content) = (contents.ModifiedUtc, contents.Version, contents.ObjectId, contents.Content);
             }
@@ -360,15 +578,24 @@ public sealed partial class NativeVault : IDisposable
                 isDirectory = item.IsDirectory;
                 // A folder without dir.c9r (a symlink or an interrupted folder creation) is skipped like Cryptomator does,
                 // both locally and remotely (consistent with FindAsync and DirectoryIdAsync, P1-10c).
-                if (isDirectory && !await _storage.FileExistsAsync(In(In(folder, item.Name), "dir.c9r"), cancellationToken).ConfigureAwait(false)) return null;
+                if (isDirectory)
+                {
+                    var marker = In(node, "dir.c9r");
+                    if (!await _storage.FileExistsAsync(marker, cancellationToken).ConfigureAwait(false)) return null;
+                    if (readDirectoryId) directoryId = await ReadDirectoryIdAsync(marker, cancellationToken).ConfigureAwait(false);
+                }
                 size = isDirectory ? 0 : CryptomatorFormat.ListedSize(item.Size);
             }
             else return null;
             if (encrypted.Length <= 4) return null;
-            var name = _format.DecryptName(encrypted[..^4], id);
-            if (!IsSafeName(name)) return null;
-            return isDirectory ? new Entry(name, path.Length == 0 ? name : path + "/" + name, true, size, modified)
+            var rawName = _format.DecryptName(encrypted[..^4], id);
+            if (!IsSafeName(rawName)) return null;
+            var wasNonNfc = !rawName.IsNormalized(NormalizationForm.FormC);
+            var name = wasNonNfc ? rawName.Normalize(NormalizationForm.FormC) : rawName;
+            if (wasNonNfc && !IsSafeName(name)) return null;
+            var entry = isDirectory ? new Entry(name, path.Length == 0 ? name : path + "/" + name, true, size, modified)
                 : new Entry(name, path.Length == 0 ? name : path + "/" + name, false, size, modified, version, objectId, content);
+            return new ListedEntry(entry, rawName, node, directoryId);
         }
         // Leftovers that are not ours (conflict copies, other tools' files, a damaged name.c9s) are skipped like
         // Cryptomator does: one such entry never fails the listing of the whole folder. What could not be read for
@@ -385,11 +612,11 @@ public sealed partial class NativeVault : IDisposable
         var (parent, name) = Split(path);
         var parentId = await DirectoryIdAsync(parent, cancellationToken).ConfigureAwait(false);
         if (parentId is null) return null;
-        var node = Node(parentId, name).NodePath;
-        if (await _storage.FindAsync(node, cancellationToken).ConfigureAwait(false) is not { } found) return null;
-        if (found.IsDirectory && await _storage.FileExistsAsync(In(node, "dir.c9r"), cancellationToken).ConfigureAwait(false)) return new Entry(name, path, true, 0, found.ModifiedUtc);
-        var contents = found.IsDirectory ? await _storage.FindAsync(ContentsPath(node), cancellationToken).ConfigureAwait(false) : found;
-        return contents is { IsDirectory: false } ? new Entry(name, path, false, CryptomatorFormat.ListedSize(contents.Size), contents.ModifiedUtc, contents.Version, contents.ObjectId, contents.Content) : null;
+        var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
+        if (live is null) return null;
+        if (live.Value.IsDirectory) return new Entry(name, path, true, 0, live.Value.Entry.ModifiedUtc);
+        var contents = live.Value.Payload;
+        return new Entry(name, path, false, CryptomatorFormat.ListedSize(contents.Size), contents.ModifiedUtc, contents.Version, contents.ObjectId, contents.Content);
     }
 
     public bool Exists(string path) => Find(path) is not null;
@@ -404,10 +631,7 @@ public sealed partial class NativeVault : IDisposable
     {
         var (parent, name) = Split(path);
         if (name.Length > 0 && await DirectoryIdAsync(parent, cancellationToken).ConfigureAwait(false) is { } parentId)
-        {
-            var node = Node(parentId, name).NodePath;
-            _storage.Forget(node);
-        }
+            ForgetNode(parentId, name);
         return await FindAsync(path, cancellationToken).ConfigureAwait(false);
     }
 
@@ -416,8 +640,25 @@ public sealed partial class NativeVault : IDisposable
     {
         var (parent, name) = Split(path);
         if (name.Length == 0 || DirectoryId(parent) is not { } parentId) return null;
-        var contents = ContentsPath(Node(parentId, name).NodePath);
-        return _storage.FileExists(contents) ? contents : null;
+        var nfcNode = Node(parentId, name).NodePath;
+        if (_storage.FileExists(In(nfcNode, "dir.c9r"))) return null;
+        var contents = ContentsPath(nfcNode);
+        if (_storage.FileExists(contents)) return contents;
+        if (AlternateNfdName(name) is { } nfd)
+        {
+            var nfdNode = Node(parentId, nfd, raw: true).NodePath;
+            if (_storage.FileExists(In(nfdNode, "dir.c9r"))) return null;
+            var nfdContents = ContentsPath(nfdNode);
+            if (_storage.FileExists(nfdContents)) return nfdContents;
+        }
+        if (_rawNames.TryGetValue((parentId, name), out var raw))
+        {
+            var rawNode = Node(parentId, raw, raw: true).NodePath;
+            if (_storage.FileExists(In(rawNode, "dir.c9r"))) return null;
+            var rawContents = ContentsPath(rawNode);
+            if (_storage.FileExists(rawContents)) return rawContents;
+        }
+        return null;
     }
 
     /// <summary>True when this vault is backed by <see cref="HttpDemoVaultStorage"/> and the file's ciphertext payload is cached locally.</summary>
@@ -434,8 +675,9 @@ public sealed partial class NativeVault : IDisposable
     {
         var (parent, name) = Split(path);
         var parentId = await DirectoryIdAsync(parent, cancellationToken).ConfigureAwait(false) ?? throw new FileNotFoundException(Loc.T("保管庫にファイルがありません。"), path);
-        var contents = ContentsPath(Node(parentId, name).NodePath);
-        return await _storage.FileExistsAsync(contents, cancellationToken).ConfigureAwait(false) ? contents : throw new FileNotFoundException(Loc.T("保管庫にファイルがありません。"), path);
+        var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
+        if (live is { IsDirectory: false }) return ContentsPath(live.Value.Node.NodePath);
+        throw new FileNotFoundException(Loc.T("保管庫にファイルがありません。"), path);
     }
 
     /// <summary>
@@ -535,7 +777,12 @@ public sealed partial class NativeVault : IDisposable
         // (the folder the user saw is no longer the one at the path: nothing is written, contract A)
         binding.RequireParent(parent, parentId);
         var (node, encrypted, shortened) = Node(parentId, name);
-        if (await _storage.FileExistsAsync(In(node, "dir.c9r"), cancellationToken).ConfigureAwait(false)) throw new IOException(Loc.F("同じ名前のフォルダー「{0}」があります。", name));
+        if (await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false) is { } existing)
+        {
+            if (existing.IsDirectory) throw new IOException(Loc.F("同じ名前のフォルダー「{0}」があります。", name));
+            if (createOnly) throw new StorageConflictException(path, "already exists");
+            (node, encrypted, shortened) = existing.Node;
+        }
         var contents = ContentsPath(node);
         // Whatever was kept of the file's old contents (its key, bytes fetched ahead) is of another revision from here on.
         ForgetVersions(contents);
@@ -631,12 +878,7 @@ public sealed partial class NativeVault : IDisposable
         }
         try
         {
-            var (parent, name) = Split(path);
-            VaultFileNames.Validate(name);
-            var parentId = await DirectoryForChangeAsync(parent, cancellationToken).ConfigureAwait(false);
-            binding.RequireParent(parent, parentId);
-            if (await ChildDirectoryIdAsync(parentId, name, cancellationToken).ConfigureAwait(false) is { } existing) return existing;
-            return await CreateDirectoryCoreAsync(path, binding with { ParentId = parentId }, cancellationToken, reuseExisting: true, skipInitialNodeCheck: true).ConfigureAwait(false);
+            return await CreateDirectoryCoreAsync(path, binding, cancellationToken, reuseExisting: true).ConfigureAwait(false);
         }
         finally { IndexChanged(path); }
     }
@@ -647,17 +889,15 @@ public sealed partial class NativeVault : IDisposable
     /// </summary>
     private async Task<string?> ChildDirectoryIdAsync(string parentId, string name, CancellationToken cancellationToken)
     {
-        var node = Node(parentId, name).NodePath;
-        _storage.Forget(node);
-        if (await _storage.FindAsync(node, cancellationToken).ConfigureAwait(false) is not { } found) return null;
-        var marker = In(node, "dir.c9r");
-        if (found.IsDirectory && await _storage.FileExistsAsync(marker, cancellationToken).ConfigureAwait(false))
+        ForgetNode(parentId, name);
+        var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
+        if (live is null) return null;
+        if (live.Value.IsDirectory)
         {
-            var id = Encoding.UTF8.GetString(await _storage.ReadSmallAsync(marker, cancellationToken).ConfigureAwait(false)).Trim();
+            var id = await ReadDirectoryIdAsync(live.Value.MarkerPath, cancellationToken).ConfigureAwait(false);
             if (id.Length > 0) return id;
+            throw new IOException(Loc.F("「{0}」はすでにあります。", name));
         }
-        // (an entry folder whose making was cut short: taken over by the making; anything else of the name is in the way)
-        if (found.IsDirectory && (await _storage.ListAsync(node, cancellationToken).ConfigureAwait(false)).All(item => item.Name == "name.c9s")) return null;
         throw new IOException(Loc.F("「{0}」はファイルです。", name));
     }
 
@@ -668,7 +908,7 @@ public sealed partial class NativeVault : IDisposable
     }
 
     private async Task<string> CreateDirectoryCoreAsync(string path, ChangeBinding binding, CancellationToken cancellationToken,
-        bool reuseExisting = false, bool skipInitialNodeCheck = false)
+        bool reuseExisting = false)
     {
         ThrowIfDisposed();
         CheckDirectoryDepth(Normalize(path));
@@ -677,21 +917,31 @@ public sealed partial class NativeVault : IDisposable
         var parentId = await DirectoryForChangeAsync(parent, cancellationToken).ConfigureAwait(false);
         // (the directory the caller made or saw at the parent's path: another one there now gets nothing, contract A)
         binding.RequireParent(parent, parentId);
-        var (node, encrypted, shortened) = Node(parentId, name);
+        var primary = Node(parentId, name);
+        var (node, encrypted, shortened) = primary;
         // As it is now (asked again, not remembered): another PC may have made the name since this PC last looked. An
         // empty entry folder (a directory whose making was cut short, by another writer or a dropped connection) is
-        // taken over; anything else of that name is in the way.
-        if (!skipInitialNodeCheck)
+        // taken over; anything else of that name (including a Cryptomator symlink.c9r folder) is in the way.
+        ForgetNode(parentId, name);
+        var primaryRaw = await _storage.FindAsync(node, cancellationToken).ConfigureAwait(false);
+        LiveNode? existing = primaryRaw is null ? null : await ProbeFoundNodeAsync(primary, primaryRaw, cancellationToken).ConfigureAwait(false);
+        if (existing is null)
         {
-            _storage.Forget(node);
-            if (await _storage.FindAsync(node, cancellationToken).ConfigureAwait(false) is { } existing &&
-                !(existing.IsDirectory && (await _storage.ListAsync(node, cancellationToken).ConfigureAwait(false)).All(item => item.Name == "name.c9s")))
-            {
-                if (reuseExisting && existing.IsDirectory &&
-                    await ChildDirectoryIdAsync(parentId, name, cancellationToken).ConfigureAwait(false) is { } winner)
-                    return winner;
+            if (primaryRaw is not null &&
+                !(primaryRaw.IsDirectory && (await _storage.ListAsync(node, cancellationToken).ConfigureAwait(false))
+                    .All(item => item.Name == "name.c9s")))
                 throw new IOException(Loc.F("「{0}」はすでにあります。", name));
+            existing = await FindAlternateLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
+        }
+        if (existing is { } found)
+        {
+            if (reuseExisting)
+            {
+                if (!found.IsDirectory) throw new IOException(Loc.F("「{0}」はファイルです。", name));
+                var existingId = await ReadDirectoryIdAsync(found.MarkerPath, cancellationToken).ConfigureAwait(false);
+                if (existingId.Length > 0) return existingId;
             }
+            throw new IOException(Loc.F("「{0}」はすでにあります。", name));
         }
         var id = Guid.NewGuid().ToString();
         var folder = CipherDirectory(id);
@@ -734,7 +984,12 @@ public sealed partial class NativeVault : IDisposable
     public void Delete(string path) => Sync(() => DeleteAsync(path));
 
     /// <summary>Deletes a file, or a directory with everything in it (in a cloud: to its trash).</summary>
-    public Task DeleteAsync(string path, CancellationToken cancellationToken = default) => DeleteAsync(path, 0, cancellationToken);
+    public async Task DeleteAsync(string path, CancellationToken cancellationToken = default)
+    {
+        IndexChanged(path);
+        try { await DeleteCoreAsync(path, cancellationToken).ConfigureAwait(false); }
+        finally { IndexChanged(path); }
+    }
 
     /// <summary>
     /// Deletes the file at <paramref name="path"/> only while its encrypted file is the version
@@ -744,7 +999,7 @@ public sealed partial class NativeVault : IDisposable
     /// </summary>
     public async Task DeleteAsync(string path, string? expectedVersion, CancellationToken cancellationToken)
     {
-        if (expectedVersion is null) { await DeleteAsync(path, 0, cancellationToken).ConfigureAwait(false); return; }
+        if (expectedVersion is null) { await DeleteAsync(path, cancellationToken).ConfigureAwait(false); return; }
         await DeleteVersionedAsync(path, expectedVersion, expectedObjectId: null, cancellationToken).ConfigureAwait(false);
     }
 
@@ -757,27 +1012,178 @@ public sealed partial class NativeVault : IDisposable
             path = Normalize(path);
             var (parent, name) = Split(path);
             var parentId = await DirectoryIdAsync(parent, cancellationToken).ConfigureAwait(false) ?? throw new DirectoryNotFoundException(Loc.F("保管庫にフォルダー「{0}」がありません。", parent));
-            var (node, _, shortened) = Node(parentId, name);
-            var contents = ContentsPath(node);
-            ForgetVersions(contents);
-            var found = await _storage.FindAsync(contents, cancellationToken).ConfigureAwait(false) ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), path);
-            if (found.IsDirectory) throw new IOException(Loc.F("「{0}」はフォルダーです。", name));
-            var result = await _storage.MutateAsync(new StorageTarget(contents, expectedObjectId ?? found.ObjectId, found.ParentId, VaultStorage.Name(contents), expectedVersion),
-                new StorageMutation.Delete(), cancellationToken).ConfigureAwait(false);
-            if (result.Outcome == MutationOutcome.Conflict && result.Detail == "gone" &&
-                await FindNowAsync(path, cancellationToken).ConfigureAwait(false) is null)
-                throw new FileNotFoundException(Loc.T("保管庫にありません。"), path);
-            result.Required(path);
-            // (a long name's folder, left without its contents: no entry any more, taken away)
-            if (shortened) await RemoveUnfinishedAsync(node).ConfigureAwait(false);
+            var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false) ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), path);
+            if (live.IsDirectory) throw new IOException(Loc.F("「{0}」はフォルダーです。", name));
+            await DeleteVersionedNodeAsync(live.Node.NodePath, parentId, name, path, live.Payload, expectedVersion, expectedObjectId, cancellationToken).ConfigureAwait(false);
         }
         finally { IndexChanged(path); }
+    }
+
+    private async Task DeleteVersionedNodeAsync(
+        string node,
+        string parentId,
+        string name,
+        string logicalPath,
+        StorageEntry found,
+        string expectedVersion,
+        string? expectedObjectId,
+        CancellationToken cancellationToken)
+    {
+        var shortened = node.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase);
+        var contents = ContentsPath(node);
+        ForgetVersions(contents);
+        var result = await _storage.MutateAsync(
+            new StorageTarget(contents, expectedObjectId ?? found.ObjectId, found.ParentId, VaultStorage.Name(contents), expectedVersion),
+            new StorageMutation.Delete(),
+            cancellationToken).ConfigureAwait(false);
+        if (result.Outcome == MutationOutcome.Conflict && result.Detail == "gone")
+        {
+            _storage.Forget(contents);
+            if (await _storage.FindAsync(contents, cancellationToken).ConfigureAwait(false) is null)
+                throw new FileNotFoundException(Loc.T("保管庫にありません。"), logicalPath);
+        }
+        result.Required(logicalPath);
+        ForgetRawName(parentId, name, node);
+        // (a long name's folder, left without its contents: no entry any more, taken away)
+        if (shortened) await RemoveUnfinishedAsync(node).ConfigureAwait(false);
+    }
+
+    internal sealed record PhysicalDeleteFile(
+        string Path,
+        string Name,
+        string ParentId,
+        string? NodePath,
+        string? Version,
+        long Size,
+        DateTime ModifiedUtc,
+        string? ObjectId = null);
+
+    internal sealed record PhysicalDeleteDirectory(
+        string Path,
+        string ParentId,
+        string? NodePath,
+        string? ExpectedDirectoryId,
+        bool UnlinkPointerOnly);
+
+    internal sealed record FolderDeletePlan(
+        List<PhysicalDeleteFile> Files,
+        List<PhysicalDeleteDirectory> SubfoldersPostOrder,
+        PhysicalDeleteDirectory? Root);
+
+    /// <summary>
+    /// Collects the upfront physical delete plan for <paramref name="rootPath"/> by walking live physical entries
+    /// (without NFC deduplication) so coexisting NFC/NFD twins and nested shadowed NFD directories are planned with
+    /// exact node paths, versions, object IDs, and directory IDs while empty/cyclic pointers are marked unlink-only (Sol P1-02).
+    /// </summary>
+    internal async Task<FolderDeletePlan> CollectFolderDeletePlanAsync(string rootPath, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        rootPath = Normalize(rootPath);
+        var (parent, name) = Split(rootPath);
+        if (name.Length == 0 || DepthOf(rootPath) > MaxDepth) return new FolderDeletePlan([], [], null);
+        var parentChain = await _directories.ChainAsync(parent, cancellationToken).ConfigureAwait(false);
+        if (parentChain is null) return new FolderDeletePlan([], [], null);
+        var parentId = parentChain[^1];
+        ForgetNode(parentId, name);
+        var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
+        if (live is not { IsDirectory: true }) return new FolderDeletePlan([], [], null);
+        await SplitRivalDirectoriesAsync(parent, parentId, name, live.Value.Node.NodePath, cancellationToken).ConfigureAwait(false);
+        var rawId = await ReadDirectoryIdAsync(live.Value.MarkerPath, cancellationToken).ConfigureAwait(false);
+        var visitedDirIds = new HashSet<string>(parentChain, StringComparer.Ordinal);
+        var rootUnlinkOnly = rawId.Length == 0 || !visitedDirIds.Add(rawId);
+        var rootDir = new PhysicalDeleteDirectory(rootPath, parentId, live.Value.Node.NodePath, rawId, rootUnlinkOnly);
+        if (rootUnlinkOnly) return new FolderDeletePlan([], [], rootDir);
+
+        var files = new List<PhysicalDeleteFile>();
+        var subfolders = new List<PhysicalDeleteDirectory>();
+
+        async Task WalkAsync(string logicalDir, string dirId, int depth)
+        {
+            if (depth >= MaxDepth) return;
+            var folder = CipherDirectory(dirId);
+            var listed = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
+            var entries = await EntriesAsync(logicalDir, dirId, folder, listed, cancellationToken, deduplicateNfc: false, readDirectoryIds: true).ConfigureAwait(false);
+            foreach (var item in entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (item.Entry.IsDirectory)
+                {
+                    var childId = item.DirectoryId ?? "";
+                    var childUnlinkOnly = childId.Length == 0 || !visitedDirIds.Add(childId);
+                    if (!childUnlinkOnly)
+                        await WalkAsync(item.Entry.Path, childId, depth + 1).ConfigureAwait(false);
+                    subfolders.Add(new PhysicalDeleteDirectory(item.Entry.Path, dirId, item.NodePath, childId, childUnlinkOnly));
+                }
+                else
+                {
+                    files.Add(new PhysicalDeleteFile(item.Entry.Path, item.Entry.Name, dirId, item.NodePath, item.Entry.Version, item.Entry.Size, item.Entry.ModifiedUtc, item.Entry.ObjectId));
+                }
+            }
+        }
+
+        await WalkAsync(rootPath, rawId, 0).ConfigureAwait(false);
+        return new FolderDeletePlan(files, subfolders, rootDir);
+    }
+
+    /// <summary>Deletes a single planned physical file, verifying its planned version and object ID on its exact storage node.</summary>
+    internal async Task DeletePhysicalFileAsync(PhysicalDeleteFile file, CancellationToken cancellationToken = default)
+    {
+        IndexChanged(file.Path);
+        try
+        {
+            ThrowIfDisposed();
+            var node = file.NodePath ?? throw new InvalidOperationException("Physical node path is required.");
+            var contents = ContentsPath(node);
+            if (file.Version is null)
+            {
+                ForgetVersions(contents);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!await _storage.FileExistsAsync(contents, cancellationToken).ConfigureAwait(false))
+                    throw new FileNotFoundException(Loc.T("保管庫にありません。"), file.Path);
+                await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
+                ForgetRawName(file.ParentId, file.Name, node);
+                return;
+            }
+            var found = await _storage.FindAsync(contents, cancellationToken).ConfigureAwait(false)
+                ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), file.Path);
+            if (found.IsDirectory) throw new IOException(Loc.F("「{0}」はフォルダーです。", file.Name));
+            await DeleteVersionedNodeAsync(node, file.ParentId, file.Name, file.Path, found, file.Version, expectedObjectId: file.ObjectId, cancellationToken).ConfigureAwait(false);
+        }
+        finally { IndexChanged(file.Path); }
+    }
+
+    /// <summary>
+    /// Removes a planned physical directory node only when its live <c>dir.c9r</c> matches its planned
+    /// <see cref="PhysicalDeleteDirectory.ExpectedDirectoryId"/> and its cipher directory is empty (or unlinks the
+    /// pointer node alone when <see cref="PhysicalDeleteDirectory.UnlinkPointerOnly"/> is set). Never deletes children.
+    /// </summary>
+    internal async Task<bool> DeletePhysicalEmptyDirectoryAsync(PhysicalDeleteDirectory directory, CancellationToken cancellationToken = default)
+    {
+        IndexChanged(directory.Path);
+        try
+        {
+            ThrowIfDisposed();
+            var node = directory.NodePath ?? throw new InvalidOperationException("Physical node path is required.");
+            var marker = In(node, "dir.c9r");
+            _storage.Forget(node);
+            _storage.Forget(marker);
+            if (!await _storage.FileExistsAsync(marker, cancellationToken).ConfigureAwait(false)) return false;
+            var (parentPath, name) = Split(directory.Path);
+            await SplitRivalDirectoriesAsync(parentPath, directory.ParentId, name, node, cancellationToken).ConfigureAwait(false);
+            var rawId = await ReadDirectoryIdAsync(marker, cancellationToken).ConfigureAwait(false);
+            if (directory.ExpectedDirectoryId is not null && rawId != directory.ExpectedDirectoryId) return false;
+            return await DeleteEmptyDirectoryNodeCoreAsync(
+                directory.Path, directory.ParentId, name, node, rawId,
+                directory.UnlinkPointerOnly || rawId.Length == 0, cancellationToken).ConfigureAwait(false);
+        }
+        finally { IndexChanged(directory.Path); }
     }
 
     /// <summary>
     /// Removes the directory at <paramref name="path"/> ONLY when its live directory ID matches
     /// <paramref name="expectedDirectoryId"/> (when given) and its cipher directory contains no children besides
-    /// <c>dirid.c9r</c>. Never deletes children recursively (Sol P1-02).
+    /// <c>dirid.c9r</c>. Empty or cyclic <c>dir.c9r</c> pointers unlink ONLY the pointer node (O(depth), 0 extra requests).
+    /// Never deletes children recursively (Sol P1-02).
     /// </summary>
     public async Task<bool> DeleteEmptyDirectoryAsync(string path, string? expectedDirectoryId = null, CancellationToken cancellationToken = default)
     {
@@ -787,78 +1193,210 @@ public sealed partial class NativeVault : IDisposable
             ThrowIfDisposed();
             path = Normalize(path);
             var (parent, name) = Split(path);
-            if (name.Length == 0) return false;
-            var parentId = await DirectoryIdAsync(parent, cancellationToken).ConfigureAwait(false);
-            if (parentId is null) return false;
-            var node = Node(parentId, name).NodePath;
-            _storage.Forget(node);
-            var id = await DirectoryIdAsync(path, cancellationToken).ConfigureAwait(false);
-            if (id is null || (expectedDirectoryId is not null && id != expectedDirectoryId)) return false;
-            var folder = CipherDirectory(id);
-            _storage.Forget(folder);
-            if (!await _storage.DirectoryExistsAsync(folder, cancellationToken).ConfigureAwait(false)) return false;
-            var entries = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
-            if (entries.Any(entry => !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal))) return false;
-            if (!await _storage.DeleteEmptyDirectoryAsync(folder, "dirid.c9r", cancellationToken).ConfigureAwait(false)) return false;
-            await _storage.DeleteAsync(node, cancellationToken).ConfigureAwait(false);
-            _directories.Forget(path);
-            return true;
+            if (name.Length == 0 || DepthOf(path) > MaxDepth) return false;
+            var parentChain = await _directories.ChainAsync(parent, cancellationToken).ConfigureAwait(false);
+            if (parentChain is null) return false;
+            var parentId = parentChain[^1];
+            ForgetNode(parentId, name);
+            var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
+            if (live is not { IsDirectory: true }) return false;
+            await SplitRivalDirectoriesAsync(parent, parentId, name, live.Value.Node.NodePath, cancellationToken).ConfigureAwait(false);
+            var rawId = await ReadDirectoryIdAsync(live.Value.MarkerPath, cancellationToken).ConfigureAwait(false);
+            if (expectedDirectoryId is not null && rawId != expectedDirectoryId) return false;
+            return await DeleteEmptyDirectoryNodeCoreAsync(
+                path, parentId, name, live.Value.Node.NodePath, rawId,
+                unlinkPointerOnly: rawId.Length == 0 || parentChain.Contains(rawId), cancellationToken).ConfigureAwait(false);
         }
         finally { IndexChanged(path); }
     }
 
-    private async Task DeleteAsync(string path, int depth, CancellationToken cancellationToken)
+    /// <summary>
+    /// Unlinks a directory marker node (<c>.c9r</c> or <c>.c9s</c>) only when its refreshed storage state still
+    /// points to <paramref name="expectedRawId"/> with no late-arriving rival directories: deletes the exact validated
+    /// <c>dir.c9r</c> object/version via <see cref="IVaultStorage.MutateAsync"/> first, then removes the empty marker
+    /// folder (<c>allowedFile: null</c> for <c>.c9r</c>, <c>"name.c9s"</c> for <c>.c9s</c>), so neither a late Drive
+    /// rival folder nor a swapped local directory or file can ever be deleted.
+    /// </summary>
+    private async Task<bool> DeleteDirectoryMarkerNodeAsync(string node, string expectedRawId)
     {
-        IndexChanged(path);
-        try { await DeleteCoreAsync(path, depth, cancellationToken).ConfigureAwait(false); }
-        finally { IndexChanged(path); }
+        var isShortened = node.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase);
+        var marker = In(node, "dir.c9r");
+        _storage.Forget(node);
+        _storage.Forget(marker);
+        if (await _storage.FindAsync(node, CancellationToken.None).ConfigureAwait(false) is not { IsDirectory: true })
+            return false;
+        if (await _storage.FindAsync(marker, CancellationToken.None).ConfigureAwait(false) is not { IsDirectory: false } markerFound)
+            return false;
+        if (_storage.Rivals(marker).Count > 0)
+            return false;
+        if (!string.Equals(await ReadDirectoryIdAsync(marker, CancellationToken.None).ConfigureAwait(false), expectedRawId, StringComparison.Ordinal))
+            return false;
+        if (isShortened && await _storage.FindAsync(In(node, "contents.c9r"), CancellationToken.None).ConfigureAwait(false) is not null)
+            return false;
+
+        var mutated = await _storage.MutateAsync(
+            new StorageTarget(marker, markerFound.ObjectId, markerFound.ParentId, "dir.c9r", markerFound.Version),
+            new StorageMutation.Delete(),
+            CancellationToken.None).ConfigureAwait(false);
+        if (mutated.Outcome == MutationOutcome.Unsupported)
+            await _storage.DeleteAsync(marker, CancellationToken.None).ConfigureAwait(false);
+        else if (mutated.Outcome != MutationOutcome.Applied)
+            return false;
+
+        var allowedFile = isShortened ? "name.c9s" : null;
+        if (await _storage.DeleteEmptyDirectoryAsync(node, allowedFile, CancellationToken.None).ConfigureAwait(false))
+            return true;
+        if (_storage is DriveVaultStorage or LocalVaultStorage) return false;
+        if (await _storage.FindAsync(node, CancellationToken.None).ConfigureAwait(false) is not { IsDirectory: true })
+            return false;
+        var remaining = await _storage.ListAsync(node, CancellationToken.None).ConfigureAwait(false);
+        if (remaining.Any(entry => allowedFile is null || !string.Equals(entry.Name, allowedFile, StringComparison.Ordinal)))
+            return false;
+        await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
+        return true;
     }
 
-    private async Task DeleteCoreAsync(string path, int depth, CancellationToken cancellationToken)
+    private async Task<bool> DeleteEmptyDirectoryNodeCoreAsync(
+        string logicalPath,
+        string parentId,
+        string name,
+        string node,
+        string rawId,
+        bool unlinkPointerOnly,
+        CancellationToken cancellationToken)
+    {
+        if (unlinkPointerOnly || rawId.Length == 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var removed = await DeleteDirectoryMarkerNodeAsync(node, rawId).ConfigureAwait(false);
+            ForgetRawName(parentId, name, node);
+            _directories.Forget(logicalPath);
+            return removed;
+        }
+
+        var folder = CipherDirectory(rawId);
+        _storage.Forget(folder);
+        if (!await _storage.DirectoryExistsAsync(folder, CancellationToken.None).ConfigureAwait(false))
+        {
+            // Cipher directory already gone from an earlier interrupted delete: clean up the dangling marker.
+            cancellationToken.ThrowIfCancellationRequested();
+            var removed = await DeleteDirectoryMarkerNodeAsync(node, rawId).ConfigureAwait(false);
+            ForgetRawName(parentId, name, node);
+            _directories.Forget(logicalPath);
+            return removed;
+        }
+        var entries = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
+        if (entries.Any(entry => !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal))) return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!await _storage.DeleteEmptyDirectoryAsync(folder, "dirid.c9r", CancellationToken.None).ConfigureAwait(false)) return false;
+        var markerRemoved = await DeleteDirectoryMarkerNodeAsync(node, rawId).ConfigureAwait(false);
+        ForgetRawName(parentId, name, node);
+        _directories.Forget(logicalPath);
+        return markerRemoved;
+    }
+
+    private async Task DeleteCoreAsync(string path, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
         path = Normalize(path);
         var (parent, name) = Split(path);
         if (name.Length == 0) throw new IOException(Loc.T("保管庫にありません。"));
-        var parentId = await DirectoryIdAsync(parent, cancellationToken).ConfigureAwait(false) ?? throw new DirectoryNotFoundException(Loc.F("保管庫にフォルダー「{0}」がありません。", parent));
-        var node = Node(parentId, name).NodePath;
+        var parentChain = await _directories.ChainAsync(parent, cancellationToken).ConfigureAwait(false)
+            ?? throw new DirectoryNotFoundException(Loc.F("保管庫にフォルダー「{0}」がありません。", parent));
+        var parentId = parentChain[^1];
+        var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), path);
+        var node = live.Node.NodePath;
         ForgetVersions(ContentsPath(node));
-        // A directory only by what this very entry says (its dir.c9r, read now): never by an id remembered for the path.
-        if (await DirectoryIdAsync(path, cancellationToken).ConfigureAwait(false) is { } id)
+        // Determine directory vs file strictly from this single resolved entry's own dir.c9r, never a separate path lookup.
+        if (live.IsDirectory)
         {
-            if (depth >= MaxDepth) throw new IOException(Loc.F("保管庫にフォルダー「{0}」がありません。", path));
-            foreach (var child in await ListAsync(path, cancellationToken).ConfigureAwait(false)) await DeleteAsync(child.Path, depth + 1, cancellationToken).ConfigureAwait(false);
+            await SplitRivalDirectoriesAsync(parent, parentId, name, node, cancellationToken).ConfigureAwait(false);
+            var rawId = await ReadDirectoryIdAsync(live.MarkerPath, cancellationToken).ConfigureAwait(false);
+            var visitedDirIds = new HashSet<string>(parentChain, StringComparer.Ordinal);
+            await DeleteDirectoryNodeRecursiveAsync(path, parentId, name, node, rawId, 0, visitedDirIds, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
             cancellationToken.ThrowIfCancellationRequested();
-            var folder = CipherDirectory(id);
-            _storage.Forget(folder);
-            if (await _storage.DirectoryExistsAsync(folder, CancellationToken.None).ConfigureAwait(false))
+            await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
+            ForgetRawName(parentId, name, node);
+        }
+    }
+
+    private async Task DeleteDirectoryNodeRecursiveAsync(
+        string logicalPath,
+        string parentId,
+        string name,
+        string node,
+        string rawId,
+        int depth,
+        HashSet<string> visitedDirIds,
+        CancellationToken cancellationToken)
+    {
+        if (rawId.Length == 0 || !visitedDirIds.Add(rawId))
+        {
+            await SplitRivalDirectoriesAsync(VaultStorage.Parent(logicalPath), parentId, name, node, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var unlinked = await DeleteDirectoryMarkerNodeAsync(node, rawId).ConfigureAwait(false);
+            ForgetRawName(parentId, name, node);
+            _directories.Forget(logicalPath);
+            if (!unlinked && await _storage.FindAsync(node, CancellationToken.None).ConfigureAwait(false) is not null)
+                throw new StorageConflictException(logicalPath, "changed");
+            return;
+        }
+        if (depth >= MaxDepth) throw new IOException(Loc.F("保管庫にフォルダー「{0}」がありません。", logicalPath));
+
+        var folder = CipherDirectory(rawId);
+        var listed = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
+        var children = await EntriesAsync(logicalPath, rawId, folder, listed, cancellationToken, deduplicateNfc: false, readDirectoryIds: true).ConfigureAwait(false);
+        foreach (var child in children)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            IndexChanged(child.Entry.Path);
+            try
             {
-                var remaining = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
-                if (remaining.Any(entry => !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal)))
+                if (child.Entry.IsDirectory)
                 {
-                    _directories.Forget(path);
-                    throw new StorageConflictException(path, "not empty");
+                    await DeleteDirectoryNodeRecursiveAsync(child.Entry.Path, rawId, child.Entry.Name, child.NodePath, child.DirectoryId ?? "", depth + 1, visitedDirIds, cancellationToken).ConfigureAwait(false);
                 }
-                if (!await _storage.DeleteEmptyDirectoryAsync(folder, "dirid.c9r", CancellationToken.None).ConfigureAwait(false))
+                else
                 {
-                    if (_storage is DriveVaultStorage or LocalVaultStorage ||
-                        (await _storage.ListAsync(folder, CancellationToken.None).ConfigureAwait(false)).Any(entry => !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal)))
-                    {
-                        _directories.Forget(path);
-                        throw new StorageConflictException(path, "not empty");
-                    }
-                    await _storage.DeleteAsync(folder, CancellationToken.None).ConfigureAwait(false);
+                    ForgetVersions(ContentsPath(child.NodePath));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await _storage.DeleteAsync(child.NodePath, CancellationToken.None).ConfigureAwait(false);
+                    ForgetRawName(rawId, child.Entry.Name, child.NodePath);
                 }
             }
-            await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
-            _directories.Forget(path);
+            finally { IndexChanged(child.Entry.Path); }
         }
-        else if (await _storage.FindAsync(node, cancellationToken).ConfigureAwait(false) is not null)
+
+        cancellationToken.ThrowIfCancellationRequested();
+        _storage.Forget(folder);
+        if (await _storage.DirectoryExistsAsync(folder, CancellationToken.None).ConfigureAwait(false))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
+            var remaining = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
+            if (remaining.Any(entry => !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal)))
+            {
+                _directories.Forget(logicalPath);
+                throw new StorageConflictException(logicalPath, "not empty");
+            }
+            if (!await _storage.DeleteEmptyDirectoryAsync(folder, "dirid.c9r", CancellationToken.None).ConfigureAwait(false))
+            {
+                if (_storage is DriveVaultStorage or LocalVaultStorage ||
+                    (await _storage.ListAsync(folder, CancellationToken.None).ConfigureAwait(false)).Any(entry => !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal)))
+                {
+                    _directories.Forget(logicalPath);
+                    throw new StorageConflictException(logicalPath, "not empty");
+                }
+                await _storage.DeleteAsync(folder, CancellationToken.None).ConfigureAwait(false);
+            }
         }
-        else throw new FileNotFoundException(Loc.T("保管庫にありません。"), path);
+        var removed = await DeleteDirectoryMarkerNodeAsync(node, rawId).ConfigureAwait(false);
+        ForgetRawName(parentId, name, node);
+        _directories.Forget(logicalPath);
+        if (!removed && await _storage.FindAsync(node, CancellationToken.None).ConfigureAwait(false) is not null)
+            throw new StorageConflictException(logicalPath, "changed");
     }
 
     /// <summary>Renames or moves a file or directory. Only its name entry changes; contents and sub-directories stay where they are.</summary>
@@ -878,11 +1416,11 @@ public sealed partial class NativeVault : IDisposable
     public async Task MoveAsync(string oldPath, string newPath, ChangeBinding binding, CancellationToken cancellationToken = default) =>
         _ = await MoveReturningEntryAsync(oldPath, newPath, binding, returnEntry: false, cancellationToken).ConfigureAwait(false);
 
-    private async Task<StorageEntry?> MoveReturningEntryAsync(string oldPath, string newPath, ChangeBinding binding, bool returnEntry, CancellationToken cancellationToken)
+    private async Task<StorageEntry?> MoveReturningEntryAsync(string oldPath, string newPath, ChangeBinding binding, bool returnEntry, CancellationToken cancellationToken, bool canonicalDestinationOnly = false)
     {
         IndexChanged(oldPath);
         IndexChanged(newPath);
-        try { return await MoveCoreAsync(oldPath, newPath, binding, returnEntry, cancellationToken).ConfigureAwait(false); }
+        try { return await MoveCoreAsync(oldPath, newPath, binding, returnEntry, cancellationToken, canonicalDestinationOnly).ConfigureAwait(false); }
         finally
         {
             // (both places: a resolution under way through either registers nothing it read before the move, contract A)
@@ -900,7 +1438,7 @@ public sealed partial class NativeVault : IDisposable
             if (child.IsDirectory) await CheckMovedDepthAsync(child.Path, depth + 1, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<StorageEntry?> MoveCoreAsync(string oldPath, string newPath, ChangeBinding binding, bool returnEntry, CancellationToken cancellationToken)
+    private async Task<StorageEntry?> MoveCoreAsync(string oldPath, string newPath, ChangeBinding binding, bool returnEntry, CancellationToken cancellationToken, bool canonicalDestinationOnly = false)
     {
         ThrowIfDisposed();
         oldPath = Normalize(oldPath);
@@ -914,16 +1452,25 @@ public sealed partial class NativeVault : IDisposable
         var newChain = await _directories.ChainAsync(newParent, cancellationToken).ConfigureAwait(false) ?? throw new DirectoryNotFoundException(Loc.F("保管庫にフォルダー「{0}」がありません。", newParent));
         var newParentId = await DirectoryForChangeAsync(newParent, cancellationToken).ConfigureAwait(false);
         binding.RequireParent(newParent, newParentId);
-        var source = Node(oldParentId, oldName);
         var target = Node(newParentId, newName);
-        if (await _storage.FindAsync(target.NodePath, cancellationToken).ConfigureAwait(false) is not null) throw new IOException(Loc.F("「{0}」はすでにあります。", newName));
-        var found = await _storage.FindAsync(source.NodePath, cancellationToken).ConfigureAwait(false) ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), oldPath);
+        var destinationOccupied = canonicalDestinationOnly
+            ? await ProbeLiveNodeAsync(target, cancellationToken).ConfigureAwait(false) is not null
+            : await FindLiveNodeAsync(newParentId, newName, cancellationToken).ConfigureAwait(false) is not null;
+        if (destinationOccupied) throw new IOException(Loc.F("「{0}」はすでにあります。", newName));
+        var live = await FindLiveNodeAsync(oldParentId, oldName, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), oldPath);
+        var source = live.Node;
+        var found = live.Entry;
         // A file kept under its full name is a plain .c9r file; long names and directories are folders.
-        var isDirectory = found.IsDirectory && await _storage.FileExistsAsync(In(source.NodePath, "dir.c9r"), cancellationToken).ConfigureAwait(false);
+        var isDirectory = live.IsDirectory;
         if (isDirectory && binding.FilesOnly) throw new StorageConflictException(oldPath, "directory");
         // Into itself by what the directories are, whatever the paths look like: the target's parents must not include it.
-        if (isDirectory && await DirectoryIdAsync(oldPath, cancellationToken).ConfigureAwait(false) is { } movedId && newChain.Contains(movedId))
-            throw new IOException(Loc.F("「{0}」をそのフォルダー自身の中へ移動できません。", oldName));
+        if (isDirectory)
+        {
+            var movedId = await ReadDirectoryIdAsync(live.MarkerPath, cancellationToken).ConfigureAwait(false);
+            if (movedId.Length > 0 && newChain.Contains(movedId))
+                throw new IOException(Loc.F("「{0}」をそのフォルダー自身の中へ移動できません。", oldName));
+        }
         if (isDirectory && DepthOf(newPath) > DepthOf(oldPath))
             await CheckMovedDepthAsync(oldPath, DepthOf(newPath), cancellationToken).ConfigureAwait(false);
         ForgetVersions(ContentsPath(source.NodePath));
@@ -931,7 +1478,9 @@ public sealed partial class NativeVault : IDisposable
         if (!source.Shortened && !target.Shortened)
         {
             // One name entry, renamed or moved in one step (bound to the version chosen and to its replacing, when given).
-            return await MoveStoredAsync(source.NodePath, target.NodePath, isDirectory ? binding with { ExpectedVersion = null } : binding, found, oldPath, returnEntry, cancellationToken).ConfigureAwait(false);
+            var moved = await MoveStoredAsync(source.NodePath, target.NodePath, isDirectory ? binding with { ExpectedVersion = null } : binding, found, oldPath, returnEntry, cancellationToken).ConfigureAwait(false);
+            ForgetRawName(oldParentId, oldName, source.NodePath);
+            return moved;
         }
         // A long name is on one side (a .c9s folder holding name.c9s and the entry's one file). The new entry is made
         // complete before the old one loses anything: first its folder and name, then the one file that makes it an
@@ -955,6 +1504,7 @@ public sealed partial class NativeVault : IDisposable
             if (targetIsFolder) await RemoveUnfinishedAsync(target.NodePath).ConfigureAwait(false);
             throw;
         }
+        ForgetRawName(oldParentId, oldName, source.NodePath);
         // (the old folder: removed only while it holds neither contents.c9r nor dir.c9r, P-07)
         if (source.Shortened || isDirectory)
             await RemoveUnfinishedAsync(source.NodePath).ConfigureAwait(false);
@@ -1021,16 +1571,18 @@ public sealed partial class NativeVault : IDisposable
         try
         {
             // Step 2: Server-side Move or Copy source -> destination (0 bytes transferred; rejects directory if filesOnly).
+            // Check only the canonical NFC destination node when Step 1 just vacated it so a shadowed NFD twin never blocks Step 2.
             var step2Binding = new ChangeBinding(targetParentId, FilesOnly: filesOnly);
+            var canonicalOnly = string.Equals(toSetAside, destination, StringComparison.Ordinal);
             if (move)
-                await MoveAsync(source, destination, step2Binding, cancellationToken).ConfigureAwait(false);
+                _ = await MoveReturningEntryAsync(source, destination, step2Binding, returnEntry: false, cancellationToken, canonicalDestinationOnly: canonicalOnly).ConfigureAwait(false);
             else
-                await CopyAsync(source, destination, step2Binding, cancellationToken).ConfigureAwait(false);
+                await CopyAsync(source, destination, step2Binding, 0, cancellationToken, canonicalDestinationOnly: canonicalOnly).ConfigureAwait(false);
         }
         catch
         {
-            // Roll back Step 1 best-effort so the original file returns to its place.
-            try { await MoveAsync(aside, toSetAside, CancellationToken.None).ConfigureAwait(false); }
+            // Roll back Step 1 best-effort so the original file returns to its place (even if a shadowed NFD twin exists).
+            try { _ = await MoveReturningEntryAsync(aside, toSetAside, ChangeBinding.None, returnEntry: false, CancellationToken.None, canonicalDestinationOnly: true).ConfigureAwait(false); }
             catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
             {
                 Console.Error.WriteLine($"Could not restore set-aside file after failed replace: {rollbackError.GetType().Name}");
@@ -1073,13 +1625,13 @@ public sealed partial class NativeVault : IDisposable
     /// <summary>As <see cref="CopyAsync(string, string, CancellationToken)"/>, into the directory <paramref name="binding"/> names only (contract A).</summary>
     public Task CopyAsync(string sourcePath, string destinationPath, ChangeBinding binding, CancellationToken cancellationToken = default) => CopyAsync(sourcePath, destinationPath, binding, 0, cancellationToken);
 
-    private async Task CopyAsync(string sourcePath, string destinationPath, ChangeBinding binding, int depth, CancellationToken cancellationToken)
+    private async Task CopyAsync(string sourcePath, string destinationPath, ChangeBinding binding, int depth, CancellationToken cancellationToken, bool canonicalDestinationOnly = false)
     {
-        try { await CopyCoreAsync(sourcePath, destinationPath, binding, depth, cancellationToken).ConfigureAwait(false); }
+        try { await CopyCoreAsync(sourcePath, destinationPath, binding, depth, cancellationToken, canonicalDestinationOnly).ConfigureAwait(false); }
         finally { IndexChanged(destinationPath); }
     }
 
-    private async Task CopyCoreAsync(string sourcePath, string destinationPath, ChangeBinding binding, int depth, CancellationToken cancellationToken)
+    private async Task CopyCoreAsync(string sourcePath, string destinationPath, ChangeBinding binding, int depth, CancellationToken cancellationToken, bool canonicalDestinationOnly = false)
     {
         ThrowIfDisposed();
         sourcePath = Normalize(sourcePath);
@@ -1093,14 +1645,19 @@ public sealed partial class NativeVault : IDisposable
         var destinationChain = await _directories.ChainAsync(destinationParent, cancellationToken).ConfigureAwait(false) ?? throw new DirectoryNotFoundException(Loc.F("保管庫にフォルダー「{0}」がありません。", destinationParent));
         var destinationParentId = await DirectoryForChangeAsync(destinationParent, cancellationToken).ConfigureAwait(false);
         binding.RequireParent(destinationParent, destinationParentId);
-        var source = Node(sourceParentId, sourceName);
         var target = Node(destinationParentId, destinationName);
-        if (await _storage.FindAsync(target.NodePath, cancellationToken).ConfigureAwait(false) is not null) throw new IOException(Loc.F("「{0}」はすでにあります。", destinationName));
-        var found = await _storage.FindAsync(source.NodePath, cancellationToken).ConfigureAwait(false) ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), sourcePath);
-        if (found.IsDirectory && await _storage.FileExistsAsync(In(source.NodePath, "dir.c9r"), cancellationToken).ConfigureAwait(false))
+        var destinationOccupied = canonicalDestinationOnly
+            ? await ProbeLiveNodeAsync(target, cancellationToken).ConfigureAwait(false) is not null
+            : await FindLiveNodeAsync(destinationParentId, destinationName, cancellationToken).ConfigureAwait(false) is not null;
+        if (destinationOccupied) throw new IOException(Loc.F("「{0}」はすでにあります。", destinationName));
+        var live = await FindLiveNodeAsync(sourceParentId, sourceName, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), sourcePath);
+        var source = live.Node;
+        if (live.IsDirectory)
         {
             if (binding.FilesOnly) throw new StorageConflictException(sourcePath, "directory");
-            if (await DirectoryIdAsync(sourcePath, cancellationToken).ConfigureAwait(false) is { } copiedId && destinationChain.Contains(copiedId))
+            var copiedId = await ReadDirectoryIdAsync(live.MarkerPath, cancellationToken).ConfigureAwait(false);
+            if (copiedId.Length > 0 && destinationChain.Contains(copiedId))
                 throw new IOException(Loc.F("「{0}」をそのフォルダー自身の中へコピーできません。", sourceName));
             // (listed before the copy is made: the new directory is never among what is copied. A listing that could
             // not read one of its entries fails here: the copy is never made without it.)
@@ -1145,6 +1702,7 @@ public sealed partial class NativeVault : IDisposable
         foreach (var key in _keys.Values) Retire(key);
         _keys.Clear();
         _nodes.Clear();
+        _rawNames.Clear();
         _directories.Forget("");
         _storage.Dispose();
     }

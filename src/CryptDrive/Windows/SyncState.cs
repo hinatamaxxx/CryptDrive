@@ -446,6 +446,8 @@ internal sealed class SyncState : IDisposable
         _pendingOps.Clear();
     }
 
+    internal static AsyncLocal<Func<string, byte[], byte[]?>?> ReadDiskForTesting { get; } = new();
+
     private static bool TryReadDisk(string file, out Dictionary<string, SyncBaseline> baselines, out Dictionary<string, KeptCopy> copies, out bool permanent)
     {
         baselines = new Dictionary<string, SyncBaseline>(StringComparer.OrdinalIgnoreCase);
@@ -454,7 +456,7 @@ internal sealed class SyncState : IDisposable
         byte[]? content = null;
         try
         {
-            content = DurableFile.Read(file, Entropy);
+            content = ReadDiskForTesting.Value is { } readForTesting ? readForTesting(file, Entropy) : DurableFile.Read(file, Entropy);
             if (content is null) return true;
             var payload = JsonSerializer.Deserialize<Payload>(content) ?? throw new JsonException("Empty sync state payload.");
             if (payload.Baselines is not null)
@@ -484,7 +486,7 @@ internal sealed class SyncState : IDisposable
 
     private static bool IsCorruptPayload(string file, CryptographicException error)
     {
-        if (error.HResult is 0x0000000D or unchecked((int)0x8007000D)) return true;
+        if (error.HResult is 0x0000000D or unchecked((int)0x8007000D) or 0x00000057 or unchecked((int)0x80070057)) return true;
         try { return new FileInfo(file) is { Exists: true, Length: 0 }; }
         catch (Exception io) when (io is IOException or UnauthorizedAccessException) { return false; }
     }

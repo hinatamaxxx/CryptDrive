@@ -29,7 +29,10 @@ public sealed partial class NativeVault
     private readonly DirectoryTable _directories;
 
     /// <summary>Encrypted names made before (a name's encryption is the same every time), so a look-up does not encrypt its path again.</summary>
-    private readonly ConcurrentDictionary<(string ParentId, string Name), (string NodePath, string EncryptedName, bool Shortened)> _nodes = new();
+    private readonly ConcurrentDictionary<(string ParentId, string Name, bool Raw), (string NodePath, string EncryptedName, bool Shortened)> _nodes = new();
+
+    /// <summary>Non-NFC, non-pure-NFD decrypted raw names (mixed NFC+NFD or CJK compatibility) learned from listings and index loads.</summary>
+    private readonly ConcurrentDictionary<(string ParentId, string NfcName), string> _rawNames = new();
 
     private sealed class DirectoryTable(NativeVault vault)
     {
@@ -121,9 +124,10 @@ public sealed partial class NativeVault
                 var parentId = chain[^1];
                 var parentPath = current;
                 current = VaultStorage.Combine(current, part);
-                var node = vault.Node(parentId, part).NodePath;
-                var marker = In(node, "dir.c9r");
-                if (!await vault._storage.FileExistsAsync(marker, cancellationToken).ConfigureAwait(false)) return (null, found, current);
+                var liveDir = await vault.FindLiveDirectoryNodeAsync(parentId, part, cancellationToken).ConfigureAwait(false);
+                if (liveDir is null) return (null, found, current);
+                var node = liveDir.Value.Node.NodePath;
+                var marker = liveDir.Value.MarkerPath;
                 // Two PCs made a directory of this name at the same moment: each keeps its own contents, under a name of its own.
                 if (vault._storage.Rivals(marker) is { Count: > 0 } rivals) await vault.NameRivalDirectoriesAsync(parentPath, parentId, part, node, rivals, cancellationToken).ConfigureAwait(false);
                 var id = Encoding.UTF8.GetString(await vault._storage.ReadSmallAsync(marker, cancellationToken).ConfigureAwait(false)).Trim();
@@ -314,7 +318,7 @@ public sealed partial class NativeVault
         _directories.Forget(path);
         if (path.Length == 0) return;
         var (parent, name) = Split(path);
-        if ((await _directories.ChainAsync(parent, cancellationToken).ConfigureAwait(false))?[^1] is { } parentId) _storage.Forget(Node(parentId, name).NodePath);
+        if ((await _directories.ChainAsync(parent, cancellationToken).ConfigureAwait(false))?[^1] is { } parentId) ForgetNode(parentId, name);
     }
 
     /// <summary>
@@ -381,8 +385,9 @@ public sealed partial class NativeVault
     /// both directories and everything in them stay reachable. Nothing is thrown away. A failure is only logged (the
     /// next look tries again).
     /// </summary>
-    private async Task NameRivalDirectoriesAsync(string parentPath, string parentId, string name, string node, IReadOnlyList<StorageEntry> rivals, CancellationToken cancellationToken)
+    private async Task<List<(string Name, string NodePath)>> NameRivalDirectoriesAsync(string parentPath, string parentId, string name, string node, IReadOnlyList<StorageEntry> rivals, CancellationToken cancellationToken)
     {
+        var named = new List<(string Name, string NodePath)>();
         foreach (var rival in rivals.Where(rival => !rival.IsDirectory))
         {
             var target = Node(parentId, name);
@@ -394,14 +399,15 @@ public sealed partial class NativeVault
                 {
                     fresh = Numbered(name, number);
                     target = Node(parentId, fresh);
-                    _storage.Forget(target.NodePath);
-                    free = await _storage.FindAsync(target.NodePath, cancellationToken).ConfigureAwait(false) is null;
+                    ForgetNode(parentId, fresh);
+                    free = await FindLiveNodeAsync(parentId, fresh, cancellationToken).ConfigureAwait(false) is null;
                 }
                 if (!free) continue;
                 await _storage.CreateDirectoryAsync(target.NodePath, cancellationToken).ConfigureAwait(false);
                 if (target.Shortened) await _storage.WriteAllBytesAsync(In(target.NodePath, "name.c9s"), Encoding.UTF8.GetBytes(target.EncryptedName), cancellationToken).ConfigureAwait(false);
                 await _storage.MoveAsync(In(node, rival.Name), In(target.NodePath, "dir.c9r"), cancellationToken).ConfigureAwait(false);
                 IndexChanged(VaultStorage.Combine(parentPath, fresh));
+                named.Add((fresh, target.NodePath));
                 Console.Error.WriteLine("Two directories of one name were found in the vault: the second was given a name of its own.");
             }
             catch (Exception error) when (error is IOException or HttpRequestException or UnauthorizedAccessException)
@@ -409,6 +415,7 @@ public sealed partial class NativeVault
                 Console.Error.WriteLine($"A second directory of one name could not be given a name of its own yet: {error.GetType().Name}");
             }
         }
+        return named;
     }
 }
 

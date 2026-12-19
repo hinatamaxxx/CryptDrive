@@ -700,7 +700,7 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
                 if (length >= 0 && output.Length != length) throw new IOException("Unexpected ciphertext length.");
             }
             finally { await output.DisposeAsync().ConfigureAwait(false); }
-            if (modifiedUtc is { } modified) File.SetLastWriteTimeUtc(temporary, modified);
+            if (modifiedUtc is { } modified) TrySetLastWriteTimeUtc(temporary, modified);
             if (free)
             {
                 try
@@ -767,7 +767,7 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
             if (change is StorageMutation.SetModifiedTime touch)
             {
                 if (directory) return new MutationResult(MutationOutcome.Conflict, Detail: "directory");
-                File.SetLastWriteTimeUtc(handle, touch.ModifiedUtc.ToUniversalTime());
+                TrySetLastWriteTimeUtc(handle, touch.ModifiedUtc.ToUniversalTime());
             }
             else if (change is not StorageMutation.Move) return MutationResult.Unsupported;
         }
@@ -845,8 +845,25 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
         if (!File.Exists(from)) throw new FileNotFoundException(Loc.T("保管庫にありません。"), sourcePath);
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         File.Copy(from, to, overwrite: false);
-        File.SetLastWriteTimeUtc(to, File.GetLastWriteTimeUtc(from));
+        TrySetLastWriteTimeUtc(to, File.GetLastWriteTimeUtc(from));
         return Task.CompletedTask;
+    }
+
+    private static readonly DateTime MinWin32FileTimeUtc = new(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime MaxWin32FileTimeUtc = new(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc);
+
+    private static void TrySetLastWriteTimeUtc(string path, DateTime modifiedUtc)
+    {
+        if (modifiedUtc < MinWin32FileTimeUtc || modifiedUtc > MaxWin32FileTimeUtc) return;
+        try { File.SetLastWriteTimeUtc(path, modifiedUtc); }
+        catch (ArgumentOutOfRangeException) { }
+    }
+
+    private static void TrySetLastWriteTimeUtc(Microsoft.Win32.SafeHandles.SafeFileHandle handle, DateTime modifiedUtc)
+    {
+        if (modifiedUtc < MinWin32FileTimeUtc || modifiedUtc > MaxWin32FileTimeUtc) return;
+        try { File.SetLastWriteTimeUtc(handle, modifiedUtc); }
+        catch (ArgumentOutOfRangeException) { }
     }
 
     public void Dispose() { }

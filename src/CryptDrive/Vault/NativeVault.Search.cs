@@ -58,7 +58,7 @@ public sealed partial class NativeVault
     /// sizes of the encrypted files it was read from (the same again: taken over without reading or decrypting).
     /// </summary>
     private sealed record IndexNode(string CipherName, string Name, bool IsDirectory, long Size, long ModifiedTicks, string? DirectoryId,
-        long StampTicks, long StampSize, long NameStampTicks, long NameStampSize);
+        long StampTicks, long StampSize, long NameStampTicks, long NameStampSize, string? RawName = null);
 
     /// <summary>A cleartext folder of the index: its id and its entries.</summary>
     private sealed record IndexFolder(string Path, string DirectoryId, IndexNode[] Nodes);
@@ -378,10 +378,11 @@ public sealed partial class NativeVault
             {
                 var (path, id) = level[index];
                 var before = work.GetValueOrDefault(path);
-                work[path] = new IndexFolder(path, id, [.. nodes[index]]);
+                var folderNodes = DeduplicateIndexNodes(id, nodes[index]);
+                work[path] = new IndexFolder(path, id, folderNodes);
                 reached.Add(path);
                 var folders = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var node in nodes[index].Where(node => node is { IsDirectory: true, DirectoryId: not null }))
+                foreach (var node in folderNodes.Where(node => node is { IsDirectory: true, DirectoryId: not null }))
                 {
                     var child = VaultStorage.Combine(path, node.Name);
                     folders[child] = node.DirectoryId!;
@@ -403,6 +404,56 @@ public sealed partial class NativeVault
         }
         if (full)
             foreach (var path in work.Keys.Where(path => !reached.Contains(path)).ToArray()) work.Remove(path);
+    }
+
+    /// <summary>
+    /// Deduplicates index entries that normalize to the same NFC name using the exact same priority order as
+    /// <see cref="FindLiveNodeAsync"/> and <see cref="EntriesAsync"/> (canonical NFC &gt; pure FormD NFD &gt;
+    /// mixed/compatibility forms ordered by <see cref="StringComparer.Ordinal"/>) and remembers only the winning raw name.
+    /// </summary>
+    private IndexNode[] DeduplicateIndexNodes(string folderId, List<IndexNode> list)
+    {
+        if (list.Count == 0) return [];
+        var chosen = new Dictionary<string, IndexNode>(list.Count, StringComparer.Ordinal);
+        foreach (var node in list)
+        {
+            if (!chosen.TryGetValue(node.Name, out var existing) || IndexNodeBeats(folderId, node, existing))
+                chosen[node.Name] = node;
+        }
+        foreach (var winner in chosen.Values)
+            if (winner.RawName is { } raw) RememberRawName(folderId, winner.Name, raw);
+        return [.. chosen.Values];
+    }
+
+    private bool IndexNodeBeats(string folderId, IndexNode candidate, IndexNode current)
+    {
+        var (candRank, candKey) = IndexNodeOrderKey(folderId, candidate);
+        var (currRank, currKey) = IndexNodeOrderKey(folderId, current);
+        return candRank != currRank
+            ? candRank < currRank
+            : StringComparer.Ordinal.Compare(candKey, currKey) < 0;
+    }
+
+    private (int Rank, string TieKey) IndexNodeOrderKey(string folderId, IndexNode node)
+    {
+        if (node.RawName is { } raw)
+            return (RawNameRank(node.Name, raw), raw);
+        var canonicalCipher = VaultStorage.Name(Node(folderId, node.Name).NodePath);
+        if (string.Equals(node.CipherName, canonicalCipher, StringComparison.Ordinal))
+            return (0, node.Name);
+        if (AlternateNfdName(node.Name) is { } nfd &&
+            string.Equals(node.CipherName, VaultStorage.Name(Node(folderId, nfd, raw: true).NodePath), StringComparison.Ordinal))
+            return (1, nfd);
+        if (node.CipherName.EndsWith(".c9r", StringComparison.OrdinalIgnoreCase) && node.CipherName.Length > 4)
+        {
+            try
+            {
+                var decrypted = _format.DecryptName(node.CipherName[..^4], folderId);
+                return (RawNameRank(node.Name, decrypted), decrypted);
+            }
+            catch (Exception error) when (IsNotAnEntry(error) || error is ObjectDisposedException) { }
+        }
+        return (2, node.CipherName);
     }
 
     private static void RemoveIndexed(Dictionary<string, IndexFolder> work, string folder)
@@ -440,7 +491,8 @@ public sealed partial class NativeVault
                 (nameTicks, nameSize) = (nameFile.ModifiedUtc.Ticks, nameFile.Size);
                 (stampTicks, stampSize) = (payload.ModifiedUtc.Ticks, payload.Size);
                 if (known is not null && known.NameStampTicks == nameTicks && known.NameStampSize == nameSize && known.StampTicks == stampTicks && known.StampSize == stampSize
-                    && known.IsDirectory == (contents is null)) return known;
+                    && known.IsDirectory == (contents is null)
+                    && (known.RawName is not null || Ascii.IsValid(known.Name))) return known;
                 encrypted = Encoding.UTF8.GetString(await _storage.ReadSmallAsync(In(node, "name.c9s"), token).ConfigureAwait(false)).Trim();
                 if (!encrypted.EndsWith(".c9r", StringComparison.Ordinal) || encrypted.Length <= 4 ||
                     !string.Equals(CryptomatorFormat.ShortenedName(encrypted), item.Name, StringComparison.Ordinal)) return null;
@@ -471,9 +523,11 @@ public sealed partial class NativeVault
             }
             else return null;
             if (encrypted.Length <= 4) return null;
-            var name = _format.DecryptName(encrypted[..^4], folderId);
-            if (!IsSafeName(name)) return null;
-            return new IndexNode(item.Name, name, isDirectory, size, modified.Ticks, directoryId, stampTicks, stampSize, nameTicks, nameSize);
+            var rawName = _format.DecryptName(encrypted[..^4], folderId);
+            if (!IsSafeName(rawName)) return null;
+            var name = rawName.IsNormalized(NormalizationForm.FormC) ? rawName : rawName.Normalize(NormalizationForm.FormC);
+            if (!ReferenceEquals(name, rawName) && !IsSafeName(name)) return null;
+            return new IndexNode(item.Name, name, isDirectory, size, modified.Ticks, directoryId, stampTicks, stampSize, nameTicks, nameSize, rawName);
         }
         // (what is no entry is left out; what could not be read just now fails the refresh, which is then run again: see IsNotAnEntry)
         catch (Exception error) when (IsNotAnEntry(error)) { return null; }
@@ -562,7 +616,7 @@ public sealed partial class NativeVault
                 foreach (var node in folder.Nodes)
                 {
                     writer.Write(node.CipherName);
-                    writer.Write(node.Name);
+                    writer.Write(node.RawName ?? node.Name);
                     writer.Write((byte)((node.IsDirectory ? 1 : 0) | (node.DirectoryId is null ? 0 : 2)));
                     writer.Write(node.Size);
                     writer.Write(node.ModifiedTicks);
@@ -579,7 +633,7 @@ public sealed partial class NativeVault
         return plain;
     }
 
-    private static Dictionary<string, IndexFolder> DeserializeIndex(byte[] plain)
+    private Dictionary<string, IndexFolder> DeserializeIndex(byte[] plain)
     {
         using var reader = new BinaryReader(new MemoryStream(plain, writable: false), Encoding.UTF8);
         var count = reader.ReadInt32();
@@ -593,12 +647,36 @@ public sealed partial class NativeVault
             for (var at = 0; at < nodes.Length; at++)
             {
                 var cipherName = reader.ReadString();
-                var name = reader.ReadString();
+                var rawName = reader.ReadString();
+                var name = rawName.IsNormalized(NormalizationForm.FormC) ? rawName : rawName.Normalize(NormalizationForm.FormC);
+                string? resolvedRaw = null;
+                if (!string.Equals(rawName, name, StringComparison.Ordinal) && IsSafeName(rawName) && IsSafeName(name))
+                {
+                    resolvedRaw = rawName;
+                    RememberRawName(id, name, rawName);
+                }
+                else if (cipherName.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase) && IsSafeName(rawName))
+                {
+                    resolvedRaw = rawName;
+                }
+                else if (!Ascii.IsValid(name) && cipherName.EndsWith(".c9r", StringComparison.OrdinalIgnoreCase) && cipherName.Length > 4)
+                {
+                    try
+                    {
+                        var decrypted = _format.DecryptName(cipherName[..^4], id);
+                        if (IsSafeName(decrypted) && string.Equals(Normalize(decrypted), name, StringComparison.Ordinal))
+                        {
+                            resolvedRaw = decrypted;
+                            RememberRawName(id, name, decrypted);
+                        }
+                    }
+                    catch (Exception error) when (IsNotAnEntry(error) || error is ObjectDisposedException) { }
+                }
                 var flags = reader.ReadByte();
                 var size = reader.ReadInt64();
                 var modified = reader.ReadInt64();
                 var directoryId = (flags & 2) != 0 ? reader.ReadString() : null;
-                nodes[at] = new IndexNode(cipherName, name, (flags & 1) != 0, size, modified, directoryId, reader.ReadInt64(), reader.ReadInt64(), reader.ReadInt64(), reader.ReadInt64());
+                nodes[at] = new IndexNode(cipherName, name, (flags & 1) != 0, size, modified, directoryId, reader.ReadInt64(), reader.ReadInt64(), reader.ReadInt64(), reader.ReadInt64(), resolvedRaw);
             }
             index[path] = new IndexFolder(path, id, nodes);
         }

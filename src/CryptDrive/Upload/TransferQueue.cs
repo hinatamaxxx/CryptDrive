@@ -799,20 +799,23 @@ public sealed class TransferQueue
             }
             if (quotaAccount is not null && files.Count > 0)
             {
-                var requiredCipher = files.Sum(item =>
+                var requiredCipher = 0L;
+                foreach (var item in files)
                 {
                     if (policy == ExistingFilePolicy.Skip
                         && listed.TryGetValue(CryptDrive.Vault.VaultStorage.Parent(item.Target), out var dirEntries)
                         && dirEntries.ContainsKey(NormalizeName(CryptDrive.Vault.VaultStorage.Name(item.Target))))
-                        return 0L;
-                    return FreeSpaceChecks.CiphertextSize(Math.Max(0L, LengthOrZero(item.Source)));
-                });
+                        continue;
+                    requiredCipher = SaturatingAdd(requiredCipher, FreeSpaceChecks.CiphertextSize(Math.Max(0L, LengthOrZero(item.Source))));
+                }
                 if (await DriveSpace.InsufficientSpaceAsync(quotaAccount, requiredCipher, token) is { } availDrive)
                     throw new IOException(Loc.F("アップロード先の Google ドライブの空き容量が不足しています（必要: 約 {0}、空き: {1}）。",
                         FileSizes.Short(requiredCipher), FileSizes.Short(availDrive)));
             }
             var foldersOnly = files.Count == 0 && folders.Count > 0;
-            var total = foldersOnly ? 0L : Math.Max(1, files.Sum(item => item.Source.Length));
+            var totalBytes = 0L;
+            foreach (var item in files) totalBytes = SaturatingAdd(totalBytes, Math.Max(0L, LengthOrZero(item.Source)));
+            var total = foldersOnly ? 0L : Math.Max(1L, totalBytes);
             long copied = 0;
             long sentBytes = 0;
             var filesDone = 0;
@@ -843,7 +846,7 @@ public sealed class TransferQueue
                             estimate.Sample(activeElapsed, sentBytes);
                         }
                     }
-                    Report(job, new TransferProgress(file, copied, total, estimate.BytesPerSecond, estimate.Remaining(total - copied), Volatile.Read(ref filesDone), itemsTotal), doing);
+                    Report(job, new TransferProgress(file, copied, total, estimate.BytesPerSecond, estimate.Remaining(Math.Max(0L, total - copied)), Volatile.Read(ref filesDone), itemsTotal), doing);
                 }
             }
             async ValueTask<Explorer.DirectoryKey?> EnsureFolderKeyAsync(string folder)
@@ -942,7 +945,7 @@ public sealed class TransferQueue
                     {
                         if (policy == ExistingFilePolicy.Skip)
                         {
-                            copied += length;
+                            copied = SaturatingAdd(copied, length);
                             filesDone++;
                             skipped = true;
                             continue;
@@ -1001,14 +1004,14 @@ public sealed class TransferQueue
                             landed = createOnly
                                 ? await fileSystem.WriteConfirmedCreateOnlyAsync(destinationPath, uploadSource, into, token, read =>
                                 {
-                                    copied = before + read;
-                                    sentBytes = beforeSent + read;
+                                    copied = SaturatingAdd(before, read);
+                                    sentBytes = SaturatingAdd(beforeSent, read);
                                     if (DateTime.UtcNow - lastReport >= TimeSpan.FromMilliseconds(200)) Progress(shown);
                                 })
                                 : await fileSystem.WriteConfirmedAsync(destinationPath, uploadSource, into, token, read =>
                                 {
-                                    copied = before + read;
-                                    sentBytes = beforeSent + read;
+                                    copied = SaturatingAdd(before, read);
+                                    sentBytes = SaturatingAdd(beforeSent, read);
                                     if (DateTime.UtcNow - lastReport >= TimeSpan.FromMilliseconds(200)) Progress(shown);
                                 });
                             // (the receipt of a file cut here, contract E: made from what the sending itself read (the file's and
@@ -1018,8 +1021,8 @@ public sealed class TransferQueue
                             if (landed is { ObjectId: not null, Version: not null } &&
                                 hashed is not null && hashed.Opened is { } opened && hashed.Sent is { } sentContent)
                                 sent.Add(LocalCleanup.Verified.FromSend(opened, sentContent.Sha256, sentContent.Count));
-                            copied = before + length;
-                            sentBytes = beforeSent + length;
+                            copied = SaturatingAdd(before, length);
+                            sentBytes = SaturatingAdd(beforeSent, length);
                             break;
                         }
                         catch (CryptDrive.Vault.StorageConflictException) when (createOnly)
@@ -1030,7 +1033,7 @@ public sealed class TransferQueue
                             folderEntries[conflictedLeaf] = new Explorer.VaultFsItem(destinationPath, conflictedLeaf, false, 0, DateTime.UtcNow);
                             if (policy == ExistingFilePolicy.Skip && !claimedByJob)
                             {
-                                copied += length;
+                                copied = SaturatingAdd(copied, length);
                                 filesDone++;
                                 skipped = true;
                                 skipOnConflict = true;
@@ -1135,7 +1138,7 @@ public sealed class TransferQueue
             {
                 if (source.LocalPath is { } localFile && IsFileLink(localFile)) continue;
                 fileCount++;
-                totalBytes += Math.Max(0L, LengthOrZero(source));
+                totalBytes = SaturatingAdd(totalBytes, Math.Max(0L, LengthOrZero(source)));
                 continue;
             }
             if (source.LocalPath is { } localDir && IsDirectoryLink(localDir)) continue;
@@ -1404,11 +1407,18 @@ public sealed class TransferQueue
             async Task Collect(Explorer.VaultFsItem item, string local, int depth)
             {
                 token.ThrowIfCancellationRequested();
+                if (!item.IsDirectory) { taken.Add(local); files.Add((item, local)); return; }
+                if (depth >= CryptDrive.Vault.NativeVault.MaxDepth) { taken.Add(local); folders.Add(local); return; }
+                IReadOnlyList<Explorer.VaultFsItem> children;
+                try { children = await fileSystem.ListAsync(item.Path, token); }
+                catch (DirectoryNotFoundException error) when (depth > 0)
+                {
+                    Console.Error.WriteLine($"Skipping unresolvable folder during SaveToPc: {Windows.AppLog.Describe(error)}");
+                    return;
+                }
                 taken.Add(local);
-                if (!item.IsDirectory) { files.Add((item, local)); return; }
                 folders.Add(local);
-                if (depth >= CryptDrive.Vault.NativeVault.MaxDepth) return;
-                foreach (var child in await fileSystem.ListAsync(item.Path, token))
+                foreach (var child in children)
                     // (two names of a vault folder that differ by case only are one name on this PC: the second gets " (2)")
                     if (CryptDrive.Vault.NativeVault.IsSafeName(child.Name)) await Collect(child, FreeLocalName(local, child.Name, taken, child.IsDirectory), depth + 1);
             }
@@ -1421,10 +1431,12 @@ public sealed class TransferQueue
                 saved.Add((local, item.IsDirectory));
                 await Collect(item, local, 0);
             }
-            var requiredBytes = files.Sum(file => Math.Max(0L, file.Item.Size));
+            var requiredBytes = 0L;
+            foreach (var file in files)
+                requiredBytes = SaturatingAdd(requiredBytes, Math.Max(0L, file.Item.Size));
             if (requiredBytes > 0 && FreeSpaceChecks.TryGetAvailableFreeSpace(localFolder) is { } free && requiredBytes > free)
                 throw new IOException(Loc.F("保存先のドライブの空き容量が不足しています（必要: {0}、空き: {1}）。", FileSizes.Short(requiredBytes), FileSizes.Short(free)));
-            var total = Math.Max(1, files.Sum(file => file.Item.Size));
+            var total = Math.Max(1L, requiredBytes);
             long done = 0;
             var filesDone = 0;
             var estimate = new TransferEstimate();
@@ -1446,11 +1458,12 @@ public sealed class TransferQueue
                 // or failed leaves no half file.
                 var partial = PartialPath(local);
                 var made = false;
+                long written = 0;
                 try
                 {
                     var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20, useAsync: true);
                     made = true;
-                    long written = 0, expected;
+                    long expected;
                     await using (output)
                     // (the version listed, contract C: another one there now is no save of what was chosen)
                     await using (var input = await fileSystem.OpenReadAsync(item.Path, item.Version, token))
@@ -1467,7 +1480,7 @@ public sealed class TransferQueue
                                 var read = await input.ReadAsync(buffer, token);
                                 if (read == 0) break;
                                 await output.WriteAsync(buffer.AsMemory(0, read), token);
-                                done += read;
+                                done = SaturatingAdd(done, read);
                                 written += read;
                                 if (DateTime.UtcNow - lastReport < TimeSpan.FromMilliseconds(200)) continue;
                                 lastReport = DateTime.UtcNow;
@@ -1481,7 +1494,7 @@ public sealed class TransferQueue
                                 {
                                     estimate.Sample(activeElapsed, done);
                                 }
-                                Report(job, new TransferProgress(item.Name, done, total, estimate.BytesPerSecond, estimate.Remaining(total - done), filesDone, files.Count), Loc.T("復号してPCへ保存中"));
+                                Report(job, new TransferProgress(item.Name, done, total, estimate.BytesPerSecond, estimate.Remaining(Math.Max(0L, total - done)), filesDone, files.Count), Loc.T("復号してPCへ保存中"));
                             }
                         }
                         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(buffer); }
@@ -1501,7 +1514,7 @@ public sealed class TransferQueue
                     }
                 }
                 finally { if (made && File.Exists(partial)) File.Delete(partial); }
-                done = before + item.Size;
+                done = SaturatingAdd(before, Math.Max(Math.Max(0L, item.Size), written));
                 filesDone++;
             }
             foreach (var (local, isDirectory) in saved) job.Made(local, isDirectory);
@@ -1687,7 +1700,9 @@ public sealed class TransferQueue
                 if (!files.Any(file => string.Equals(Path.GetFileName(file), "vault.cryptomator", StringComparison.OrdinalIgnoreCase) &&
                                        string.Equals(Path.GetDirectoryName(Path.GetFullPath(file)), Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)))
                     throw new IOException(Loc.F("移行元の保管庫が見つかりません（{0}）。外付けドライブが外れていないか、フォルダーが移動・削除されていないかを確かめてから、もう一度お試しください。", source));
-                var total = Math.Max(1, files.Sum(file => new FileInfo(file).Length));
+                var migrateTotalBytes = 0L;
+                foreach (var file in files) migrateTotalBytes = SaturatingAdd(migrateTotalBytes, Math.Max(0L, new FileInfo(file).Length));
+                var total = Math.Max(1L, migrateTotalBytes);
                 // (a directory of the vault with nothing in it yet is a folder all the same: a vault without them opens with folders missing)
                 foreach (var empty in emptyFolders)
                 {
@@ -1914,6 +1929,9 @@ public sealed class TransferQueue
         if (_dispatcher.HasShutdownStarted) return;
         _dispatcher.BeginInvoke(action);
     }
+
+    private static long SaturatingAdd(long total, long add) =>
+        add <= 0 ? total : add >= long.MaxValue - total ? long.MaxValue : total + add;
 
     /// <summary>
     /// What must be done on the window's thread before a job is said to have ended (its last state, its line in the

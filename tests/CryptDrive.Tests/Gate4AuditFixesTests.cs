@@ -113,25 +113,33 @@ public sealed class Gate4AuditFixesTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         var file = Path.Combine(_root, "transient-dpapi.sync");
-        File.WriteAllBytes(file, [1, 2, 3, 4, 5]); // Triggers CryptographicException on DPAPI Unprotect
-
-        using var state = new SyncState(file, "v-f3");
-        Assert.Equal(RecordRead.Unread, state.State);
-        state.SetBaseline("added.txt", new SyncBaseline("v-f3", "o2", "r2", "BB", 2, "id-2"));
-        Assert.Equal([1, 2, 3, 4, 5], File.ReadAllBytes(file)); // Untouched while unreadable
-        Assert.True(state.PendingCount > 0); // Queued as transient overlay, NOT discarded as permanently corrupt
-
-        // Replace with a valid DPAPI-sealed file (simulating DPAPI key becoming available again)
-        var seedFile = Path.Combine(_root, "seed-dpapi.sync");
-        using (var seed = new SyncState(seedFile, "v-f3"))
+        using (var seed = new SyncState(file, "v-f3"))
             seed.SetBaseline("existing.txt", new SyncBaseline("v-f3", "o1", "r1", "AA", 1, "id-1"));
-        File.Copy(seedFile, file, overwrite: true);
+        var originalBytes = File.ReadAllBytes(file);
 
-        state.Flush();
-        Assert.Equal(RecordRead.Read, state.State);
-        Assert.Equal(0, state.PendingCount);
-        Assert.Equal("AA", state.GetBaseline("existing.txt")?.PlainSha256);
-        Assert.Equal("BB", state.GetBaseline("added.txt")?.PlainSha256);
+        // Simulate a transient DPAPI failure (NTE_BAD_KEY_STATE 0x8009000B, not a corrupt/truncated payload).
+        SyncState.ReadDiskForTesting.Value = (_, _) => throw new System.Security.Cryptography.CryptographicException("Key not valid for use in specified state.") { HResult = unchecked((int)0x8009000B) };
+        try
+        {
+            using var state = new SyncState(file, "v-f3");
+            Assert.Equal(RecordRead.Unread, state.State);
+            state.SetBaseline("added.txt", new SyncBaseline("v-f3", "o2", "r2", "BB", 2, "id-2"));
+            Assert.Equal(originalBytes, File.ReadAllBytes(file)); // Untouched while unreadable
+            Assert.True(state.PendingCount > 0); // Queued as transient overlay, NOT discarded as permanently corrupt
+
+            // DPAPI key becomes available again.
+            SyncState.ReadDiskForTesting.Value = null;
+
+            state.Flush();
+            Assert.Equal(RecordRead.Read, state.State);
+            Assert.Equal(0, state.PendingCount);
+            Assert.Equal("AA", state.GetBaseline("existing.txt")?.PlainSha256);
+            Assert.Equal("BB", state.GetBaseline("added.txt")?.PlainSha256);
+        }
+        finally
+        {
+            SyncState.ReadDiskForTesting.Value = null;
+        }
     }
 
     [Fact]

@@ -498,14 +498,15 @@ public sealed class ExplorerDeleteOpenSafetyTests : IDisposable
             var existsCall = Assert.Single(atomicStorage.DirectoryExistsCalls);
             Assert.False(existsCall.Token.CanBeCanceled);
 
-            // Expect 2 DeleteAsync calls (child file .c9r and folder node .c9r) plus 1 safe DeleteEmptyDirectoryAsync (cipher folder d/... with "dirid.c9r"), all with CancellationToken.None.
-            Assert.Equal(2, atomicStorage.DeleteCalls.Count);
-            Assert.All(atomicStorage.DeleteCalls, c => Assert.False(c.Token.CanBeCanceled));
-            var emptyDirCall = Assert.Single(atomicStorage.DeleteEmptyDirectoryCalls);
-            Assert.False(emptyDirCall.Token.CanBeCanceled);
-            Assert.Equal(existsCall.Path, emptyDirCall.Path);
-            Assert.Equal("dirid.c9r", emptyDirCall.AllowedFile);
-            Assert.EndsWith(".c9r", atomicStorage.DeleteCalls[1].Path, StringComparison.Ordinal);
+            // Expect 1 DeleteAsync call (child file .c9r), MutateAsync deleting dir.c9r, plus 2 safe DeleteEmptyDirectoryAsync calls (cipher folder d/... with "dirid.c9r" and empty folder node .c9r with null allowedFile), all with CancellationToken.None.
+            var childDelete = Assert.Single(atomicStorage.DeleteCalls);
+            Assert.False(childDelete.Token.CanBeCanceled);
+            Assert.Equal(2, atomicStorage.DeleteEmptyDirectoryCalls.Count);
+            Assert.All(atomicStorage.DeleteEmptyDirectoryCalls, c => Assert.False(c.Token.CanBeCanceled));
+            Assert.Equal(existsCall.Path, atomicStorage.DeleteEmptyDirectoryCalls[0].Path);
+            Assert.Equal("dirid.c9r", atomicStorage.DeleteEmptyDirectoryCalls[0].AllowedFile);
+            Assert.EndsWith(".c9r", atomicStorage.DeleteEmptyDirectoryCalls[1].Path, StringComparison.Ordinal);
+            Assert.Null(atomicStorage.DeleteEmptyDirectoryCalls[1].AllowedFile);
         }
 
         using (var fresh = new NativeVault(atomicDir, atomicKey))

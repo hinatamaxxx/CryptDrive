@@ -150,6 +150,65 @@ public interface IVaultFileSystem : IAsyncDisposable
         Task.FromResult(false);
 
     /// <summary>
+    /// Collects the upfront physical delete plan (files + post-order subdirectories + root) for
+    /// <paramref name="rootFolder"/>. <see cref="NativeVaultFileSystem"/> walks by exact cipher directory ID without
+    /// NFC deduplication so coexisting NFC/NFD twins are planned upfront while broken/cyclic pointers are marked
+    /// unlink-only. Default implementation enumerates via <see cref="ListAsync"/> for non-native file systems.
+    /// </summary>
+    internal async Task<NativeVault.FolderDeletePlan> CollectFolderDeletePlanAsync(string rootFolder, CancellationToken cancellationToken = default)
+    {
+        var files = new List<NativeVault.PhysicalDeleteFile>();
+        var subfolders = new List<NativeVault.PhysicalDeleteDirectory>();
+        var normalizedRoot = NativeVault.Normalize(rootFolder);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var visitedDirIds = new HashSet<string>(StringComparer.Ordinal);
+
+        async Task WalkAsync(string folder, int depth)
+        {
+            var normalizedFolder = NativeVault.Normalize(folder);
+            if (depth >= NativeVault.MaxDepth || !visited.Add(normalizedFolder)) return;
+            if (await DirectoryKeyAsync(folder, cancellationToken).ConfigureAwait(false) is { } key)
+            {
+                var dirId = key.DirectoryId == DirectoryKey.Top ? "" : key.DirectoryId;
+                if (!visitedDirIds.Add(dirId)) return;
+            }
+            IReadOnlyList<VaultFsItem> children;
+            try { children = await ListAsync(folder, cancellationToken).ConfigureAwait(false); }
+            catch (DirectoryNotFoundException) { return; }
+            var prefix = normalizedFolder.Length == 0 ? "" : normalizedFolder + "/";
+            foreach (var child in children)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (prefix.Length > 0 && !NativeVault.Normalize(child.Path).StartsWith(prefix, StringComparison.Ordinal)) continue;
+                if (child.IsDirectory)
+                {
+                    await WalkAsync(child.Path, depth + 1).ConfigureAwait(false);
+                    subfolders.Add(new NativeVault.PhysicalDeleteDirectory(child.Path, "", null, null, UnlinkPointerOnly: false));
+                }
+                else
+                {
+                    files.Add(new NativeVault.PhysicalDeleteFile(child.Path, child.Name, "", null, child.Version, child.Size, child.ModifiedUtc, child.ObjectId));
+                }
+            }
+        }
+
+        await WalkAsync(normalizedRoot, 0).ConfigureAwait(false);
+        var root = new NativeVault.PhysicalDeleteDirectory(normalizedRoot, "", null, null, UnlinkPointerOnly: false);
+        return new NativeVault.FolderDeletePlan(files, subfolders, root);
+    }
+
+    /// <summary>Deletes a single planned physical file, verifying its planned version on its exact node when backed by <see cref="NativeVault"/>.</summary>
+    internal async Task DeletePlannedFileAsync(NativeVault.PhysicalDeleteFile file, CancellationToken cancellationToken = default)
+    {
+        if (file.Version is null) await DeleteAsync(file.Path, cancellationToken).ConfigureAwait(false);
+        else await DeleteAsync(file.Path, file.Version, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes a single planned physical directory only when it matches its planned identity and is empty (or unlinks a broken/cyclic pointer only).</summary>
+    internal Task<bool> DeletePlannedDirectoryAsync(NativeVault.PhysicalDeleteDirectory directory, CancellationToken cancellationToken = default) =>
+        DeleteEmptyDirectoryAsync(directory.Path, expectedKey: null, cancellationToken);
+
+    /// <summary>
     /// The folder at <paramref name="path"/>, inside the directory <paramref name="parent"/> names (contract A, round 4: the
     /// folder an upload made or the user saw there; another directory at the parent's path now is
     /// <see cref="DirectoryReplacedException"/>, nothing made), found there or made there; the key of that folder, for
@@ -331,6 +390,31 @@ public sealed class NativeVaultFileSystem : IVaultFileSystem
         path = NativeVault.Normalize(path);
         if (!await _vault.DeleteEmptyDirectoryAsync(path, IdOf(expectedKey, path), cancellationToken)) return false;
         await TellAsync(VaultStorage.Parent(path));
+        return true;
+    }
+
+    Task<NativeVault.FolderDeletePlan> IVaultFileSystem.CollectFolderDeletePlanAsync(string rootFolder, CancellationToken cancellationToken) =>
+        _vault.CollectFolderDeletePlanAsync(rootFolder, cancellationToken);
+
+    async Task IVaultFileSystem.DeletePlannedFileAsync(NativeVault.PhysicalDeleteFile file, CancellationToken cancellationToken)
+    {
+        if (file.NodePath is null)
+        {
+            if (file.Version is null) await DeleteAsync(file.Path, cancellationToken).ConfigureAwait(false);
+            else await DeleteAsync(file.Path, file.Version, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        await _vault.DeletePhysicalFileAsync(file, cancellationToken).ConfigureAwait(false);
+        await TellAsync(VaultStorage.Parent(file.Path)).ConfigureAwait(false);
+    }
+
+    async Task<bool> IVaultFileSystem.DeletePlannedDirectoryAsync(NativeVault.PhysicalDeleteDirectory directory, CancellationToken cancellationToken)
+    {
+        if (directory.NodePath is null)
+            return await DeleteEmptyDirectoryAsync(directory.Path, expectedKey: null, cancellationToken).ConfigureAwait(false);
+        if (!await _vault.DeletePhysicalEmptyDirectoryAsync(directory, cancellationToken).ConfigureAwait(false))
+            return false;
+        await TellAsync(VaultStorage.Parent(directory.Path)).ConfigureAwait(false);
         return true;
     }
 

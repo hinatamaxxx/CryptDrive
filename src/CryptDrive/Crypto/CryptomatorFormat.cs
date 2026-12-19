@@ -76,14 +76,18 @@ public sealed class CryptomatorFormat : IDisposable
         if (Volatile.Read(ref _disposed)) throw new ObjectDisposedException(nameof(CryptomatorFormat), "The vault was locked: its keys are no longer available.");
     }
 
-    /// <summary>The encrypted name without ".c9r".</summary>
-    public string EncryptName(string name, string parentDirectoryId)
+    /// <summary>The encrypted name without ".c9r" (normalized to Unicode NFC).</summary>
+    public string EncryptName(string name, string parentDirectoryId) =>
+        EncryptNameRaw(name.IsNormalized(NormalizationForm.FormC) ? name : name.Normalize(NormalizationForm.FormC), parentDirectoryId);
+
+    /// <summary>The encrypted name without ".c9r" using the exact UTF-8 bytes of <paramref name="name"/> (for macOS/iOS NFD lookup fallback).</summary>
+    internal string EncryptNameRaw(string name, string parentDirectoryId)
     {
         byte[] encrypted;
         EnterKeys();
         try
         {
-            encrypted = CryptomatorVaultCreator.SivEncrypt(_macKey, _encKey, Encoding.UTF8.GetBytes(name.Normalize(NormalizationForm.FormC)),
+            encrypted = CryptomatorVaultCreator.SivEncrypt(_macKey, _encKey, Encoding.UTF8.GetBytes(name),
                 Encoding.UTF8.GetBytes(parentDirectoryId));
         }
         finally { _keyLock.ExitReadLock(); }
@@ -161,9 +165,11 @@ public sealed class CryptomatorFormat : IDisposable
 
     public static long CiphertextSize(long cleartextSize)
     {
-        var fullChunks = cleartextSize / ChunkSize;
+        if (cleartextSize <= 0) return HeaderSize;
+        var fullChunks = (Int128)(cleartextSize / ChunkSize);
         var rest = cleartextSize % ChunkSize;
-        return HeaderSize + fullChunks * (ChunkSize + ChunkOverhead) + (rest > 0 ? rest + ChunkOverhead : 0);
+        var total = (Int128)HeaderSize + fullChunks * (ChunkSize + ChunkOverhead) + (rest > 0 ? rest + ChunkOverhead : 0);
+        return total >= long.MaxValue ? long.MaxValue : (long)total;
     }
 
     /// <summary>Reads a file header: the header nonce and the content key.</summary>

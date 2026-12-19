@@ -362,13 +362,14 @@ public sealed partial class VaultExplorerWindow
             }
 
             // Pre-enumerate selected folders (cancellable while TransferStatusWindow shows "削除の準備中…") so folder
-            // deletions report file-by-file progress (1/N -> ... -> N/N) instead of jumping 0% -> 100%.
-            var folderPlans = new Dictionary<string, (List<VaultFsItem> Files, List<string> SubfoldersPostOrder)>(StringComparer.Ordinal);
+            // deletions report file-by-file progress (1/N -> ... -> N/N) instead of jumping 0% -> 100%, targeting exact
+            // upfront physical nodes & versions (preserving Sol P1-02 against late-arriving files).
+            var folderPlans = new Dictionary<string, Vault.NativeVault.FolderDeletePlan>(StringComparer.Ordinal);
             foreach (var path in paths)
             {
                 token.ThrowIfCancellationRequested();
                 if (!shown[path].IsDirectory) continue;
-                var plan = await CollectFolderDeletePlanAsync(fileSystem, path, token).ConfigureAwait(false);
+                var plan = await fileSystem.CollectFolderDeletePlanAsync(path, token).ConfigureAwait(false);
                 folderPlans[path] = plan;
                 totalItems += plan.Files.Count + plan.SubfoldersPostOrder.Count;
             }
@@ -406,20 +407,58 @@ public sealed partial class VaultExplorerWindow
                 finally { if (acquired) gate.Release(); }
             }
 
+            async Task<bool> DeletePlannedFileItemAsync(Vault.NativeVault.PhysicalDeleteFile file)
+            {
+                var acquired = false;
+                try
+                {
+                    await gate.WaitAsync(token).ConfigureAwait(false);
+                    acquired = true;
+                    await deleteJob.WaitIfPausedAsync(token).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    ReportDeleteProgress(file.Name);
+                    if (file.NodePath is not null)
+                    {
+                        await fileSystem.DeletePlannedFileAsync(file, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        var fallback = new VaultFsItem(file.Path, file.Name, IsDirectory: false, file.Size, file.ModifiedUtc, file.Version);
+                        if (!await DeleteShownFileAsync(fileSystem, fallback, CancellationToken.None).ConfigureAwait(false))
+                            throw new Vault.StorageConflictException(file.Path);
+                    }
+                    MarkDeleted(file.Path, isDir: false);
+                    ReportDeleteProgress(file.Name);
+                    return true;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
+                catch (Exception error) when (IsExpected(error))
+                {
+                    lock (stateGate)
+                    {
+                        failures.Add($"{VaultPaths.Name(file.Path)}: {error.Message}");
+                        done++;
+                    }
+                    ReportDeleteProgress(file.Name);
+                    return false;
+                }
+                finally { if (acquired) gate.Release(); }
+            }
+
             async Task DeleteFolderPlanAsync(string rootPath)
             {
                 var item = shown[rootPath];
-                var (childFiles, subfolders) = folderPlans[rootPath];
+                var plan = folderPlans[rootPath];
                 var ok = true;
-                if (childFiles.Count > 0)
+                if (plan.Files.Count > 0)
                 {
-                    var results = await Task.WhenAll(childFiles.Select(DeleteFileItemAsync)).ConfigureAwait(false);
+                    var results = await Task.WhenAll(plan.Files.Select(DeletePlannedFileItemAsync)).ConfigureAwait(false);
                     if (results.Any(r => !r) || token.IsCancellationRequested) ok = false;
                 }
                 var subfoldersProcessed = 0;
                 if (ok)
                 {
-                    foreach (var sub in subfolders)
+                    foreach (var sub in plan.SubfoldersPostOrder)
                     {
                         var acquired = false;
                         try
@@ -428,11 +467,11 @@ public sealed partial class VaultExplorerWindow
                             acquired = true;
                             await deleteJob.WaitIfPausedAsync(token).ConfigureAwait(false);
                             token.ThrowIfCancellationRequested();
-                            var subName = VaultPaths.Name(sub);
+                            var subName = VaultPaths.Name(sub.Path);
                             ReportDeleteProgress(subName);
-                            if (!await fileSystem.DeleteEmptyDirectoryAsync(sub, null, token).ConfigureAwait(false))
-                                throw new Vault.StorageConflictException(sub);
-                            MarkDeleted(sub, isDir: true);
+                            if (!await fileSystem.DeletePlannedDirectoryAsync(sub, token).ConfigureAwait(false))
+                                throw new Vault.StorageConflictException(sub.Path);
+                            MarkDeleted(sub.Path, isDir: true);
                             subfoldersProcessed++;
                             ReportDeleteProgress(subName);
                         }
@@ -442,11 +481,11 @@ public sealed partial class VaultExplorerWindow
                             ok = false;
                             lock (stateGate)
                             {
-                                failures.Add($"{VaultPaths.Name(sub)}: {error.Message}");
+                                failures.Add($"{VaultPaths.Name(sub.Path)}: {error.Message}");
                                 done++;
                             }
                             subfoldersProcessed++;
-                            ReportDeleteProgress(VaultPaths.Name(sub));
+                            ReportDeleteProgress(VaultPaths.Name(sub.Path));
                             break;
                         }
                         finally { if (acquired) gate.Release(); }
@@ -456,7 +495,7 @@ public sealed partial class VaultExplorerWindow
                 {
                     if (!token.IsCancellationRequested)
                     {
-                        var skipped = (subfolders.Count - subfoldersProcessed) + 1;
+                        var skipped = (plan.SubfoldersPostOrder.Count - subfoldersProcessed) + 1;
                         lock (stateGate) done += skipped;
                         ReportDeleteProgress(item.Name);
                     }
@@ -471,7 +510,10 @@ public sealed partial class VaultExplorerWindow
                         await deleteJob.WaitIfPausedAsync(token).ConfigureAwait(false);
                         token.ThrowIfCancellationRequested();
                         ReportDeleteProgress(item.Name);
-                        if (!await fileSystem.DeleteEmptyDirectoryAsync(rootPath, null, token).ConfigureAwait(false))
+                        var rootDeleted = plan.Root is { } rootDir
+                            ? await fileSystem.DeletePlannedDirectoryAsync(rootDir, token).ConfigureAwait(false)
+                            : await fileSystem.DeleteEmptyDirectoryAsync(rootPath, null, token).ConfigureAwait(false);
+                        if (!rootDeleted)
                             throw new Vault.StorageConflictException(rootPath);
                         MarkDeleted(rootPath, isDir: true);
                         ReportDeleteProgress(item.Name);
@@ -554,37 +596,6 @@ public sealed partial class VaultExplorerWindow
         }
         if (failureSnapshot.Count > 0)
             Dialogs.Message(this, Loc.T("削除できなかった項目があります"), string.Join("\n", failureSnapshot));
-    }
-
-    /// <summary>
-    /// Recursively collects descendant files and subfolders (post-order, deepest first) inside <paramref name="folder"/>
-    /// so folder deletion can report file-by-file progress. Only descends into genuine child paths of <paramref name="folder"/>.
-    /// </summary>
-    private static async Task<(List<VaultFsItem> Files, List<string> SubfoldersPostOrder)> CollectFolderDeletePlanAsync(
-        IVaultFileSystem fileSystem, string folder, CancellationToken token, int depth = 0)
-    {
-        var files = new List<VaultFsItem>();
-        var subfolders = new List<string>();
-        if (depth >= Vault.NativeVault.MaxDepth) throw new PathTooLongException();
-        var children = await fileSystem.ListAsync(folder, token).ConfigureAwait(false);
-        var prefix = folder.Length == 0 ? "" : folder + "/";
-        foreach (var child in children)
-        {
-            token.ThrowIfCancellationRequested();
-            if (prefix.Length > 0 && !child.Path.StartsWith(prefix, StringComparison.Ordinal)) continue;
-            if (child.IsDirectory)
-            {
-                var nested = await CollectFolderDeletePlanAsync(fileSystem, child.Path, token, depth + 1).ConfigureAwait(false);
-                files.AddRange(nested.Files);
-                subfolders.AddRange(nested.SubfoldersPostOrder);
-                subfolders.Add(child.Path);
-            }
-            else
-            {
-                files.Add(child);
-            }
-        }
-        return (files, subfolders);
     }
 
     /// <summary>Removes an item that finished deleting on the cloud from listings, tabs, selection, cut clipboard, and folder tree.</summary>
@@ -3054,11 +3065,22 @@ internal static class OpenedFiles
     public static Task<string> ExtractAsync(IVaultFileSystem fileSystem, VaultFsItem item, string owner) =>
         ExtractAsync(fileSystem, item, owner, job: null, onProgress: null, token: CancellationToken.None);
 
+    private static readonly DateTime MinWin32FileTimeUtc = new(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime MaxWin32FileTimeUtc = new(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc);
+
     /// <summary>Extracts a read-only temporary copy in 1 MiB chunks with optional pause/cancel and byte progress reporting.</summary>
     public static async Task<string> ExtractAsync(IVaultFileSystem fileSystem, VaultFsItem item, string owner, TransferJob? job, Action<long, long>? onProgress, CancellationToken token)
     {
+        if (string.IsNullOrEmpty(item.Name) || !Vault.NativeVault.IsSafeName(item.Name))
+            throw new InvalidDataException("Unsafe file name.");
+        var targetFolder = Path.Combine(Folder, Safe(owner), Safe(fileSystem.FsId), Guid.NewGuid().ToString("N")[..12]);
+        var fullFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetFolder)) + Path.DirectorySeparatorChar;
+        var fullFile = Path.GetFullPath(Path.Combine(fullFolder, item.Name));
+        if (!fullFile.StartsWith(fullFolder, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Extracted path escapes sandbox folder.");
+
         Directory.CreateDirectory(Folder);
-        var folder = Directory.CreateDirectory(Path.Combine(Folder, Safe(owner), Safe(fileSystem.FsId), Guid.NewGuid().ToString("N")[..12])).FullName;
+        var folder = Directory.CreateDirectory(targetFolder).FullName;
         var file = Path.Combine(folder, item.Name);
         try
         {
@@ -3084,14 +3106,18 @@ internal static class OpenedFiles
                 // (in every build: the copy is the whole of the one revision that was opened, or it is not left there)
                 if (output.Length != expected) throw new Vault.StorageFileChangedException(item.Path);
             }
+            if (item.ModifiedUtc >= MinWin32FileTimeUtc && item.ModifiedUtc <= MaxWin32FileTimeUtc)
+            {
+                try { File.SetLastWriteTimeUtc(file, item.ModifiedUtc); }
+                catch (Exception ex) when (ex is ArgumentOutOfRangeException or IOException or UnauthorizedAccessException) { }
+            }
+            File.SetAttributes(file, FileAttributes.ReadOnly);
         }
         catch
         {
             DeleteTree(folder);
             throw;
         }
-        if (item.ModifiedUtc > DateTime.MinValue.AddDays(1)) File.SetLastWriteTimeUtc(file, item.ModifiedUtc);
-        File.SetAttributes(file, FileAttributes.ReadOnly);
         RelativePaths[Path.GetFullPath(file)] = NormalizeRelative(item.Path);
         return file;
     }
