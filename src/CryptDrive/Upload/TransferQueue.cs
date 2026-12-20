@@ -701,7 +701,7 @@ public sealed class TransferQueue
 
             if (conflicts.Count > 0 && resolveConflicts is not null)
             {
-                if (await resolveConflicts(conflicts, token) is not { } chosen)
+                if (await resolveConflicts(conflicts, token).WaitAsync(token) is not { } chosen)
                 {
                     job.Cancel();
                     throw new OperationCanceledException(token);

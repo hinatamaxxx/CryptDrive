@@ -372,10 +372,6 @@ public sealed partial class CryptDriveWindow : Window
             UpdateActivity();
     }
 
-    public void RequestExit() => ExitRequested?.Invoke();
-
-    public void CancelAll() { foreach (var job in _queue.Jobs) job.Cancel(); }
-
     /// <summary>Cancels every transfer and ends once they have stopped writing (and closed the vaults they opened).</summary>
     public Task CancelAllAsync() => _queue.CancelAllAsync();
 
@@ -1789,12 +1785,6 @@ public sealed partial class CryptDriveWindow : Window
         var link = new Hyperlink(new Run(text));
         link.Click += (_, _) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         return new TextBlock(link) { Margin = new Thickness(0, 8, 0, 0) };
-    }
-
-    private static void OpenFolder(string folder)
-    {
-        try { Process.Start(Windows.SystemPrograms.Explorer(folder)); }
-        catch (Exception error) { Console.Error.WriteLine($"Could not open a folder: {AppLog.Describe(error)}"); }
     }
 
     private static string Normalize(string folder)

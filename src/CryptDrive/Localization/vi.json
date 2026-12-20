@@ -837,7 +837,6 @@
   "接続キーを {0} にバックアップしました。安全な場所に保管し、第三者には共有しないでください。": "Đã sao lưu khóa kết nối vào {0}. Hãy cất giữ ở nơi an toàn và không chia sẻ cho người khác.",
   "接続キーを確認できませんでした": "Không thể xác minh khóa kết nối",
   "接続キーを確認中…": "Đang kiểm tra khóa…",
-  "接続キー（JSON）の設定ガイドを開く": "Mở hướng dẫn thiết lập khóa kết nối (JSON)",
   "接続キー（JSON）は登録済みです": "Khóa kết nối (JSON) đã được đăng ký",
   "接続キー（JSON）をバックアップ…": "Sao lưu khóa kết nối (JSON)…",
   "接続キー（JSON）をバックアップしました": "Đã sao lưu khóa kết nối (JSON)",

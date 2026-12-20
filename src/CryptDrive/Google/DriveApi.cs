@@ -198,14 +198,6 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
         return Admit(() => Count(Http).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token));
     }
 
-    /// <summary>An operation without a result, under one admission.</summary>
-    private async Task InOperationVoidAsync(Func<CancellationToken, Task> work, CancellationToken caller) =>
-        await InOperationAsync(async ct =>
-        {
-            await work(ct).ConfigureAwait(false);
-            return true;
-        }, caller).ConfigureAwait(false);
-
     private static DriveItem ToItem(JsonNode file) => new(
         (string)file["id"]!, (string?)file["name"] ?? "", (string?)file["mimeType"] == FolderType,
         long.TryParse((string?)file["size"], out var size) ? size : 0,

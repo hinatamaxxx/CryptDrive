@@ -837,7 +837,6 @@
   "接続キーを {0} にバックアップしました。安全な場所に保管し、第三者には共有しないでください。": "Kunci koneksi telah dicadangkan ke {0}. Simpan di tempat aman dan jangan bagikan kepada pihak lain.",
   "接続キーを確認できませんでした": "Gagal memverifikasi kunci koneksi",
   "接続キーを確認中…": "Memeriksa kunci…",
-  "接続キー（JSON）の設定ガイドを開く": "Buka panduan kunci koneksi (JSON)",
   "接続キー（JSON）は登録済みです": "Kunci koneksi (JSON) sudah terdaftar",
   "接続キー（JSON）をバックアップ…": "Cadangkan kunci koneksi (JSON)…",
   "接続キー（JSON）をバックアップしました": "Kunci koneksi (JSON) dicadangkan",

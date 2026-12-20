@@ -471,12 +471,6 @@ public sealed class DriveVaultStorage : IVaultStorage
         }
     }
 
-    /// <summary>The next look at the path asks Google by name (what is remembered below it stays).</summary>
-    private void MarkForgotten(string path)
-    {
-        lock (_cacheGate) MarkForgottenLocked(path);
-    }
-
     private void MarkForgottenLocked(string path)
     {
         _forgotten[path] = Interlocked.Increment(ref _stamp);

@@ -837,7 +837,6 @@
   "接続キーを {0} にバックアップしました。安全な場所に保管し、第三者には共有しないでください。": "Clé de connexion sauvegardée dans {0}. Conservez-la en lieu sûr et ne la partagez pas.",
   "接続キーを確認できませんでした": "Impossible de vérifier la clé de connexion",
   "接続キーを確認中…": "Vérification de la clé…",
-  "接続キー（JSON）の設定ガイドを開く": "Ouvrir le guide de la clé (JSON)",
   "接続キー（JSON）は登録済みです": "La clé de connexion (JSON) est enregistrée",
   "接続キー（JSON）をバックアップ…": "Sauvegarder la clé (JSON)…",
   "接続キー（JSON）をバックアップしました": "Clé de connexion (JSON) sauvegardée",

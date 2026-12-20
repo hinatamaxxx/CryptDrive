@@ -837,7 +837,6 @@
   "接続キーを {0} にバックアップしました。安全な場所に保管し、第三者には共有しないでください。": "Backed up the connection key to {0}. Keep it in a safe place and do not share it with others.",
   "接続キーを確認できませんでした": "Could not verify connection key",
   "接続キーを確認中…": "Checking key…",
-  "接続キー（JSON）の設定ガイドを開く": "Open connection key (JSON) setup guide",
   "接続キー（JSON）は登録済みです": "Connection key (JSON) already registered",
   "接続キー（JSON）をバックアップ…": "Back up connection key (JSON)…",
   "接続キー（JSON）をバックアップしました": "Connection key (JSON) backed up",

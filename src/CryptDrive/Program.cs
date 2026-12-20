@@ -102,6 +102,7 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
     // provider this run started was confirmed disconnected (Fable V-1: only then is the folder hidden on the way out).
     var shownSinceHidden = false;
     var tornDown = true;
+    byte[]? key = null;
     try
     {
         if (usbWanted && vault.SyncFolder.Length > 0)
@@ -119,7 +120,7 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
         var hidden = false;
         while (!stop.IsCancellationRequested)
         {
-            var key = CryptDrive.Upload.NativeUnlock.Key(vault);
+            key = CryptDrive.Upload.NativeUnlock.Key(vault);
             // (a vault in Google Drive is used only while its own account is signed in: never prepared, shown in the
             // navigation pane or connected meanwhile, E-6; another account's sign-in is never used for it, 案A)
             var session = AccountSession(vault);
@@ -164,11 +165,7 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                         var presence = await CryptDrive.Upload.VaultCloudStatus.ProbeAndRecordAsync(vault, session!, unlockProbeCts.Token);
                         ready = presence == CryptDrive.Upload.VaultCloudPresence.Available;
                     }
-                    catch (OperationCanceledException) when (stop.IsCancellationRequested)
-                    {
-                        if (key is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
-                        break;
-                    }
+                    catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
                     catch (OperationCanceledException) when (unlockProbeCts.IsCancellationRequested)
                     {
                         ready = false;
@@ -241,11 +238,15 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
             try
             {
                 // (the storage opened with the very session admitted above, explicitly: post-audit P0-1b)
-                var storage = session is not null ? VaultStorage.Open(vault.EncryptedFolder, session) : VaultStorage.Open(vault.EncryptedFolder);
-                try { backend = new NativeVaultBackend(new NativeVault(storage, key)); }
+                IVaultStorage? storage = null;
+                try
+                {
+                    storage = session is not null ? VaultStorage.Open(vault.EncryptedFolder, session) : VaultStorage.Open(vault.EncryptedFolder);
+                    backend = new NativeVaultBackend(new NativeVault(storage, key));
+                }
                 catch
                 {
-                    storage.Dispose();
+                    storage?.Dispose();
                     throw;
                 }
                 finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(key); }
@@ -440,6 +441,7 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
     }
     finally
     {
+        if (key is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
         // Fable V-1: stopped while its vault is no longer to be shown (locked, or its account signed out: a sign-out stops
         // the bridge the moment it begins, before the loop above could look again), its folder leaves Explorer as a locked
         // vault's, its cloud-only placeholders removed (no list of the vault's names is left in it). Only once every

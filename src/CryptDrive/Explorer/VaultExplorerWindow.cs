@@ -3552,9 +3552,6 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>Two background checks at a time at most, so the folder the user goes to always finds a connection free.</summary>
     private readonly SemaphoreSlim _folderChecks = new(2, 2);
 
-    /// <summary>For the tests: whether the tree knows the folder to have folders in it (null: not known yet).</summary>
-    internal bool? HasFoldersForTesting(ExplorerLocation location) => _hasFolders.TryGetValue(location, out var has) ? has : null;
-
     /// <summary>For the tests: whether the tree's node of the folder shows its "›" (it has items to open), null when it is not in the tree.</summary>
     internal bool? TreeChevronForTesting(ExplorerLocation location) => FindTreeItem(location, expand: false) is { } item ? item.HasItems : null;
 

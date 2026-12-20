@@ -190,7 +190,6 @@ internal sealed class TransferStatusWindow : Window
     /// <summary>The window's parts, for the layout tests: the frame, the title strip, the tiles' list, the footer and its button.</summary>
     internal Border FrameBorder => _frame;
     internal Grid ClientArea => _body;
-    internal Grid CaptionStrip => _caption;
     internal ScrollViewer TileList => _scroll;
     internal Border Footer => _footer;
     internal Button DetailsToggle => _toggle;

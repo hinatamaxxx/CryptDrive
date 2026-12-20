@@ -637,6 +637,29 @@ public sealed class ArchitectureInvariantTests
         Assert.True(broken.Count == 0, "The product breaks the structural invariants (AGENTS.md §3–§4):\n" + string.Join('\n', broken));
     }
 
+    /// <summary>S2-1 / S2-7: decrypted copies opened from the explorer go before anything else the few seconds of a session's end are spent on, and when CryptDrive is quit.</summary>
+    [Fact]
+    public void Opened_copies_are_swept_first_when_the_session_ends_and_when_the_app_quits()
+    {
+        var code = WithoutComments(File.ReadAllText(Path.Combine(Source, "Windows", "TrayApplication.cs")));
+        string Body(string signature) => code[code.IndexOf(signature, StringComparison.Ordinal)..] is var rest ? rest[..rest.IndexOf("\n    }", StringComparison.Ordinal)] : "";
+        var ending = Body("private void EndSession()");
+        Assert.InRange(ending.IndexOf("OpenedFiles.CleanUp()", StringComparison.Ordinal), 0, ending.IndexOf("StopAllForSessionEnding(", StringComparison.Ordinal));
+        var quitting = Body("private async Task ExitAsync(bool ask");
+        Assert.InRange(quitting.IndexOf("OpenedFiles.CleanUp()", StringComparison.Ordinal), quitting.IndexOf("finally", StringComparison.Ordinal), quitting.IndexOf("_app.Shutdown()", StringComparison.Ordinal));
+    }
+
+    /// <summary>S1-6: the vault bridge's copy of the key is wiped however the bridge ends (an error before the vault is open, or while its storage opens).</summary>
+    [Fact]
+    public void The_bridge_wipes_its_copy_of_the_key_however_it_ends()
+    {
+        var code = WithoutComments(File.ReadAllText(Path.Combine(Source, "Program.cs")));
+        code = code[code.IndexOf("static async Task RunVaultBridgeAsync(", StringComparison.Ordinal)..];
+        code = code[..code.IndexOf("\n}", StringComparison.Ordinal)];
+        Assert.Matches(@"\n    finally\s*\{\s*if \(key is not null\) System\.Security\.Cryptography\.CryptographicOperations\.ZeroMemory\(key\);", code);
+        Assert.Matches(@"try\s*\{\s*storage = [^;]*VaultStorage\.Open\([^;]*;\s*backend = new NativeVaultBackend\(new NativeVault\(storage, key\)\);\s*\}", code);
+    }
+
     [Fact]
     public void The_stores_build_is_made_without_velopack()
     {

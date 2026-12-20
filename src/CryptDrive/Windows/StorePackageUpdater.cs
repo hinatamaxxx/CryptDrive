@@ -600,8 +600,6 @@ public static class StorePackageUpdater
         OnExternalUpdateBlocked(normalized);
     }
 
-    internal static void SetApplyingUpdateForTesting(bool applying) => SetApplyingUpdate(applying);
-
     internal static void ResetForTesting()
     {
         lock (Gate)

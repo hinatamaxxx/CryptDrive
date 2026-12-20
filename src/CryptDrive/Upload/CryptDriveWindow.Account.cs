@@ -511,9 +511,6 @@ public sealed partial class CryptDriveWindow
         return frame;
     }
 
-    /// <summary>The words of the way to the in-app Google API setup guide.</summary>
-    internal static string GoogleApiGuideText => Loc.T("接続キー（JSON）の設定ガイドを開く");
-
     // ---------------------------------------------------------------- signing out of one account
 
     /// <summary>The Google accounts with an operation of the window under way (a vault being made or brought in): not signed out meanwhile.</summary>

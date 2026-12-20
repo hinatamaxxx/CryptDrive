@@ -254,10 +254,6 @@ internal static class UploadChecks
         return string.Join('/', parts);
     }
 
-    /// <summary>The sources whose name is already in the destination folder of the open vault.</summary>
-    public static string[] Conflicts(NativeVault open, IReadOnlyList<string> sources, string destination) =>
-        sources.Where(source => open.Exists(Combine(destination, Path.GetFileName(source)))).ToArray();
-
     public static string Combine(string parent, string name) => parent.Length == 0 ? name : parent + "/" + name;
 
     /// <summary>The name shown for the destination in the message about same-named items: the folder's, or the vault's for its root.</summary>

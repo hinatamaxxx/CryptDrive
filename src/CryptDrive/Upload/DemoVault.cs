@@ -228,14 +228,6 @@ internal static class DemoVault
         }
     }
 
-    /// <summary>Clears cached remote manifest and small-file metadata so the next listing re-fetches from HTTP(S).</summary>
-    public static void ForgetCache()
-    {
-        HttpDemoVaultStorage[] all;
-        lock (Gate) all = [.. Storages.Values];
-        foreach (var storage in all) storage.Forget("");
-    }
-
     /// <summary>
     /// Ensures the local ciphertext mirror folder for the current language is initialized/synced with the remote
     /// <c>manifest.json</c> and prefetched files, and returns its pure Cryptomator directory path for Windows Explorer.

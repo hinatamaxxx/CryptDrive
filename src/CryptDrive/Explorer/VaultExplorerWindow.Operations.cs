@@ -1602,9 +1602,6 @@ public sealed partial class VaultExplorerWindow
 
     private const string AsideMark = Vault.NativeVault.AsideMark;
 
-    /// <summary>The name a file takes while another takes its place ("report.pdf.cryptdrive-replaced-20261203T101500Z-1a2b3c4d").</summary>
-    internal static string AsideName(string name, DateTime utcNow) => Vault.NativeVault.MakeAsideName(name, utcNow);
-
     /// <summary>The name a file set aside had, and when it was set aside; null for any other name.</summary>
     internal static (string Name, DateTime SetAsideUtc)? ParseAside(string name)
     {

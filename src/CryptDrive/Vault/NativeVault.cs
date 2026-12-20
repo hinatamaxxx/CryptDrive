@@ -621,11 +621,6 @@ public sealed partial class NativeVault : IDisposable
 
     public bool Exists(string path) => Find(path) is not null;
 
-    public async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default) => await FindAsync(path, cancellationToken).ConfigureAwait(false) is not null;
-
-    /// <summary>The entry as the storage has it now (in Google Drive: asked again, not remembered).</summary>
-    public Entry? FindNow(string path) => Sync(() => FindNowAsync(path));
-
     /// <summary>The entry as the storage has it now (in Google Drive: asked again, not remembered).</summary>
     public async Task<Entry?> FindNowAsync(string path, CancellationToken cancellationToken = default)
     {
