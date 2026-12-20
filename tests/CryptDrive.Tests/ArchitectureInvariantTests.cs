@@ -1,11 +1,12 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Xunit;
 
 namespace CryptDrive.Tests;
 
 /// <summary>
-/// The structural invariants of the release audit (specs/CRYPTDRIVE-BACKEND-SPEC.md chapter 15, AGENTS.md section 6),
+/// The structural invariants of the release audit (specs/CRYPTDRIVE-BACKEND-SPEC.md chapter 15, AGENTS.md §3–§4),
 /// checked on the product's source by every <c>dotnet test</c>, so a change that brings back one of the patterns behind
 /// 1.0's worst bugs fails here, whatever its own tests say:
 /// <list type="bullet">
@@ -253,35 +254,35 @@ public sealed class ArchitectureInvariantTests
             yield return $"{file}:{LineOf(code, use.Index)}: {use.Value} is forbidden (Microsoft Store-only distribution; Velopack removed)";
     }
 
-    /// <summary>Chapter 7.3: no BindingFlags.NonPublic reflection against WPF / System.Windows internals.</summary>
+    /// <summary>AGENTS.md §4: no BindingFlags.NonPublic reflection against WPF / System.Windows internals.</summary>
     internal static IEnumerable<string> NoNonPublicWpfReflection(string file, string code)
     {
         if (!file.StartsWith("Upload/", StringComparison.Ordinal) && !file.StartsWith("Explorer/", StringComparison.Ordinal)) yield break;
         foreach (Match match in Regex.Matches(WithoutComments(code, blankStrings: true), @"BindingFlags\.NonPublic"))
-            yield return $"{file}:{LineOf(code, match.Index)}: BindingFlags.NonPublic reflection is forbidden in UI code (AGENTS.md 7.3)";
+            yield return $"{file}:{LineOf(code, match.Index)}: BindingFlags.NonPublic reflection is forbidden in UI code (AGENTS.md §4)";
     }
 
-    /// <summary>Chapter 7.3: no global WPF InputManager.Current.PreProcessInput hooks.</summary>
+    /// <summary>AGENTS.md §4: no global WPF InputManager.Current.PreProcessInput hooks.</summary>
     internal static IEnumerable<string> NoGlobalInputHooks(string file, string code)
     {
         foreach (Match match in Regex.Matches(WithoutComments(code, blankStrings: true), @"InputManager\.Current\.PreProcessInput"))
-            yield return $"{file}:{LineOf(code, match.Index)}: InputManager.Current.PreProcessInput global hook is forbidden (AGENTS.md 7.3)";
+            yield return $"{file}:{LineOf(code, match.Index)}: InputManager.Current.PreProcessInput global hook is forbidden (AGENTS.md §4)";
     }
 
-    /// <summary>Chapter 7.3: no async void methods in core backend layers (Windows, Vault, Google, Crypto).</summary>
+    /// <summary>AGENTS.md §4: no async void methods in core backend layers (Windows, Vault, Google, Crypto).</summary>
     internal static IEnumerable<string> NoAsyncVoidInBackend(string file, string code)
     {
         if (!file.StartsWith("Windows/", StringComparison.Ordinal) && !file.StartsWith("Vault/", StringComparison.Ordinal)
             && !file.StartsWith("Google/", StringComparison.Ordinal) && !file.StartsWith("Crypto/", StringComparison.Ordinal)) yield break;
         foreach (Match match in Regex.Matches(WithoutComments(code, blankStrings: true), @"\basync\s+void\b"))
-            yield return $"{file}:{LineOf(code, match.Index)}: async void is forbidden in backend code; return Task and track/await it (AGENTS.md 7.3)";
+            yield return $"{file}:{LineOf(code, match.Index)}: async void is forbidden in backend code; return Task and track/await it (AGENTS.md §4)";
     }
 
-    /// <summary>Chapter 7.3: no RuntimeHelpers.GetHashCode used as cache/dictionary keys (use ConditionalWeakTable).</summary>
+    /// <summary>AGENTS.md §4: no RuntimeHelpers.GetHashCode used as cache/dictionary keys (use ConditionalWeakTable).</summary>
     internal static IEnumerable<string> NoHashCodeCacheKeys(string file, string code)
     {
         foreach (Match match in Regex.Matches(WithoutComments(code, blankStrings: true), @"RuntimeHelpers\.GetHashCode\s*\("))
-            yield return $"{file}:{LineOf(code, match.Index)}: RuntimeHelpers.GetHashCode must not be used as a cache key; use ConditionalWeakTable (AGENTS.md 7.3)";
+            yield return $"{file}:{LineOf(code, match.Index)}: RuntimeHelpers.GetHashCode must not be used as a cache key; use ConditionalWeakTable (AGENTS.md §4)";
     }
 
     /// <summary>The files that handle a vault's contents (names and paths of its files): their log lines name none.</summary>
@@ -633,7 +634,7 @@ public sealed class ArchitectureInvariantTests
         var files = ProductFiles();
         Assert.True(files.Count > 70, $"only {files.Count} source files were found under {Source}");
         var broken = files.SelectMany(file => Rules.SelectMany(rule => rule.Rule(file.File, file.Code).Select(found => $"[{rule.Name}] {found}"))).ToList();
-        Assert.True(broken.Count == 0, "The product breaks the structural invariants (AGENTS.md section 6):\n" + string.Join('\n', broken));
+        Assert.True(broken.Count == 0, "The product breaks the structural invariants (AGENTS.md §3–§4):\n" + string.Join('\n', broken));
     }
 
     [Fact]
@@ -665,7 +666,7 @@ public sealed class ArchitectureInvariantTests
         })
         {
             Assert.False(File.Exists(Path.Combine(Source, removed.Replace('/', Path.DirectorySeparatorChar))),
-                $"{removed} must stay deleted (AGENTS.md chapter 7)");
+                $"{removed} must stay deleted (AGENTS.md §4)");
         }
         foreach (var removedRoot in new[] { "Pack-CryptDrive.ps1", ".github/workflows/release.yml", "dotnet-tools.json" })
         {
@@ -710,5 +711,91 @@ public sealed class ArchitectureInvariantTests
         AssertImplementedOnBackend(
             nameof(CryptDrive.Vault.IVaultBackend.PutVersionAsync),
             [typeof(string), typeof(Stream), typeof(CryptDrive.Vault.VaultEntry), typeof(DateTime?), typeof(CancellationToken)]);
+    }
+
+    [Fact]
+    public void AiDrivenConfigAndProjectHygiene()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(Source, "..", ".."));
+
+        // 1. Common checks (both private dev repository and exported public snapshot tree)
+        static string? UnconditionalProp(XDocument doc, string name) =>
+            doc.Descendants()
+                .Where(e => e.Name.LocalName == name
+                    && e.Parent?.Name.LocalName == "PropertyGroup"
+                    && e.Parent.Attribute("Condition") is null)
+                .Select(e => e.Value.Trim())
+                .LastOrDefault();
+
+        static void AssertNotOverriddenFalse(XDocument doc, string name, string fileName)
+        {
+            var hasFalse = doc.Descendants()
+                .Any(e => e.Name.LocalName == name
+                    && e.Parent?.Name.LocalName == "PropertyGroup"
+                    && string.Equals(e.Value.Trim(), "false", StringComparison.OrdinalIgnoreCase));
+            Assert.False(hasFalse, $"{fileName} must not override <{name}> to false.");
+        }
+
+        static bool HasWarningCode(string? list, string code) =>
+            (list ?? "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Contains(code, StringComparer.OrdinalIgnoreCase);
+
+        var propsDoc = XDocument.Load(Path.Combine(repoRoot, "src", "Directory.Build.props"));
+        Assert.Equal("true", UnconditionalProp(propsDoc, "TreatWarningsAsErrors"));
+        Assert.Equal("true", UnconditionalProp(propsDoc, "Deterministic"));
+        Assert.Equal("true", UnconditionalProp(propsDoc, "NuGetAudit"));
+        Assert.Equal("all", UnconditionalProp(propsDoc, "NuGetAuditMode"));
+        Assert.True(HasWarningCode(UnconditionalProp(propsDoc, "WarningsNotAsErrors"), "NU1900"),
+            "src/Directory.Build.props must include NU1900 in WarningsNotAsErrors.");
+
+        var appProjectDoc = XDocument.Load(Path.Combine(repoRoot, "src", "CryptDrive", "CryptDrive.csproj"));
+        AssertNotOverriddenFalse(appProjectDoc, "TreatWarningsAsErrors", "src/CryptDrive/CryptDrive.csproj");
+        AssertNotOverriddenFalse(appProjectDoc, "Deterministic", "src/CryptDrive/CryptDrive.csproj");
+        AssertNotOverriddenFalse(appProjectDoc, "NuGetAudit", "src/CryptDrive/CryptDrive.csproj");
+
+        var testProjectDoc = XDocument.Load(Path.Combine(repoRoot, "tests", "CryptDrive.Tests", "CryptDrive.Tests.csproj"));
+        Assert.Equal("true", UnconditionalProp(testProjectDoc, "TreatWarningsAsErrors"));
+        Assert.Equal("true", UnconditionalProp(testProjectDoc, "Deterministic"));
+        Assert.True(HasWarningCode(UnconditionalProp(testProjectDoc, "WarningsNotAsErrors"), "NU1900"),
+            "tests/CryptDrive.Tests/CryptDrive.Tests.csproj must include NU1900 in WarningsNotAsErrors.");
+        AssertNotOverriddenFalse(testProjectDoc, "TreatWarningsAsErrors", "tests/CryptDrive.Tests/CryptDrive.Tests.csproj");
+        AssertNotOverriddenFalse(testProjectDoc, "Deterministic", "tests/CryptDrive.Tests/CryptDrive.Tests.csproj");
+
+        // 2. Private dev repository checks only (public snapshot omits specs/ and swaps AGENTS.md for docs/agent-setup-guide.md)
+        if (!Directory.Exists(Path.Combine(repoRoot, "specs"))) return;
+
+        var agentsPath = Path.Combine(repoRoot, "AGENTS.md");
+        var claudePath = Path.Combine(repoRoot, "CLAUDE.md");
+        var geminiPath = Path.Combine(repoRoot, "GEMINI.md");
+        Assert.True(File.Exists(agentsPath), "AGENTS.md must exist at dev repository root.");
+        Assert.True(File.Exists(claudePath), "CLAUDE.md must exist at dev repository root.");
+        Assert.True(File.Exists(geminiPath), "GEMINI.md must exist at dev repository root.");
+
+        var agentsLines = File.ReadAllLines(agentsPath);
+        var claudeLines = File.ReadAllLines(claudePath);
+        var geminiLines = File.ReadAllLines(geminiPath);
+        Assert.True(agentsLines.Length <= 120, $"AGENTS.md must stay <= 120 lines (actual: {agentsLines.Length}).");
+        Assert.True(claudeLines.Length <= 10, $"CLAUDE.md must stay <= 10 lines (actual: {claudeLines.Length}).");
+        Assert.True(geminiLines.Length <= 10, $"GEMINI.md must stay <= 10 lines (actual: {geminiLines.Length}).");
+        Assert.Equal("@AGENTS.md", File.ReadAllText(claudePath).Trim());
+        Assert.Equal("@AGENTS.md", File.ReadAllText(geminiPath).Trim());
+
+        var agentsText = File.ReadAllText(agentsPath);
+        Assert.True(
+            agentsText.Contains("code-atlas", StringComparison.OrdinalIgnoreCase)
+            || agentsText.Contains("CodeAtlas", StringComparison.OrdinalIgnoreCase),
+            "AGENTS.md must mandate code-atlas / CodeAtlas zero-exploration extraction.");
+        Assert.Contains("DeterministicStateMachineFuzzTests", agentsText);
+
+        var legacyTerms = new[]
+        {
+            "5外国語", "6言語", "BOOTH公開", @"C:\Claude", "CryptDrive-exp-dokan",
+            "gpt-5.", "GPT-6.2", "Fable 5.1", "Test-TrialMode",
+            "Win11ComboBox", "DriveRetirements", "ReplacementJournal"
+        };
+        var foundLegacy = legacyTerms
+            .Where(term => agentsText.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        Assert.True(foundLegacy.Count == 0, "AGENTS.md contains retired legacy terms: " + string.Join(", ", foundLegacy));
     }
 }

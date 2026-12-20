@@ -64,7 +64,9 @@ public static class CryptomatorVaultCreator
     public static string MasterkeyFile(string password, byte[] encKey, byte[] macKey, byte[] salt, int cost = ScryptCost)
     {
         var passwordBytes = Encoding.UTF8.GetBytes(password.Normalize(NormalizationForm.FormC));
-        var kek = Scrypt(passwordBytes, salt, cost, ScryptBlockSize, 1, 32);
+        byte[] kek;
+        try { kek = Scrypt(passwordBytes, salt, cost, ScryptBlockSize, 1, 32); }
+        finally { CryptographicOperations.ZeroMemory(passwordBytes); }
         try
         {
             var version = new byte[4];
@@ -80,11 +82,7 @@ public static class CryptomatorVaultCreator
                 ["versionMac"] = Convert.ToBase64String(HMACSHA256.HashData(macKey, version))
             }, new JsonSerializerOptions { WriteIndented = true });
         }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(kek);
-            CryptographicOperations.ZeroMemory(passwordBytes);
-        }
+        finally { CryptographicOperations.ZeroMemory(kek); }
     }
 
     /// <summary>Checks a password against a masterkey file and returns (encKey, macKey); throws on a wrong password.</summary>
@@ -224,12 +222,13 @@ public static class CryptomatorVaultCreator
         if (n < 2 || (n & (n - 1)) != 0) throw new ArgumentException("N must be a power of two.", nameof(n));
         var blockBytes = 128 * r;
         var b = Rfc2898DeriveBytes.Pbkdf2(password, salt, 1, HashAlgorithmName.SHA256, p * blockBytes);
-        var x = new uint[32 * r];
-        var v = new uint[32 * r * n];
-        var scratch = new uint[32 * r];
+        uint[]? x = null, v = null, scratch = null;
         // (every working buffer derived from the password is wiped, whatever happens: b, x and scratch too, not only v)
         try
         {
+            x = new uint[32 * r];
+            v = new uint[32 * r * n];
+            scratch = new uint[32 * r];
             for (var i = 0; i < p; i++)
             {
                 var block = b.AsSpan(i * blockBytes, blockBytes);
@@ -253,9 +252,9 @@ public static class CryptomatorVaultCreator
         {
             // (the uint[] buffers as their bytes, by the wipe the JIT never drops: post-fix 4.2)
             CryptographicOperations.ZeroMemory(b);
-            CryptographicOperations.ZeroMemory(System.Runtime.InteropServices.MemoryMarshal.AsBytes(x.AsSpan()));
-            CryptographicOperations.ZeroMemory(System.Runtime.InteropServices.MemoryMarshal.AsBytes(v.AsSpan()));
-            CryptographicOperations.ZeroMemory(System.Runtime.InteropServices.MemoryMarshal.AsBytes(scratch.AsSpan()));
+            if (x is not null) CryptographicOperations.ZeroMemory(System.Runtime.InteropServices.MemoryMarshal.AsBytes(x.AsSpan()));
+            if (v is not null) CryptographicOperations.ZeroMemory(System.Runtime.InteropServices.MemoryMarshal.AsBytes(v.AsSpan()));
+            if (scratch is not null) CryptographicOperations.ZeroMemory(System.Runtime.InteropServices.MemoryMarshal.AsBytes(scratch.AsSpan()));
         }
     }
 
@@ -384,7 +383,11 @@ public static class CryptomatorVaultCreator
         for (var offset = 0; offset < plaintext.Length; offset += 16)
         {
             var stream = aes.EncryptEcb(counter, PaddingMode.None);
-            for (var i = 0; i < 16 && offset + i < plaintext.Length; i++) output[16 + offset + i] = (byte)(plaintext[offset + i] ^ stream[i]);
+            try
+            {
+                for (var i = 0; i < 16 && offset + i < plaintext.Length; i++) output[16 + offset + i] = (byte)(plaintext[offset + i] ^ stream[i]);
+            }
+            finally { CryptographicOperations.ZeroMemory(stream); }
             for (var i = 15; i >= 0 && ++counter[i] == 0; i--) { }
         }
         return output;
@@ -393,22 +396,41 @@ public static class CryptomatorVaultCreator
     private static byte[] S2V(byte[] key, byte[][] strings)
     {
         var d = Cmac(key, new byte[16]);
-        for (var i = 0; i < strings.Length - 1; i++) d = Xor(Double(d), Cmac(key, strings[i]));
-        var last = strings[^1];
-        byte[] t;
-        if (last.Length >= 16)
+        Span<byte> doubled = stackalloc byte[16];
+        Span<byte> padded = stackalloc byte[16];
+        byte[]? t = null;
+        try
         {
-            t = last.ToArray();
-            for (var i = 0; i < 16; i++) t[t.Length - 16 + i] ^= d[i];
+            for (var i = 0; i < strings.Length - 1; i++)
+            {
+                DoubleInto(d, doubled);
+                var mac = Cmac(key, strings[i]);
+                try { XorInto(doubled, mac, d); }
+                finally { CryptographicOperations.ZeroMemory(mac); }
+            }
+            var last = strings[^1];
+            if (last.Length >= 16)
+            {
+                t = last.ToArray();
+                for (var i = 0; i < 16; i++) t[t.Length - 16 + i] ^= d[i];
+            }
+            else
+            {
+                last.CopyTo(padded);
+                padded[last.Length] = 0x80;
+                DoubleInto(d, doubled);
+                t = new byte[16];
+                XorInto(doubled, padded, t);
+            }
+            return Cmac(key, t);
         }
-        else
+        finally
         {
-            var padded = new byte[16];
-            last.CopyTo(padded, 0);
-            padded[last.Length] = 0x80;
-            t = Xor(Double(d), padded);
+            CryptographicOperations.ZeroMemory(d);
+            CryptographicOperations.ZeroMemory(doubled);
+            CryptographicOperations.ZeroMemory(padded);
+            if (t is not null) CryptographicOperations.ZeroMemory(t);
         }
-        return Cmac(key, t);
     }
 
     /// <summary>AES-CMAC (RFC 4493).</summary>
@@ -416,38 +438,71 @@ public static class CryptomatorVaultCreator
     {
         using var aes = Aes.Create();
         aes.Key = key;
-        var k1 = Double(aes.EncryptEcb(new byte[16], PaddingMode.None));
-        var k2 = Double(k1);
-        var blocks = Math.Max(1, (message.Length + 15) / 16);
-        var complete = message.Length > 0 && message.Length % 16 == 0;
-        var last = new byte[16];
-        var lastStart = (blocks - 1) * 16;
-        message.AsSpan(lastStart).CopyTo(last);
-        if (complete) last = Xor(last, k1);
-        else
+        Span<byte> zero = stackalloc byte[16];
+        Span<byte> l = stackalloc byte[16];
+        Span<byte> k1 = stackalloc byte[16];
+        Span<byte> k2 = stackalloc byte[16];
+        Span<byte> last = stackalloc byte[16];
+        Span<byte> x = stackalloc byte[16];
+        Span<byte> block = stackalloc byte[16];
+        try
         {
-            last[message.Length - lastStart] = 0x80;
-            last = Xor(last, k2);
+            aes.EncryptEcb(zero, l, PaddingMode.None);
+            DoubleInto(l, k1);
+            DoubleInto(k1, k2);
+
+            var blocks = Math.Max(1, (message.Length + 15) / 16);
+            var complete = message.Length > 0 && message.Length % 16 == 0;
+            var lastStart = (blocks - 1) * 16;
+            message.AsSpan(lastStart).CopyTo(last);
+            if (complete)
+            {
+                XorInPlace(last, k1);
+            }
+            else
+            {
+                last[message.Length - lastStart] = 0x80;
+                XorInPlace(last, k2);
+            }
+
+            for (var i = 0; i < blocks - 1; i++)
+            {
+                XorInto(x, message.AsSpan(i * 16, 16), block);
+                aes.EncryptEcb(block, x, PaddingMode.None);
+            }
+
+            XorInto(x, last, block);
+            var tag = new byte[16];
+            aes.EncryptEcb(block, tag, PaddingMode.None);
+            return tag;
         }
-        var x = new byte[16];
-        for (var i = 0; i < blocks - 1; i++) x = aes.EncryptEcb(Xor(x, message[(i * 16)..((i + 1) * 16)]), PaddingMode.None);
-        return aes.EncryptEcb(Xor(x, last), PaddingMode.None);
+        finally
+        {
+            CryptographicOperations.ZeroMemory(l);
+            CryptographicOperations.ZeroMemory(k1);
+            CryptographicOperations.ZeroMemory(k2);
+            CryptographicOperations.ZeroMemory(last);
+            CryptographicOperations.ZeroMemory(x);
+            CryptographicOperations.ZeroMemory(block);
+        }
     }
 
-    private static byte[] Double(byte[] value)
+    private static void DoubleInto(ReadOnlySpan<byte> value, Span<byte> destination)
     {
-        var result = new byte[16];
-        for (var i = 0; i < 15; i++) result[i] = (byte)((value[i] << 1) | (value[i + 1] >> 7));
-        result[15] = (byte)(value[15] << 1);
-        if ((value[0] & 0x80) != 0) result[15] ^= 0x87;
-        return result;
+        var carry = (value[0] & 0x80) != 0;
+        for (var i = 0; i < 15; i++) destination[i] = (byte)((value[i] << 1) | (value[i + 1] >> 7));
+        destination[15] = (byte)(value[15] << 1);
+        if (carry) destination[15] ^= 0x87;
     }
 
-    private static byte[] Xor(byte[] a, byte[] b)
+    private static void XorInto(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, Span<byte> destination)
     {
-        var result = new byte[a.Length];
-        for (var i = 0; i < a.Length; i++) result[i] = (byte)(a[i] ^ b[i]);
-        return result;
+        for (var i = 0; i < a.Length; i++) destination[i] = (byte)(a[i] ^ b[i]);
+    }
+
+    private static void XorInPlace(Span<byte> target, ReadOnlySpan<byte> mask)
+    {
+        for (var i = 0; i < target.Length; i++) target[i] ^= mask[i];
     }
 
     private static string Base64Url(byte[] data) => Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');

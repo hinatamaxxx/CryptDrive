@@ -9,7 +9,7 @@
     <ApplicationIcon>Assets\CryptDrive.ico</ApplicationIcon>
     <!-- No Windows SDK version in the target: its C# projection (24 MB) is not needed (see Windows\SyncRootManager.cs). -->
     <TargetFramework>net10.0-windows</TargetFramework>
-    <!-- Uses the .NET Desktop Runtime installed on the PC (kept up to date by Windows Update); the installer installs it when missing. -->
+    <!-- Default local dev build is framework-dependent; Microsoft Store MSIX (Pack-StoreMsix.ps1) publishes self-contained win-x64. -->
     <SelfContained>false</SelfContained>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

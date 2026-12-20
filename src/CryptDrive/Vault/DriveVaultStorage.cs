@@ -1766,7 +1766,7 @@ public sealed class DriveVaultStorage : IVaultStorage
     {
         var raw = await api.ListAsync(folderId, cancellationToken).ConfigureAwait(false);
         var filtered = FilterConsistent(raw, folderId);
-        if (filtered.Any(child => !child.Trashed && (allowedFile is null || !string.Equals(child.Name, allowedFile, StringComparison.Ordinal))))
+        if (filtered.Any(child => !child.Trashed && (child.IsFolder || allowedFile is null || !string.Equals(child.Name, allowedFile, StringComparison.Ordinal))))
             return true;
         if (filtered.Count < raw.Count)
         {
@@ -1774,7 +1774,7 @@ public sealed class DriveVaultStorage : IVaultStorage
             foreach (var suppressed in raw)
             {
                 if (kept.Contains(suppressed.Id) || suppressed.Trashed) continue;
-                if (allowedFile is not null && string.Equals(suppressed.Name, allowedFile, StringComparison.Ordinal)) continue;
+                if (!suppressed.IsFolder && allowedFile is not null && string.Equals(suppressed.Name, allowedFile, StringComparison.Ordinal)) continue;
                 var live = await api.GetAsync(suppressed.Id, cancellationToken).ConfigureAwait(false);
                 if (live is not null && !live.Trashed && live.ParentId == folderId)
                 {

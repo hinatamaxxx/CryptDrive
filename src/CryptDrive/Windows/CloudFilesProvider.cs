@@ -711,9 +711,19 @@ public sealed class CloudFilesProvider : IDisposable
     internal DateTime? LastFullLookUtcForTesting => _lastFullLookUtc;
     internal IReadOnlyCollection<string> FailedDirectoriesForTesting => _failedDirectories.Keys.ToArray();
     internal bool RescanChangesPendingForTesting => Volatile.Read(ref _rescanChanges) != 0;
+    internal Action? AfterFailedDirectoriesSnapshotForTesting { get; init; }
+    internal delegate HRESULT PlaceholderTransferExecutor(in CF_OPERATION_INFO opInfo, ref CF_OPERATION_PARAMETERS opParams);
+    internal PlaceholderTransferExecutor? ExecutePlaceholderTransferForTesting { get; init; }
+    internal Task FetchPlaceholdersForTestingAsync(CF_CALLBACK_INFO info) => FetchPlaceholdersAsync(info);
+    internal void MarkFailedDirectoryForTesting(string directory) => _failedDirectories[directory] = 0;
+
+    private HRESULT ExecutePlaceholderTransfer(in CF_OPERATION_INFO opInfo, ref CF_OPERATION_PARAMETERS opParams) =>
+        ExecutePlaceholderTransferForTesting is { } fake ? fake(in opInfo, ref opParams) : CfExecute(opInfo, ref opParams);
 
     /// <summary>D8 (R3-73/91): Win32 error 363 (<c>ERROR_CLOUD_FILE_UNSUCCESSFUL</c>, <c>0x8007016B</c>) is deferred to the 45-minute full look instead of retrying every minute.</summary>
     internal static bool IsError363(Exception error) => error.HResult == unchecked((int)0x8007016B);
+
+    internal static bool IsError363(HRESULT hr) => (int)hr == unchecked((int)0x8007016B);
 
     /// <summary>
     /// Ensures populated local directories are recorded in <see cref="_knownDirectories"/> before the first refresh
@@ -749,7 +759,9 @@ public sealed class CloudFilesProvider : IDisposable
         _shownAgainAfterLock = false;
         if (everything) _lastFullLookUtc = DateTime.UtcNow;
         var failedBefore = _failedDirectories.Keys.ToList();
-        _failedDirectories.Clear();
+        AfterFailedDirectoriesSnapshotForTesting?.Invoke();
+        foreach (var dir in failedBefore)
+            _failedDirectories.TryRemove(dir, out _);
         var directories = FoldersToLookAt(everything ? null : changed, _knownDirectories.Keys.ToList(), failedBefore);
         var queue = new LinkedList<string>(directories);
         var prioritizedThisRound = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1199,6 +1211,9 @@ public sealed class CloudFilesProvider : IDisposable
         {
             using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
             using var reader = await _vault.OpenReadAsync(relativePath, entry.PlaintextSize, token);
+            if (entry.PlaintextSize == 0 &&
+                await reader.ReadAsync(0, buffer.AsMemory(0, 1), token) != 0)
+                return null;
             long offset = 0;
             while (offset < entry.PlaintextSize)
             {
@@ -1723,7 +1738,7 @@ public sealed class CloudFilesProvider : IDisposable
                         PlaceholderTotalCount = 0,
                         Flags = CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAGS.CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAG_DISABLE_ON_DEMAND_POPULATION
                     });
-                    CfExecute(opInfo, ref opParams).ThrowIfFailed();
+                    ExecutePlaceholderTransfer(opInfo, ref opParams).ThrowIfFailed();
                 }
                 else
                 {
@@ -1784,8 +1799,11 @@ public sealed class CloudFilesProvider : IDisposable
                                         ? CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAGS.CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAG_DISABLE_ON_DEMAND_POPULATION
                                         : CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAGS.CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAG_NONE
                                 });
-                                var transferred = CfExecute(opInfo, ref opParams);
+                                var transferred = ExecutePlaceholderTransfer(opInfo, ref opParams);
                                 var results = array.ToArray<CF_PLACEHOLDER_CREATE_INFO>(count);
+                                if ((transferred.Failed && !IsError363(transferred))
+                                    || results.Any(static result => result.Result.Failed && !IsError363(result.Result)))
+                                    _failedDirectories[directory] = 0;
                                 if (transferred.Succeeded)
                                 {
                                     for (var i = 0; i < count; i++)
@@ -1836,7 +1854,7 @@ public sealed class CloudFilesProvider : IDisposable
                 RequestKey = info.RequestKey
             };
             var opParams = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.TRANSFERPLACEHOLDERS { CompletionStatus = new NTStatus(0xC0000001) });
-            CfExecute(opInfo, ref opParams);
+            ExecutePlaceholderTransfer(opInfo, ref opParams);
         }
     }
 
@@ -1942,7 +1960,7 @@ public sealed class CloudFilesProvider : IDisposable
                             Offset = offset,
                             Length = read
                         });
-                        CfExecute(opInfo, ref opParams).ThrowIfFailed();
+                        ExecutePlaceholderTransfer(opInfo, ref opParams).ThrowIfFailed();
                     }
                     inFlightHash?.AppendData(buffer, 0, read);
                     Interlocked.Add(ref _downloadedBytes, read);

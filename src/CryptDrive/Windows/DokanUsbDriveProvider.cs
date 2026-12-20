@@ -103,6 +103,9 @@ public sealed class DokanUsbDriveProvider : IDisposable
     /// <summary>For unit tests: intercept Dokan mount creation per candidate drive letter without invoking the kernel driver.</summary>
     internal static readonly AsyncLocal<Func<char, DokanStatus>?> MountDriveForTesting = new();
 
+    /// <summary>For unit tests: override the backing pool wrapped by <see cref="ZeroingMemoryPool"/> for &gt; 16 MiB Pipe uploads.</summary>
+    internal static readonly AsyncLocal<MemoryPool<byte>?> PipeBackingPoolForTesting = new();
+
     internal static bool IsRetryableMountStatus(DokanStatus status) =>
         status is DokanStatus.DriveLetterError or DokanStatus.MountError or DokanStatus.MountPointError;
 
@@ -5493,49 +5496,56 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     lock (_stateLock) _expectedEntry = expectedEntry;
                 }
 
+                var pipePool = DokanUsbDriveProvider.PipeBackingPoolForTesting.Value is { } backing
+                    ? new ZeroingMemoryPool(backing)
+                    : ZeroingMemoryPool.Instance;
                 var pipe = new Pipe(new PipeOptions(
+                    pool: pipePool,
                     pauseWriterThreshold: PipePauseThreshold,
                     resumeWriterThreshold: PipeResumeThreshold,
                     useSynchronizationContext: false));
                 var uploadCts = CancellationTokenSource.CreateLinkedTokenSource(_providerStop);
                 var uploadToken = uploadCts.Token;
+                var readerStream = new ActivityTrackingReadStream(pipe.Reader.AsStream(leaveOpen: true), _streaming.TouchActivity);
+
+                Task uploadTask;
                 lock (_stateLock)
                 {
+                    if (Volatile.Read(ref _aborted) != 0)
+                    {
+                        try { uploadCts.Cancel(); } catch (ObjectDisposedException) { }
+                        uploadCts.Dispose();
+                        try { pipe.Writer.Complete(new OperationCanceledException("Write aborted.")); } catch (Exception) { }
+                        try { pipe.Reader.Complete(new OperationCanceledException("Write aborted.")); } catch (Exception) { }
+                        throw new OperationCanceledException("Write aborted.");
+                    }
                     _pipe = pipe;
                     _uploadCts = uploadCts;
+                    slotHandedToUpload = true;
+                    uploadTask = Task.Run(async () =>
+                    {
+                        Exception? readerError = null;
+                        try
+                        {
+                            var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, readerStream, expectedEntry, modifiedUtc, uploadToken).ConfigureAwait(false);
+                            lock (_stateLock) _lastCommittedEntry = committedEntry;
+                        }
+                        catch (Exception ex)
+                        {
+                            readerError = ex;
+                            throw;
+                        }
+                        finally
+                        {
+                            try { await pipe.Reader.CompleteAsync(readerError).ConfigureAwait(false); }
+                            catch (Exception) { }
+                            _streaming.TouchActivity();
+                            try { _streaming.Slots.Release(); }
+                            catch (ObjectDisposedException) { }
+                        }
+                    }, CancellationToken.None);
+                    _uploadTask = uploadTask;
                 }
-
-                if (Volatile.Read(ref _aborted) != 0)
-                {
-                    try { uploadCts.Cancel(); } catch (ObjectDisposedException) { }
-                    try { pipe.Writer.Complete(new OperationCanceledException("Write aborted.")); } catch (Exception) { }
-                    try { pipe.Reader.Complete(new OperationCanceledException("Write aborted.")); } catch (Exception) { }
-                    throw new OperationCanceledException("Write aborted.");
-                }
-
-                var readerStream = new ActivityTrackingReadStream(pipe.Reader.AsStream(), _streaming.TouchActivity);
-                slotHandedToUpload = true;
-                var uploadTask = Task.Run(async () =>
-                {
-                    try
-                    {
-                        var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, readerStream, expectedEntry, modifiedUtc, uploadToken).ConfigureAwait(false);
-                        lock (_stateLock) _lastCommittedEntry = committedEntry;
-                        await pipe.Reader.CompleteAsync().ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        await pipe.Reader.CompleteAsync(ex).ConfigureAwait(false);
-                        throw;
-                    }
-                    finally
-                    {
-                        _streaming.TouchActivity();
-                        try { _streaming.Slots.Release(); }
-                        catch (ObjectDisposedException) { }
-                    }
-                }, CancellationToken.None);
-                lock (_stateLock) _uploadTask = uploadTask;
 
                 // Drain existing <= 16 MiB RAM buffer into the Pipe in bounded chunks, then free RAM immediately.
                 MemoryStream? ram;
@@ -5816,17 +5826,26 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             catch (ObjectDisposedException) { }
             CancellationTokenSource? cts;
             Pipe? pipe;
+            Task? uploadTask;
             lock (_stateLock)
             {
                 cts = _uploadCts;
                 pipe = _pipe;
+                uploadTask = _uploadTask;
             }
             try { cts?.Cancel(); }
             catch (ObjectDisposedException) { }
+            try { pipe?.Reader.CancelPendingRead(); }
+            catch (Exception) { }
             try { pipe?.Writer.Complete(new OperationCanceledException("Write aborted.")); }
             catch (Exception) { }
-            try { pipe?.Reader.Complete(new OperationCanceledException("Write aborted.")); }
-            catch (Exception) { }
+            // System.IO.Pipelines single-reader ownership: only complete PipeReader from Abort() when no active
+            // upload reader task owns it; otherwise the upload task's finally completes PipeReader once it exits.
+            if (pipe is not null && (uploadTask is null || uploadTask.IsCompleted))
+            {
+                try { pipe.Reader.Complete(new OperationCanceledException("Write aborted.")); }
+                catch (Exception) { }
+            }
         }
 
         /// <summary>
@@ -5911,6 +5930,57 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             _abortCts.Dispose();
             // Do not dispose _gate (SemaphoreSlim without AvailableWaitHandle holds zero unmanaged OS handles);
             // avoids ObjectDisposedException if a late concurrent caller enters/exits around disposal.
+        }
+    }
+}
+
+/// <summary>
+/// Thin <see cref="MemoryPool{T}"/> wrapper over <see cref="MemoryPool{T}.Shared"/> that zeros every rented buffer
+/// via <see cref="CryptographicOperations.ZeroMemory"/> before returning it to the shared pool, so plaintext chunks
+/// streamed through <see cref="Pipe"/> (&gt; 16 MiB uploads) never linger in <see cref="ArrayPool{T}.Shared"/>.
+/// </summary>
+internal sealed class ZeroingMemoryPool : MemoryPool<byte>
+{
+    internal static readonly ZeroingMemoryPool Instance = new(Shared);
+
+    private readonly MemoryPool<byte> _inner;
+
+    internal ZeroingMemoryPool(MemoryPool<byte> inner) => _inner = inner;
+
+    public override int MaxBufferSize => _inner.MaxBufferSize;
+
+    public override IMemoryOwner<byte> Rent(int minBufferSize = -1) =>
+        new ZeroingMemoryOwner(_inner.Rent(minBufferSize));
+
+    protected override void Dispose(bool disposing)
+    {
+    }
+
+    private sealed class ZeroingMemoryOwner(IMemoryOwner<byte> inner) : IMemoryOwner<byte>
+    {
+        private IMemoryOwner<byte>? _inner = inner;
+
+        public Memory<byte> Memory
+        {
+            get
+            {
+                var current = Volatile.Read(ref _inner) ?? throw new ObjectDisposedException(nameof(ZeroingMemoryOwner));
+                return current.Memory;
+            }
+        }
+
+        public void Dispose()
+        {
+            var current = Interlocked.Exchange(ref _inner, null);
+            if (current is null) return;
+            try
+            {
+                CryptographicOperations.ZeroMemory(current.Memory.Span);
+            }
+            finally
+            {
+                current.Dispose();
+            }
         }
     }
 }

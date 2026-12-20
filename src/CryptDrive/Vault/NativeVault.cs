@@ -841,7 +841,15 @@ public sealed partial class NativeVault : IDisposable
     {
         try
         {
-            await _storage.DeleteEmptyDirectoryAsync(node, "name.c9s").ConfigureAwait(false);
+            if (await _storage.DeleteEmptyDirectoryAsync(node, "name.c9s").ConfigureAwait(false))
+                return;
+            if (_storage is DriveVaultStorage or LocalVaultStorage) return;
+            if (await _storage.FindAsync(node, CancellationToken.None).ConfigureAwait(false) is not { IsDirectory: true })
+                return;
+            var remaining = await _storage.ListAsync(node, CancellationToken.None).ConfigureAwait(false);
+            if (remaining.Any(entry => entry.IsDirectory || !string.Equals(entry.Name, "name.c9s", StringComparison.Ordinal)))
+                return;
+            await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
         {
@@ -929,7 +937,7 @@ public sealed partial class NativeVault : IDisposable
         {
             if (primaryRaw is not null &&
                 !(primaryRaw.IsDirectory && (await _storage.ListAsync(node, cancellationToken).ConfigureAwait(false))
-                    .All(item => item.Name == "name.c9s")))
+                    .All(item => !item.IsDirectory && string.Equals(item.Name, "name.c9s", StringComparison.Ordinal))))
                 throw new IOException(Loc.F("「{0}」はすでにあります。", name));
             existing = await FindAlternateLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
         }
@@ -1022,6 +1030,8 @@ public sealed partial class NativeVault : IDisposable
                 ?? throw new DirectoryNotFoundException(Loc.F("保管庫にフォルダー「{0}」がありません。", parent));
             var parentId = resolved.Chain[^1];
             var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false) ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), path);
+            if (await IsAmbiguousShortenedNodeAsync(live.Node.NodePath, cancellationToken).ConfigureAwait(false))
+                throw new StorageConflictException(path, "ambiguous node");
             if (live.IsDirectory) throw new IOException(Loc.F("「{0}」はフォルダーです。", name));
             await DeleteVersionedNodeAsync(live.Node.NodePath, parentId, name, path, live.Payload, expectedVersion, expectedObjectId, resolved.Links, cancellationToken).ConfigureAwait(false);
         }
@@ -1042,6 +1052,14 @@ public sealed partial class NativeVault : IDisposable
         if (!await AreAncestorsIntactAsync(ancestors, cancellationToken).ConfigureAwait(false))
             throw new StorageConflictException(logicalPath, "ancestor moved");
         var shortened = node.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase);
+        if (shortened)
+        {
+            var marker = In(node, "dir.c9r");
+            _storage.Forget(node);
+            _storage.Forget(marker);
+            if (await _storage.FindAsync(marker, cancellationToken).ConfigureAwait(false) is not null)
+                throw new StorageConflictException(logicalPath, "ambiguous node");
+        }
         var contents = ContentsPath(node);
         ForgetVersions(contents);
         var result = await _storage.MutateAsync(
@@ -1058,6 +1076,70 @@ public sealed partial class NativeVault : IDisposable
         ForgetRawName(parentId, name, node);
         // (a long name's folder, left without its contents: no entry any more, taken away)
         if (shortened) await RemoveUnfinishedAsync(node).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Deletes an unversioned shortened (<c>.c9s</c>) file without ever calling recursive/container-level
+    /// <see cref="IVaultStorage.DeleteAsync"/> on the <c>.c9s</c> folder itself: refuses ambiguous nodes carrying
+    /// <c>dir.c9r</c>, deletes only the validated <c>contents.c9r</c> file (version-bound when available; deferred on
+    /// production storage if version metadata is missing), and then removes the container solely via
+    /// <see cref="RemoveUnfinishedAsync"/> (<c>DeleteEmptyDirectoryAsync(node, "name.c9s")</c>).
+    /// </summary>
+    private async Task DeleteUnversionedShortenedFileAsync(
+        string node,
+        string parentId,
+        string name,
+        string logicalPath,
+        IReadOnlyList<AncestorLink>? ancestors,
+        CancellationToken cancellationToken)
+    {
+        if (!await AreAncestorsIntactAsync(ancestors, cancellationToken).ConfigureAwait(false))
+            throw new StorageConflictException(logicalPath, "ancestor moved");
+        var contents = ContentsPath(node);
+        var marker = In(node, "dir.c9r");
+        _storage.Forget(node);
+        _storage.Forget(marker);
+        ForgetVersions(contents);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (await _storage.FindAsync(marker, cancellationToken).ConfigureAwait(false) is not null)
+            throw new StorageConflictException(logicalPath, "ambiguous node");
+        var found = await _storage.FindAsync(contents, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), logicalPath);
+        if (found.IsDirectory)
+            throw new IOException(Loc.F("「{0}」はフォルダーです。", name));
+        if (found.Version is { } version)
+        {
+            if (_storage is DriveVaultStorage or LocalVaultStorage)
+            {
+                await DeleteVersionedNodeAsync(node, parentId, name, logicalPath, found, version, expectedObjectId: found.ObjectId, ancestors, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            var mutated = await _storage.MutateAsync(
+                new StorageTarget(contents, found.ObjectId, found.ParentId, VaultStorage.Name(contents), version),
+                new StorageMutation.Delete(),
+                cancellationToken).ConfigureAwait(false);
+            if (mutated.Outcome != MutationOutcome.Unsupported)
+            {
+                if (mutated.Outcome == MutationOutcome.Conflict && mutated.Detail == "gone")
+                {
+                    _storage.Forget(contents);
+                    if (await _storage.FindAsync(contents, cancellationToken).ConfigureAwait(false) is null)
+                        throw new FileNotFoundException(Loc.T("保管庫にありません。"), logicalPath);
+                }
+                mutated.Required(logicalPath);
+                ForgetRawName(parentId, name, node);
+                await RemoveUnfinishedAsync(node).ConfigureAwait(false);
+                return;
+            }
+        }
+        else if (_storage is DriveVaultStorage or LocalVaultStorage)
+        {
+            throw new StorageConflictException(logicalPath, "unversioned shortened file");
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        await _storage.DeleteAsync(contents, CancellationToken.None).ConfigureAwait(false);
+        ForgetRawName(parentId, name, node);
+        await RemoveUnfinishedAsync(node).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1081,6 +1163,13 @@ public sealed partial class NativeVault : IDisposable
                 return false;
             if (await _storage.FindAsync(marker, cancellationToken).ConfigureAwait(false) is not { IsDirectory: false })
                 return false;
+            if (ancestor.NodePath.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase))
+            {
+                var contents = In(ancestor.NodePath, "contents.c9r");
+                _storage.Forget(contents);
+                if (await _storage.FindAsync(contents, cancellationToken).ConfigureAwait(false) is not null)
+                    return false;
+            }
             string liveId;
             try
             {
@@ -1140,6 +1229,8 @@ public sealed partial class NativeVault : IDisposable
         ForgetNode(parentId, name);
         var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
         if (live is not { IsDirectory: true }) return new FolderDeletePlan([], [], null);
+        if (await IsAmbiguousShortenedNodeAsync(live.Value.Node.NodePath, cancellationToken).ConfigureAwait(false))
+            return new FolderDeletePlan([], [], null);
         await SplitRivalDirectoriesAsync(parent, parentId, name, live.Value.Node.NodePath, cancellationToken).ConfigureAwait(false);
         var rawId = await ReadDirectoryIdAsync(live.Value.MarkerPath, cancellationToken).ConfigureAwait(false);
         var visitedDirIds = new HashSet<string>(parentChain, StringComparer.Ordinal);
@@ -1165,7 +1256,8 @@ public sealed partial class NativeVault : IDisposable
                 if (item.Entry.IsDirectory)
                 {
                     var childId = item.DirectoryId ?? "";
-                    var childUnlinkOnly = childId.Length == 0 || !visitedDirIds.Add(childId);
+                    var ambiguous = await IsAmbiguousShortenedNodeAsync(item.NodePath, cancellationToken).ConfigureAwait(false);
+                    var childUnlinkOnly = ambiguous || childId.Length == 0 || !visitedDirIds.Add(childId);
                     if (!childUnlinkOnly)
                     {
                         var childAncestors = new List<AncestorLink>(currentAncestors.Count + 1);
@@ -1197,6 +1289,11 @@ public sealed partial class NativeVault : IDisposable
             var contents = ContentsPath(node);
             if (file.Version is null)
             {
+                if (node.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase))
+                {
+                    await DeleteUnversionedShortenedFileAsync(node, file.ParentId, file.Name, file.Path, file.Ancestors, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
                 if (!await AreAncestorsIntactAsync(file.Ancestors, cancellationToken).ConfigureAwait(false))
                     throw new StorageConflictException(file.Path, "ancestor moved");
                 ForgetVersions(contents);
@@ -1234,6 +1331,7 @@ public sealed partial class NativeVault : IDisposable
             _storage.Forget(node);
             _storage.Forget(marker);
             if (!await _storage.FileExistsAsync(marker, cancellationToken).ConfigureAwait(false)) return false;
+            if (await IsAmbiguousShortenedNodeAsync(node, cancellationToken).ConfigureAwait(false)) return false;
             var (parentPath, name) = Split(directory.Path);
             await SplitRivalDirectoriesAsync(parentPath, directory.ParentId, name, node, cancellationToken).ConfigureAwait(false);
             var rawId = await ReadDirectoryIdAsync(marker, cancellationToken).ConfigureAwait(false);
@@ -1270,6 +1368,7 @@ public sealed partial class NativeVault : IDisposable
             ForgetNode(parentId, name);
             var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false);
             if (live is not { IsDirectory: true }) return false;
+            if (await IsAmbiguousShortenedNodeAsync(live.Value.Node.NodePath, cancellationToken).ConfigureAwait(false)) return false;
             await SplitRivalDirectoriesAsync(parent, parentId, name, live.Value.Node.NodePath, cancellationToken).ConfigureAwait(false);
             var rawId = await ReadDirectoryIdAsync(live.Value.MarkerPath, cancellationToken).ConfigureAwait(false);
             if (expectedDirectoryId is not null && rawId != expectedDirectoryId) return false;
@@ -1322,10 +1421,27 @@ public sealed partial class NativeVault : IDisposable
         if (await _storage.FindAsync(node, CancellationToken.None).ConfigureAwait(false) is not { IsDirectory: true })
             return false;
         var remaining = await _storage.ListAsync(node, CancellationToken.None).ConfigureAwait(false);
-        if (remaining.Any(entry => allowedFile is null || !string.Equals(entry.Name, allowedFile, StringComparison.Ordinal)))
+        if (remaining.Any(entry => entry.IsDirectory || allowedFile is null || !string.Equals(entry.Name, allowedFile, StringComparison.Ordinal)))
             return false;
         await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
         return true;
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> when a shortened (<c>.c9s</c>) container holds both <c>dir.c9r</c> and <c>contents.c9r</c>.
+    /// Ambiguous <c>.c9s</c> nodes must be refused before entering any directory deletion branch so the referenced
+    /// cipher folder and its children are never touched.
+    /// </summary>
+    private async Task<bool> IsAmbiguousShortenedNodeAsync(string node, CancellationToken cancellationToken)
+    {
+        if (!node.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase)) return false;
+        var marker = In(node, "dir.c9r");
+        var contents = In(node, "contents.c9r");
+        _storage.Forget(node);
+        _storage.Forget(marker);
+        _storage.Forget(contents);
+        return await _storage.FindAsync(marker, cancellationToken).ConfigureAwait(false) is not null
+            && await _storage.FindAsync(contents, cancellationToken).ConfigureAwait(false) is not null;
     }
 
     private async Task<bool> DeleteEmptyDirectoryNodeCoreAsync(
@@ -1337,6 +1453,8 @@ public sealed partial class NativeVault : IDisposable
         bool unlinkPointerOnly,
         CancellationToken cancellationToken)
     {
+        if (await IsAmbiguousShortenedNodeAsync(node, cancellationToken).ConfigureAwait(false))
+            return false;
         if (unlinkPointerOnly || rawId.Length == 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -1358,7 +1476,7 @@ public sealed partial class NativeVault : IDisposable
             return removed;
         }
         var entries = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
-        if (entries.Any(entry => !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal))) return false;
+        if (entries.Any(entry => entry.IsDirectory || !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal))) return false;
         cancellationToken.ThrowIfCancellationRequested();
         if (!await _storage.DeleteEmptyDirectoryAsync(folder, "dirid.c9r", CancellationToken.None).ConfigureAwait(false)) return false;
         var markerRemoved = await DeleteDirectoryMarkerNodeAsync(node, rawId).ConfigureAwait(false);
@@ -1382,6 +1500,8 @@ public sealed partial class NativeVault : IDisposable
             ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), path);
         var node = live.Node.NodePath;
         ForgetVersions(ContentsPath(node));
+        if (await IsAmbiguousShortenedNodeAsync(node, cancellationToken).ConfigureAwait(false))
+            throw new StorageConflictException(path, "ambiguous node");
         // Determine directory vs file strictly from this single resolved entry's own dir.c9r, never a separate path lookup.
         if (live.IsDirectory)
         {
@@ -1389,6 +1509,10 @@ public sealed partial class NativeVault : IDisposable
             var rawId = await ReadDirectoryIdAsync(live.MarkerPath, cancellationToken).ConfigureAwait(false);
             var visitedDirIds = new HashSet<string>(parentChain, StringComparer.Ordinal);
             await DeleteDirectoryNodeRecursiveAsync(path, parentId, name, node, rawId, 0, visitedDirIds, parentLinks, cancellationToken).ConfigureAwait(false);
+        }
+        else if (node.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase))
+        {
+            await DeleteUnversionedShortenedFileAsync(node, parentId, name, path, parentLinks, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -1411,6 +1535,8 @@ public sealed partial class NativeVault : IDisposable
         IReadOnlyList<AncestorLink> parentAncestors,
         CancellationToken cancellationToken)
     {
+        if (await IsAmbiguousShortenedNodeAsync(node, cancellationToken).ConfigureAwait(false))
+            throw new StorageConflictException(logicalPath, "ambiguous node");
         if (rawId.Length == 0 || !visitedDirIds.Add(rawId))
         {
             await SplitRivalDirectoriesAsync(VaultStorage.Parent(logicalPath), parentId, name, node, cancellationToken).ConfigureAwait(false);
@@ -1443,6 +1569,10 @@ public sealed partial class NativeVault : IDisposable
                 {
                     await DeleteDirectoryNodeRecursiveAsync(child.Entry.Path, rawId, child.Entry.Name, child.NodePath, child.DirectoryId ?? "", depth + 1, visitedDirIds, childAncestors, cancellationToken).ConfigureAwait(false);
                 }
+                else if (child.NodePath.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase))
+                {
+                    await DeleteUnversionedShortenedFileAsync(child.NodePath, rawId, child.Entry.Name, child.Entry.Path, childAncestors, cancellationToken).ConfigureAwait(false);
+                }
                 else
                 {
                     if (!await AreAncestorsIntactAsync(childAncestors, cancellationToken).ConfigureAwait(false))
@@ -1463,7 +1593,7 @@ public sealed partial class NativeVault : IDisposable
         if (await _storage.DirectoryExistsAsync(folder, CancellationToken.None).ConfigureAwait(false))
         {
             var remaining = await _storage.ListAsync(folder, cancellationToken).ConfigureAwait(false);
-            if (remaining.Any(entry => !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal)))
+            if (remaining.Any(entry => entry.IsDirectory || !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal)))
             {
                 _directories.Forget(logicalPath);
                 throw new StorageConflictException(logicalPath, "not empty");
@@ -1471,7 +1601,7 @@ public sealed partial class NativeVault : IDisposable
             if (!await _storage.DeleteEmptyDirectoryAsync(folder, "dirid.c9r", CancellationToken.None).ConfigureAwait(false))
             {
                 if (_storage is DriveVaultStorage or LocalVaultStorage ||
-                    (await _storage.ListAsync(folder, CancellationToken.None).ConfigureAwait(false)).Any(entry => !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal)))
+                    (await _storage.ListAsync(folder, CancellationToken.None).ConfigureAwait(false)).Any(entry => entry.IsDirectory || !string.Equals(entry.Name, "dirid.c9r", StringComparison.Ordinal)))
                 {
                     _directories.Forget(logicalPath);
                     throw new StorageConflictException(logicalPath, "not empty");

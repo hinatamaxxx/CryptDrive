@@ -132,6 +132,9 @@ public sealed partial class NativeVault
                 if (liveDir is null) return (null, links, found, current);
                 var node = liveDir.Value.Node.NodePath;
                 var marker = liveDir.Value.MarkerPath;
+                if (liveDir.Value.Node.Shortened
+                    && await vault._storage.FindAsync(In(node, "contents.c9r"), cancellationToken).ConfigureAwait(false) is not null)
+                    return (null, links, found, current);
                 // Two PCs made a directory of this name at the same moment: each keeps its own contents, under a name of its own.
                 if (vault._storage.Rivals(marker) is { Count: > 0 } rivals) await vault.NameRivalDirectoriesAsync(parentPath, parentId, part, node, rivals, cancellationToken).ConfigureAwait(false);
                 var id = Encoding.UTF8.GetString(await vault._storage.ReadSmallAsync(marker, cancellationToken).ConfigureAwait(false)).Trim();

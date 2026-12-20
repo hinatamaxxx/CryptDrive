@@ -83,14 +83,19 @@ public sealed class CryptomatorFormat : IDisposable
     /// <summary>The encrypted name without ".c9r" using the exact UTF-8 bytes of <paramref name="name"/> (for macOS/iOS NFD lookup fallback).</summary>
     internal string EncryptNameRaw(string name, string parentDirectoryId)
     {
+        var nameBytes = Encoding.UTF8.GetBytes(name);
         byte[] encrypted;
-        EnterKeys();
         try
         {
-            encrypted = CryptomatorVaultCreator.SivEncrypt(_macKey, _encKey, Encoding.UTF8.GetBytes(name),
-                Encoding.UTF8.GetBytes(parentDirectoryId));
+            EnterKeys();
+            try
+            {
+                encrypted = CryptomatorVaultCreator.SivEncrypt(_macKey, _encKey, nameBytes,
+                    Encoding.UTF8.GetBytes(parentDirectoryId));
+            }
+            finally { _keyLock.ExitReadLock(); }
         }
-        finally { _keyLock.ExitReadLock(); }
+        finally { CryptographicOperations.ZeroMemory(nameBytes); }
         return Convert.ToBase64String(encrypted).Replace('+', '-').Replace('/', '_');
     }
 
@@ -98,9 +103,12 @@ public sealed class CryptomatorFormat : IDisposable
     public string DecryptName(string encryptedName, string parentDirectoryId)
     {
         var bytes = Convert.FromBase64String(encryptedName.Replace('-', '+').Replace('_', '/'));
+        byte[] plaintext;
         EnterKeys();
-        try { return Encoding.UTF8.GetString(SivDecrypt(bytes, Encoding.UTF8.GetBytes(parentDirectoryId))); }
+        try { plaintext = SivDecrypt(bytes, Encoding.UTF8.GetBytes(parentDirectoryId)); }
         finally { _keyLock.ExitReadLock(); }
+        try { return Encoding.UTF8.GetString(plaintext); }
+        finally { CryptographicOperations.ZeroMemory(plaintext); }
     }
 
     /// <summary>Names longer than this (encrypted, with ".c9r") are stored shortened in a ".c9s" folder.</summary>
@@ -118,20 +126,32 @@ public sealed class CryptomatorFormat : IDisposable
         q[8] &= 0x7F;
         q[12] &= 0x7F;
         var plaintext = new byte[input.Length - 16];
-        using (var aes = Aes.Create())
+        try
         {
-            aes.Key = _encKey;
-            for (var offset = 0; offset < plaintext.Length; offset += 16)
+            using (var aes = Aes.Create())
             {
-                var stream = aes.EncryptEcb(q, PaddingMode.None);
-                for (var i = 0; i < 16 && offset + i < plaintext.Length; i++) plaintext[offset + i] = (byte)(input[16 + offset + i] ^ stream[i]);
-                for (var i = 15; i >= 0 && ++q[i] == 0; i--) { }
+                aes.Key = _encKey;
+                for (var offset = 0; offset < plaintext.Length; offset += 16)
+                {
+                    var stream = aes.EncryptEcb(q, PaddingMode.None);
+                    try
+                    {
+                        for (var i = 0; i < 16 && offset + i < plaintext.Length; i++) plaintext[offset + i] = (byte)(input[16 + offset + i] ^ stream[i]);
+                    }
+                    finally { CryptographicOperations.ZeroMemory(stream); }
+                    for (var i = 15; i >= 0 && ++q[i] == 0; i--) { }
+                }
             }
+            // Re-encrypting must give the same synthetic IV, or the name was tampered with or made with other keys.
+            var check = CryptomatorVaultCreator.SivEncrypt(_macKey, _encKey, plaintext, associatedData);
+            if (!CryptographicOperations.FixedTimeEquals(check.AsSpan(0, 16), v)) throw new CryptographicException("Encrypted name could not be authenticated.");
+            return plaintext;
         }
-        // Re-encrypting must give the same synthetic IV, or the name was tampered with or made with other keys.
-        var check = CryptomatorVaultCreator.SivEncrypt(_macKey, _encKey, plaintext, associatedData);
-        if (!CryptographicOperations.FixedTimeEquals(check.AsSpan(0, 16), v)) throw new CryptographicException("Encrypted name could not be authenticated.");
-        return plaintext;
+        catch
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+            throw;
+        }
     }
 
     // ---------------------------------------------------------------- content

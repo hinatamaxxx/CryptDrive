@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>1.1.5</Version>
+    <Version>1.1.6</Version>
     <!-- What Windows shows in the program's properties (Details): the product and who makes it. -->
     <Product>CryptDrive</Product>
     <Company>hinatamaxxx</Company>
@@ -9,5 +9,9 @@
     <!-- Every restore checks the packages, the ones they bring along too, against NuGet's advisories. -->
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
+    <!-- Fail fast on compiler/nullability/async warnings and produce reproducible builds. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
+    <Deterministic>true</Deterministic>
   </PropertyGroup>
 </Project>
