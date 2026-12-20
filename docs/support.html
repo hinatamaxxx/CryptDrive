@@ -655,6 +655,10 @@
               <td>CryptDrive は Microsoft Store から<strong>本体無料（体験版）</strong>でダウンロードでき、初回ウィザードの「設定せずにデモ保管庫を試す」からキーもログインもなしでネット経由の閲覧専用「デモ保管庫」を試せます。自分の保管庫を使う場合は購入前に OAuth 接続キー（JSON）の簡易確認を行い、アプリ内で買い切り製品版ライセンス（<code>FullLicense</code>・サブスクなし）を購入後に Google ログインします。購入済みライセンスが反映されない・別 PC や再インストール後に体験版のままになる場合は、Microsoft Store アプリで購入時と同じ Microsoft アカウントにサインインしているか確認し、CryptDrive の上部案内バーや購入画面にある<strong>「購入を復元」</strong>（または「更新」タブの「購入状態を再確認」）を押してください。決済・領収書・返金は <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft アカウントの注文履歴</a> から Microsoft Store サポートへお問い合わせください。</td>
             </tr>
             <tr>
+              <th scope="row">Microsoft アカウントの注文履歴からアドオン（<code>FullLicense</code>）を押すと「ページが存在しない」と表示される</th>
+              <td><strong>Microsoft Store の正常な仕様です（ライセンス異常ではありません）。</strong>アプリ内課金専用の買い切りライセンス（Durable アドオン）は、アプリ内での購入前 OAuth 接続キー確認を経ずに Web 上から誤購入されることを防ぐため、単体のストア詳細 Web ページを持たない設計になっています。注文履歴画面の商品リンクを開くとページなしと表示されますが、購入したライセンス自体は正常に有効です（再インストール時や複数台の Windows 11 PC でもアプリ内の<strong>「購入を復元」</strong>からそのまま有効化できます）。</td>
+            </tr>
+            <tr>
               <th scope="row">仮想 USB ドライブ（D:／Z:）の導入方法・16 MiB 超の直接保存エラー・上書き時の「使用中」表示</th>
               <td>仮想 USB ドライブ モード（ローカル SSD 消費 0 バイト）を使うには、オープンソースの <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 リリースページ</a>上部の <code>Assets</code> から <code>DokanSetup.exe</code> をダウンロードしてインストールしてください（Dokan のインストール完了後、PC の再起動は不要です。保管庫の「設定」または「保管庫を新規作成／取り込み」画面に戻ると自動で再確認され、仮想 USB ドライブを選べるようになります）。なお、16 MiB（約 16.8 MB）以下のファイルはそのまま RAM 上で直接編集・保存でき、16 MiB 超の新規コピーも順次ストリーミング書き込みに対応しています。一方、既存の <strong>16 MiB 超ファイルへの部分上書き・追記や、動画の書き出しなど後方シークを伴う直接保存</strong>は仮想 USB ドライブ上では非対応エラーになります。大容量ファイルの書き出し時は一度 PC のローカルフォルダーへ保存してから <code>Z:</code> へコピーするか、CryptDrive 専用エクスプローラーへドラッグ＆ドロップしてください。また、仮想 USB ドライブ上のフォルダー（特に大容量の <code>.exe</code> / <code>.msi</code> インストーラー等を含むフォルダー）をエクスプローラーで開いたままファイルを上書きコピーすると、Windows Defender のスキャンやエクスプローラーのアイコン読み取りと重なって一時的に「使用中のフォルダー／ファイル」と表示されることがあります。数秒〜数十秒待ってからダイアログの<strong>「再試行」</strong>を押すか、上書き先のフォルダーを閉じてからコピーするとそのまま完了します。</td>
             </tr>
