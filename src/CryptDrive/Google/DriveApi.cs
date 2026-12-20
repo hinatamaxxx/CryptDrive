@@ -974,6 +974,36 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             long.TryParse((string?)quota?["usage"], out var usage) ? usage : 0);
     }
 
+    /// <summary>
+    /// Checks whether the signed-in account can edit and add children inside <paramref name="folderId"/> via Drive's
+    /// <c>capabilities(canEdit,canAddChildren)</c>. Returns <see langword="false"/> only when Drive explicitly reports
+    /// read-only access; returns <see langword="true"/> when unknown or on transient errors.
+    /// </summary>
+    public Task<bool> CanEditFolderAsync(string folderId, CancellationToken token) =>
+        InOperationAsync(ct => CanEditFolderCoreAsync(folderId, ct), token);
+
+    private async Task<bool> CanEditFolderCoreAsync(string folderId, CancellationToken token)
+    {
+        try
+        {
+            using var response = await SendAsync(
+                () => new HttpRequestMessage(HttpMethod.Get, $"{Base}/files/{Uri.EscapeDataString(folderId)}?fields=capabilities(canEdit,canAddChildren)&supportsAllDrives=true"),
+                token,
+                HttpStatusCode.NotFound).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.NotFound) return true;
+            var json = JsonNode.Parse(await ReadStringIdleAsync(response.Content, token).ConfigureAwait(false));
+            var capabilities = json?["capabilities"];
+            if (capabilities is null) return true;
+            if (capabilities["canEdit"] is { } canEditNode && !canEditNode.GetValue<bool>()) return false;
+            if (capabilities["canAddChildren"] is { } canAddNode && !canAddNode.GetValue<bool>()) return false;
+            return true;
+        }
+        catch (Exception error) when (!Cancellation.IsRequested(error, token))
+        {
+            return true;
+        }
+    }
+
     /// <summary>The files and folders (not trashed) a Drive query finds, such as "name = 'vault.cryptomator'".</summary>
     public Task<IReadOnlyList<DriveItem>> SearchAsync(string query, CancellationToken token) =>
         InOperationAsync(ct => SearchCoreAsync(query, ct), token);

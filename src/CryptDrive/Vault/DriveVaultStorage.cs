@@ -2240,5 +2240,11 @@ public sealed class DriveVaultStorage : IVaultStorage
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not keep where Drive's changes were read up to: {CryptDrive.Windows.AppLog.Describe(error)}"); }
     }
 
+    public async Task<bool> CanWriteAsync(CancellationToken cancellationToken = default)
+    {
+        try { return await api.CanEditFolderAsync(rootId, cancellationToken).ConfigureAwait(false); }
+        catch (Exception error) when (!Cancellation.IsRequested(error, cancellationToken)) { return true; }
+    }
+
     public void Dispose() { }
 }

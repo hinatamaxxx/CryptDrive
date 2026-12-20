@@ -286,6 +286,7 @@ Pada versi Microsoft Store, log operasi harian ditulis di `%LOCALAPPDATA%\Packag
 
 *Dirilis setelah fase prototipe dan perombakan total v0.7–v0.18 (2026/10–11) yang menghapus semua ketergantungan alat eksternal menjadi mesin enkripsi C# murni dan integrasi asli Windows 11.*
 
+- **v1.1.5** (2026/12/20): Penambahan kirim ulang otomatis dan penyimpanan salinan konflik saat terjadi putus koneksi sementara atau konflik ketika menyimpan di Drive USB Virtual, pemasangan baca-saja terlindungi untuk folder bersama tanpa izin tulis, serta perlindungan file yang dipindahkan saat penghapusan folder; peningkatan stabilitas baca-awal pemutaran video, kecepatan pembaruan perubahan pada brankas dengan banyak folder, dan pembatasan percobaan ulang saat galat.
 - **v1.1.4** (2026/12/19): Pemeriksaan pembaruan Microsoft Store dalam aplikasi dan “Perbarui & mulai ulang” yang aman (melindungi transfer aktif serta file yang terbuka, mendeteksi pembaruan Store eksternal, dan memulai ulang otomatis); catatan pencopotan di Kebijakan Privasi diperluas.
 - **v1.1.3** (2026/12/19): Peningkatan kompatibilitas nama file NFD Cryptomator macOS / iOS, penanganan stempel waktu sebelum 1601, dan pemulihan otomatis file status lokal yang rusak.
 - **v1.1.2** (2026/12/19): Penyelarasan pintasan Menu Mulai 1:1: “CryptDrive” selalu membuka Pengaturan dan “CryptDrive Explorer” membuka explorer bawaan.

@@ -286,6 +286,7 @@ Los registros diarios de la versión de Microsoft Store se guardan en `%LOCALAPP
 
 *Lanzado tras la fase de prototipos y reescritura total v0.7–v0.18 (2026/10–11), eliminando dependencias externas en favor de un motor de cifrado en C# puro e integración nativa con Windows 11.*
 
+- **v1.1.5** (2026/12/20): Reintento automático y guardado de copia de conflicto ante cortes breves o conflictos al guardar en unidades USB virtuales, montaje con protección contra escritura para carpetas compartidas de solo lectura y protección de archivos movidos durante la eliminación de carpetas; lectura anticipada más estable en reproducción de vídeo, sincronización de cambios más ágil con muchas carpetas y mejor control de reintentos ante errores.
 - **v1.1.4** (2026/12/19): Comprobación de actualizaciones de Microsoft Store desde la app y «Actualizar y reiniciar» seguro (protege transferencias activas y archivos abiertos, detecta actualizaciones externas de Store y reinicia limpiamente); notas de desinstalación ampliadas en la Política de privacidad.
 - **v1.1.3** (2026/12/19): Mejor compatibilidad con nombres NFD de Cryptomator en macOS / iOS, fechas anteriores a 1601 y recuperación automática de archivos de estado locales dañados.
 - **v1.1.2** (2026/12/19): Accesos del menú Inicio alineados 1:1: «CryptDrive» abre Configuración y «CryptDrive Explorer» abre el explorador integrado.

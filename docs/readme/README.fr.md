@@ -286,6 +286,7 @@ Dans la version Microsoft Store, les journaux quotidiens sont enregistrés dans 
 
 *Publié après la phase de prototypes et refonte complète v0.7–v0.18 (2026/10–11), supprimant toute dépendance à des outils externes au profit d’un moteur de chiffrement C# pur et d’une intégration native Windows 11.*
 
+- **v1.1.5** (2026/12/20) : Nouvelle tentative automatique et sauvegarde sous un autre nom en cas de coupure temporaire ou de conflit lors de l’enregistrement sur un lecteur USB virtuel, montage en lecture seule pour les dossiers partagés sans droit d’écriture et protection des fichiers déplacés pendant la suppression d’un dossier ; lecture anticipée plus stable pour la vidéo, synchronisation des changements plus réactive avec de nombreux dossiers et meilleure régulation des nouvelles tentatives en cas d’erreur.
 - **v1.1.4** (2026/12/19) : Recherche de mises à jour Microsoft Store intégrée et « Mettre à jour et redémarrer » sécurisé (protège transferts actifs et fichiers ouverts, détecte les mises à jour externes du Store et redémarre proprement) ; politique de confidentialité enrichie sur la désinstallation.
 - **v1.1.3** (2026/12/19) : Compatibilité renforcée avec les noms NFD Cryptomator sur macOS / iOS, dates antérieures à 1601 et récupération automatique des fichiers d’état locaux corrompus.
 - **v1.1.2** (2026/12/19) : Raccourcis du menu Démarrer harmonisés 1:1 : « CryptDrive » ouvre Paramètres et « CryptDrive Explorer » ouvre l’explorateur intégré.

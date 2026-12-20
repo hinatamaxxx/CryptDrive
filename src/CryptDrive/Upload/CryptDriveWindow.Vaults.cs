@@ -1588,7 +1588,7 @@ public sealed partial class CryptDriveWindow
         _locking = true;
         try
         {
-            if (IsVaultBusyWithTransfers(vault.Id))
+            if (IsVaultBusyWithTransfers(vault.Id, includePendingVirtualUsbSaves: false))
             {
                 Dialogs.Message(DialogOwner, Loc.T("転送中のためロックできません"),
                     Loc.F("「{0}」でファイルの転送を実行中です。すべての転送が完了または中止されてからロックしてください。", vault.Name));
@@ -1599,7 +1599,7 @@ public sealed partial class CryptDriveWindow
                 Dialogs.Message(DialogOwner, Loc.T("ファイルが使用中のためロックできません"), VaultFilesInUse.LockBlockedMessage(open, vault.Name));
                 return false;
             }
-            if (IsVaultBusyWithTransfers(vault.Id))
+            if (IsVaultBusyWithTransfers(vault.Id, includePendingVirtualUsbSaves: false))
             {
                 Dialogs.Message(DialogOwner, Loc.T("転送中のためロックできません"),
                     Loc.F("「{0}」でファイルの転送を実行中です。すべての転送が完了または中止されてからロックしてください。", vault.Name));
@@ -2151,10 +2151,12 @@ public sealed partial class CryptDriveWindow
     // ---------------------------------------------------------------- taking a vault off this PC, deleting it
 
     /// <summary>Whether the vault's files are moving now: a transfer of its own (waiting or running), its Explorer folder sending or receiving, or its virtual USB drive writing.</summary>
-    internal bool IsVaultBusyWithTransfers(string vaultId, bool includeExplorerProvider = true) =>
+    internal bool IsVaultBusyWithTransfers(string vaultId, bool includeExplorerProvider = true, bool includePendingVirtualUsbSaves = true) =>
         _queue.HasActiveJobs(vaultId)
         || (includeExplorerProvider && _providerFor(vaultId) is { IsTransferring: true })
-        || DokanUsbDriveProvider.IsVaultTransferring(vaultId);
+        || (includePendingVirtualUsbSaves
+            ? DokanUsbDriveProvider.IsVaultTransferring(vaultId)
+            : DokanUsbDriveProvider.IsVaultActivelyMovingData(vaultId));
 
     /// <summary>The words of the dialog that refuses taking a vault off this PC (or deleting it) while its files move.</summary>
     internal static string TransferBlockTitle => Loc.T("転送中は実行できません");

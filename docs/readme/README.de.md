@@ -286,6 +286,7 @@ In der Microsoft-Store-Version werden tägliche Protokolle unter `%LOCALAPPDATA%
 
 *Entstanden nach der Prototyp- und Neuaufbau-Phase v0.7–v0.18 (2026/10–11) ohne externe Abhängigkeiten mit reiner C#-Verschlüsselungs-Engine und nativer Windows-11-Integration.*
 
+- **v1.1.5** (2026/12/20): Automatische Wiederholung und Sicherung als Konfliktkopie bei kurzen Verbindungsabbrüchen oder Bearbeitungskonflikten beim Speichern auf virtuellen USB-Laufwerken, schreibgeschütztes Einbinden schreibgeschützter geteilter Ordner sowie Schutz verschobener Dateien während Ordnerlöschungen; stabileres Vorauslesen bei der Videowiedergabe, schnellere Änderungsübernahme bei vielen Ordnern und bessere Drosselung von Fehler-Wiederholungen.
 - **v1.1.4** (2026/12/19): In-App-Updateprüfung über den Microsoft Store und sicheres „Aktualisieren und neu starten“ (schützt laufende Übertragungen und geöffnete Dateien, erkennt externe Store-Updates und startet sauber neu); erweiterte Deinstallationshinweise in der Datenschutzerklärung.
 - **v1.1.3** (2026/12/19): Verbesserte NFD-Dateinamenkompatibilität mit Cryptomator unter macOS / iOS, Behandlung von Zeitstempeln vor 1601 und automatische Wiederherstellung beschädigter lokaler Zustandsdateien.
 - **v1.1.2** (2026/12/19): Startmenü-Verknüpfungen 1:1 vereinheitlicht: „CryptDrive“ öffnet Einstellungen, „CryptDrive Explorer“ öffnet den integrierten Explorer.

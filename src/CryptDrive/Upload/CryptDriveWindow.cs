@@ -148,7 +148,7 @@ public sealed partial class CryptDriveWindow : Window
 
     /// <summary>Whether any non-paused transfer is currently moving bytes (keeps the PC awake while bytes are moving).</summary>
     public bool HasRunningUnpausedTransfers => _queue.Jobs.Any(job => job.IsActive && !job.IsPaused) || AnyProviderActivelyMovingData()
-        || DokanUsbDriveProvider.AnyTransferring;
+        || DokanUsbDriveProvider.AnyActivelyMovingData;
 
     /// <summary>Whether any unfinished transfer exists, including paused jobs (warns before OS shutdown/restart).</summary>
     public bool HasUnfinishedTransfers => _queue.Jobs.Any(job => job.IsActive) || AnyProviderActivelyMovingData()
@@ -1682,7 +1682,7 @@ public sealed partial class CryptDriveWindow : Window
             }
             var unlocked = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
             if (unlocked.Count == 0) return false;
-            if (unlocked.FirstOrDefault(vault => IsVaultBusyWithTransfers(vault.Id)) is { } busy)
+            if (unlocked.FirstOrDefault(vault => IsVaultBusyWithTransfers(vault.Id, includePendingVirtualUsbSaves: false)) is { } busy)
             {
                 Dialogs.Message(owner, Loc.T("転送中のためロックできません"),
                     Loc.F("「{0}」でファイルの転送を実行中です。すべての転送が完了または中止されてからロックしてください。", busy.Name));
@@ -1694,7 +1694,7 @@ public sealed partial class CryptDriveWindow : Window
                 return false;
             }
             var currentUnlocked = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
-            if (currentUnlocked.FirstOrDefault(vault => IsVaultBusyWithTransfers(vault.Id)) is { } busyNow)
+            if (currentUnlocked.FirstOrDefault(vault => IsVaultBusyWithTransfers(vault.Id, includePendingVirtualUsbSaves: false)) is { } busyNow)
             {
                 Dialogs.Message(owner, Loc.T("転送中のためロックできません"),
                     Loc.F("「{0}」でファイルの転送を実行中です。すべての転送が完了または中止されてからロックしてください。", busyNow.Name));

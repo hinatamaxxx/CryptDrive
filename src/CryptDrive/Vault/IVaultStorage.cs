@@ -287,6 +287,12 @@ public interface IVaultStorage : IDisposable
     }
 
     /// <summary>
+    /// Whether the underlying vault root allows writes. Returns <see langword="false"/> only when the storage confirms
+    /// read-only access (for example, a viewer-only shared Google Drive folder); defaults to <see langword="true"/>.
+    /// </summary>
+    Task<bool> CanWriteAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+    /// <summary>
     /// The folders whose contents changed elsewhere since the last call (another PC, Google Drive's website), for
     /// stores that can tell; null when it cannot be told (then every folder is looked at again), as the first time.
     /// </summary>

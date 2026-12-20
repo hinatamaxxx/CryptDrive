@@ -823,6 +823,11 @@ public sealed class NativeVaultBackend : IVaultBackend
         return entry;
     }
 
+    public Task<bool> CanWriteAsync(CancellationToken cancellationToken = default) =>
+        vault.CanWriteAsync(cancellationToken);
+
+    public void DropIdleReadAhead() => vault.DropIdleReadAhead();
+
     public async Task<IReadOnlyCollection<string>?> ChangedDirectoriesAsync(CancellationToken cancellationToken = default)
     {
         var changed = await vault.ChangedDirectoriesAsync(cancellationToken).ConfigureAwait(false);

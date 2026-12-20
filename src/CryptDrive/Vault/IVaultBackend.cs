@@ -103,6 +103,15 @@ public interface IVaultBackend : IAsyncDisposable
     Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Whether the underlying vault root allows writes. Returns <see langword="false"/> only when the storage confirms
+    /// read-only access; defaults to <see langword="true"/>.
+    /// </summary>
+    Task<bool> CanWriteAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+    /// <summary>Drops idle read-ahead buffers held by the backend so RAM and sessions are freed promptly.</summary>
+    void DropIdleReadAhead() { }
+
+    /// <summary>
     /// The cleartext directories changed elsewhere since the last call, when the storage can tell (Google Drive's
     /// change feed); null when it cannot, and every known directory is looked at again.
     /// </summary>

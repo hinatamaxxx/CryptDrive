@@ -286,6 +286,7 @@ Bản Microsoft Store ghi nhật ký hoạt động mỗi ngày một tệp tạ
 
 *Ra mắt sau giai đoạn thử nghiệm và viết lại toàn bộ v0.7–v0.18 (2026/10–11), loại bỏ hoàn toàn công cụ ngoài để xây dựng lõi mã hóa C# thuần và tích hợp gốc Windows 11.*
 
+- **v1.1.5** (2026/12/20): Bổ sung tự động gửi lại và lưu bản sao đổi tên khi mất kết nối tạm thời hoặc xảy ra xung đột lúc lưu trên Ổ USB Ảo, gắn chế độ chống ghi cho thư mục chia sẻ chỉ đọc và bảo vệ tệp đã di chuyển trong lúc xóa thư mục; cải thiện độ ổn định đọc trước khi phát video, tốc độ đồng bộ thay đổi ở kho có nhiều thư mục và hạn chế thử lại khi gặp lỗi.
 - **v1.1.4** (2026/12/19): Thêm kiểm tra cập nhật Microsoft Store trong ứng dụng và “Cập nhật và khởi động lại” an toàn (bảo vệ tác vụ đang truyền & tệp đang mở, phát hiện cập nhật từ Store bên ngoài và khởi động lại sạch sẽ); mở rộng mục gỡ cài đặt trong Chính sách quyền riêng tư.
 - **v1.1.3** (2026/12/19): Cải thiện tương thích tên tệp NFD của Cryptomator trên macOS / iOS, xử lý mốc thời gian trước năm 1601 và tự khôi phục tệp trạng thái cục bộ bị hỏng.
 - **v1.1.2** (2026/12/19): Đồng nhất lối tắt Start Menu 1:1: “CryptDrive” mở Cài đặt và “CryptDrive Explorer” mở trình duyệt tệp tích hợp.

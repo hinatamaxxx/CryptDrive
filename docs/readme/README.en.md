@@ -286,6 +286,7 @@ For the Microsoft Store version, daily operation logs are written to `%LOCALAPPD
 
 *Built after the v0.7–v0.18 (2026/10–11) prototyping and full rewrite era, eliminating all external tool dependencies in favor of a pure C# encryption engine and native Windows 11 integration.*
 
+- **v1.1.5** (2026/12/20): Added automatic retry and conflict-copy preservation for transient network drops or edit conflicts when saving on Virtual USB Drives, write-protected mounting for read-only shared folders, and protection for files moved out during folder deletion; improved video playback read-ahead stability, change sync responsiveness in vaults with many folders, and retry backoff on errors.
 - **v1.1.4** (2026/12/19): Added in-app Microsoft Store update check and safe "Update & restart" (protects active transfers & open vault files, catches external Store updates, and restarts cleanly); expanded Privacy Policy uninstall notes.
 - **v1.1.3** (2026/12/19): Improved macOS / iOS Cryptomator NFD (decomposed) filename compatibility, pre-1601 file timestamp handling, and automatic recovery of corrupted local state files.
 - **v1.1.2** (2026/12/19): Aligned Start Menu shortcuts 1:1 so "CryptDrive" always opens Settings and "CryptDrive Explorer" always opens the built-in Explorer.

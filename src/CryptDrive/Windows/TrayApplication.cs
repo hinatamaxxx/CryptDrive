@@ -91,6 +91,7 @@ public sealed class TrayApplication : IDisposable
     /// <summary>The handlers of other classes' static events, taken off again when the tray goes (none outlives it).</summary>
     private readonly Action _languageChanged, _googleChanged, _licenseChanged, _driverAvailabilityChanged;
     private readonly Action<string?> _externalUpdateBlocked;
+    private readonly Action<string, string> _usbSaveFailed;
     private readonly Action<CryptDrive.Google.GoogleAccountChange> _accountChanged;
 
     /// <summary>A running bridge, the vault settings it was started with (refreshed on surviving reconciliations), and the mount mode it owns.</summary>
@@ -349,6 +350,11 @@ public sealed class TrayApplication : IDisposable
             if (!_exiting) _ = ApplyVaultsAsync();
         });
         DokanUsbDriveProvider.DriverAvailabilityChanged += _driverAvailabilityChanged;
+        _usbSaveFailed = (title, message) => _app.Dispatcher.BeginInvoke(() =>
+        {
+            if (!_exiting) ShowBalloon(title, message);
+        });
+        DokanUsbDriveProvider.SaveFailedNotification += _usbSaveFailed;
         // Windows signs out, restarts or shuts down: block with an OS shutdown warning while transfers are unfinished
         // (if the user or another app cancels shutdown, transfers continue; EndSession() only runs on confirmed
         // WM_ENDSESSION(wParam != 0) via _shutdownGuard or Dispatcher.ShutdownStarted, never during WM_QUERYENDSESSION).
@@ -2001,6 +2007,7 @@ public sealed class TrayApplication : IDisposable
         _window.ReleaseTransferProtections();
         Loc.Changed -= _languageChanged;
         DokanUsbDriveProvider.DriverAvailabilityChanged -= _driverAvailabilityChanged;
+        DokanUsbDriveProvider.SaveFailedNotification -= _usbSaveFailed;
         StoreLicense.Changed -= _licenseChanged;
         StorePackageUpdater.ExternalUpdateBlocked -= _externalUpdateBlocked;
         CryptDrive.Google.GoogleAuth.Changed -= _googleChanged;

@@ -702,8 +702,18 @@ public sealed class CloudFilesProvider : IDisposable
     /// <summary>How often every folder shown is looked at again, whatever the change feed says (a change it could not place is caught up then).</summary>
     internal static readonly TimeSpan FullLookInterval = TimeSpan.FromMinutes(45);
 
+    /// <summary>How often a long refresh round polls the change feed to prioritize newly changed folders (B9 / R3-72; overridable in tests).</summary>
+    internal TimeSpan ChangesInterval { get; set; } = TimeSpan.FromMinutes(1);
+
     /// <summary>When every folder shown was last looked at (null: not yet).</summary>
     private DateTime? _lastFullLookUtc;
+
+    internal DateTime? LastFullLookUtcForTesting => _lastFullLookUtc;
+    internal IReadOnlyCollection<string> FailedDirectoriesForTesting => _failedDirectories.Keys.ToArray();
+    internal bool RescanChangesPendingForTesting => Volatile.Read(ref _rescanChanges) != 0;
+
+    /// <summary>D8 (R3-73/91): Win32 error 363 (<c>ERROR_CLOUD_FILE_UNSUCCESSFUL</c>, <c>0x8007016B</c>) is deferred to the 45-minute full look instead of retrying every minute.</summary>
+    internal static bool IsError363(Exception error) => error.HResult == unchecked((int)0x8007016B);
 
     /// <summary>
     /// Ensures populated local directories are recorded in <see cref="_knownDirectories"/> before the first refresh
@@ -741,25 +751,106 @@ public sealed class CloudFilesProvider : IDisposable
         var failedBefore = _failedDirectories.Keys.ToList();
         _failedDirectories.Clear();
         var directories = FoldersToLookAt(everything ? null : changed, _knownDirectories.Keys.ToList(), failedBefore);
+        var queue = new LinkedList<string>(directories);
+        var prioritizedThisRound = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        var lastFeedPoll = System.Diagnostics.Stopwatch.StartNew();
         var before = Google.GoogleAccount.Requests;
-        foreach (var directory in directories)
+        var lookedCount = 0;
+
+        while (queue.First is { } node)
         {
+            queue.RemoveFirst();
+            var directory = node.Value;
+            lookedCount++;
             try { await ReconcileDirectoryAsync(directory); }
             catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { return false; }
             catch (Exception error)
             {
-                _failedDirectories[directory] = 0;
+                if (!IsError363(error)) _failedDirectories[directory] = 0;
                 Console.Error.WriteLine($"Directory refresh failed for {AppLog.Redacted(directory)}: {AppLog.Describe(error)}");
             }
+
+            // B9 (R3-72/84/92/93): During a long refresh round, poll the change feed every ChangesInterval (1 min)
+            // and prioritize each changed folder at most once per round (preventing infinite front-reinsertion loops).
+            if (queue.Count > 0 && lastFeedPoll.Elapsed >= ChangesInterval)
+            {
+                lastFeedPoll.Restart();
+                IReadOnlyCollection<string>? midChanged;
+                try { midChanged = await (ChangedDirectories ?? _vault.ChangedDirectoriesAsync)(_shutdown.Token); }
+                catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { return false; }
+                catch (Exception error)
+                {
+                    Console.Error.WriteLine($"Could not ask for changes: {AppLog.Describe(error)}");
+                    midChanged = [];
+                }
+
+                if (midChanged is null)
+                {
+                    _lastFullLookUtc = null;
+                }
+                else if (midChanged.Count > 0)
+                {
+                    var knownSet = new HashSet<string>(_knownDirectories.Keys, StringComparer.OrdinalIgnoreCase);
+                    var queuedSet = new HashSet<string>(queue, StringComparer.OrdinalIgnoreCase);
+                    var toPrioritize = new List<string>();
+                    foreach (var changedDir in midChanged)
+                    {
+                        foreach (var knownDir in knownSet)
+                        {
+                            if (IsStrictDescendant(changedDir, knownDir) && !queuedSet.Contains(knownDir))
+                                _failedDirectories[knownDir] = 0;
+                        }
+                        if (!knownSet.Contains(changedDir)) continue;
+                        if (prioritizedThisRound.Add(changedDir))
+                        {
+                            RemoveQueuedDirectory(queue, changedDir);
+                            toPrioritize.Add(changedDir);
+                        }
+                        else
+                        {
+                            _failedDirectories[changedDir] = 0;
+                        }
+                    }
+
+                    if (toPrioritize.Count > 0)
+                    {
+                        toPrioritize.Sort(static (a, b) =>
+                        {
+                            var da = a.Length == 0 ? 0 : a.Count(c => c == '/') + 1;
+                            var db = b.Length == 0 ? 0 : b.Count(c => c == '/') + 1;
+                            var cmp = da.CompareTo(db);
+                            return cmp != 0 ? cmp : StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                        });
+                        for (var i = toPrioritize.Count - 1; i >= 0; i--)
+                            queue.AddFirst(toPrioritize[i]);
+                    }
+                }
+            }
         }
-        if (directories.Count > 0 && Google.GoogleAccount.Requests > before)
+        if (lookedCount > 0 && Google.GoogleAccount.Requests > before)
         {
             var after = Google.GoogleAccount.Requests;
-            Console.WriteLine($"{DisplayName}: {(everything ? "looked at every shown folder" : "looked at changed folders")} ({directories.Count}) in {watch.Elapsed.TotalSeconds:0.0}s; " +
+            Console.WriteLine($"{DisplayName}: {(everything ? "looked at every shown folder" : "looked at changed folders")} ({lookedCount}) in {watch.Elapsed.TotalSeconds:0.0}s; " +
                               $"all of CryptDrive so far {after} requests to Google ({after - before} meanwhile)");
         }
         return true;
+
+        static bool IsStrictDescendant(string parent, string candidate) =>
+            parent.Length == 0
+                ? candidate.Length > 0
+                : candidate.StartsWith(parent + "/", StringComparison.OrdinalIgnoreCase);
+
+        static void RemoveQueuedDirectory(LinkedList<string> pending, string target)
+        {
+            for (var cur = pending.First; cur is not null; )
+            {
+                var next = cur.Next;
+                if (string.Equals(cur.Value, target, StringComparison.OrdinalIgnoreCase))
+                    pending.Remove(cur);
+                cur = next;
+            }
+        }
     }
 
     /// <summary>
@@ -840,7 +931,7 @@ public sealed class CloudFilesProvider : IDisposable
                 // range, its placeholder there already or not makeable now. The folder is looked at again with the next round)
                 catch (Exception error) when (!Cancellation.IsRequested(error, _shutdown.Token))
                 {
-                    _failedDirectories[directory] = 0;
+                    if (!IsError363(error)) _failedDirectories[directory] = 0;
                     Console.Error.WriteLine($"Could not show {AppLog.Redacted(entry.Path)} in the folder: {AppLog.Describe(error)}");
                 }
             }
@@ -859,7 +950,7 @@ public sealed class CloudFilesProvider : IDisposable
             }
             catch (Exception error) when (!Cancellation.IsRequested(error, _shutdown.Token))
             {
-                _failedDirectories[directory] = 0;
+                if (!IsError363(error)) _failedDirectories[directory] = 0;
                 Console.Error.WriteLine($"Could not follow the vault for {AppLog.Redacted(relative)}: {AppLog.Describe(error)}");
             }
         }
@@ -2248,16 +2339,29 @@ public sealed class CloudFilesProvider : IDisposable
         catch (Exception error) { Console.Error.WriteLine($"A file deleted here could not be deleted in the vault: {AppLog.Describe(error)}"); }
     }
 
+    internal Task AddLocalDirectoryForTestingAsync(string fullPath) => AddLocalDirectoryAsync(fullPath);
+
+    internal Task SyncLocalDirectoryChildrenForTestingAsync(string fullPath) => SyncLocalDirectoryChildrenAsync(fullPath);
+
     /// <summary>
     /// Creates a folder made (or moved) in the sync root in the vault, turns it into a placeholder, and walks any
-    /// pre-existing children (P0-3: a same-volume folder move emits only one Created/Renamed event for the top folder).
+    /// pre-existing children (P0-3: a same-volume folder move emits only one Created/Renamed event for the top folder;
+    /// D10 / R3-78, 107: sets <see cref="_rescanChanges"/> on failure so unsent children are picked up by the next scan).
     /// </summary>
     private async Task AddLocalDirectoryAsync(string fullPath)
     {
         if (IsLocalOnly(fullPath) || !Directory.Exists(fullPath)) return;
         if (IsForeignReparsePoint(fullPath) || IsInSyncPlaceholder(fullPath)) return;
         var relative = Path.GetRelativePath(_root, fullPath).Replace('\\', '/');
-        await _vault.AddDirectoryAsync(relative, _shutdown.Token);
+        try
+        {
+            await _vault.AddDirectoryAsync(relative, _shutdown.Token);
+        }
+        catch (Exception error) when (!Cancellation.IsRequested(error, _shutdown.Token))
+        {
+            Interlocked.Exchange(ref _rescanChanges, 1);
+            throw;
+        }
         _knownDirectories[relative] = 0;
         try
         {
@@ -2269,6 +2373,7 @@ public sealed class CloudFilesProvider : IDisposable
         }
         catch (Exception error) when (error is IOException or Win32Exception or COMException or UnauthorizedAccessException)
         {
+            Interlocked.Exchange(ref _rescanChanges, 1);
             Console.Error.WriteLine($"Could not convert folder to placeholder for {AppLog.Redacted(relative)}: {AppLog.Describe(error)}");
         }
         await SyncLocalDirectoryChildrenAsync(fullPath);
@@ -2278,16 +2383,29 @@ public sealed class CloudFilesProvider : IDisposable
     {
         FileSystemInfo[] entries;
         try { entries = new DirectoryInfo(fullPath).EnumerateFileSystemInfos().ToArray(); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Interlocked.Exchange(ref _rescanChanges, 1);
+            return;
+        }
         foreach (var entry in entries)
         {
             _shutdown.Token.ThrowIfCancellationRequested();
             if (entry.LinkTarget is not null) continue;
             if (IsLocalOnly(entry.FullName)) continue;
             if (entry is DirectoryInfo)
-                await AddLocalDirectoryAsync(entry.FullName);
+            {
+                try { await AddLocalDirectoryAsync(entry.FullName); }
+                catch (Exception error) when (!Cancellation.IsRequested(error, _shutdown.Token))
+                {
+                    Interlocked.Exchange(ref _rescanChanges, 1);
+                    Console.Error.WriteLine($"Could not sync moved subfolder {AppLog.Redacted(RelativePath(entry.FullName))}: {AppLog.Describe(error)}");
+                }
+            }
             else if (!TransientSyncFiles.IsIgnoredForCloudSync(entry.Name) && !IsInSyncPlaceholder(entry.FullName))
+            {
                 await UploadWhenReadyAsync(entry.FullName);
+            }
         }
     }
 

@@ -77,14 +77,17 @@ public sealed partial class NativeVault
         /// awaited under the gate.
         /// </para>
         /// </summary>
-        public async Task<IReadOnlyList<string>?> ChainAsync(string path, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<string>?> ChainAsync(string path, CancellationToken cancellationToken) =>
+            (await ChainWithLinksAsync(path, cancellationToken).ConfigureAwait(false))?.Chain;
+
+        public async Task<(IReadOnlyList<string> Chain, IReadOnlyList<AncestorLink> Links)?> ChainWithLinksAsync(string path, CancellationToken cancellationToken)
         {
-            if (path.Length == 0) return [""];
+            if (path.Length == 0) return ([""], Array.Empty<AncestorLink>());
             for (var attempt = 0; ; attempt++)
             {
                 long generation, registrations;
                 lock (_gate) (generation, registrations) = (_directoryGeneration, _registrations);
-                var (chain, found, missing) = await WalkAsync(path, cancellationToken).ConfigureAwait(false);
+                var (chain, links, found, missing) = await WalkAsync(path, cancellationToken).ConfigureAwait(false);
                 if (vault.BeforeDirectoryRegistration is { } hook) await hook().ConfigureAwait(false);
                 lock (_gate)
                 {
@@ -104,7 +107,7 @@ public sealed partial class NativeVault
                             }
                         // (what was not there: forgotten, unless a resolution that began later registered it meanwhile)
                         else if (missing is not null) TryForget(missing, registrations);
-                        return chain;
+                        return chain is null ? null : (chain, links);
                     }
                 }
                 if (attempt >= 1) throw new DirectoryChangingException(path);
@@ -112,12 +115,13 @@ public sealed partial class NativeVault
         }
 
         /// <summary>Reads the chain of name entries down to the path; registers nothing.</summary>
-        private async Task<(IReadOnlyList<string>? Chain, List<(string Path, string Id)> Found, string? Missing)> WalkAsync(string path, CancellationToken cancellationToken)
+        private async Task<(IReadOnlyList<string>? Chain, List<AncestorLink> Links, List<(string Path, string Id)> Found, string? Missing)> WalkAsync(string path, CancellationToken cancellationToken)
         {
             var chain = new List<string> { "" };
+            var links = new List<AncestorLink>();
             var found = new List<(string, string)>();
             var parts = path.Split('/');
-            if (parts.Length > MaxDepth) return (null, found, null);
+            if (parts.Length > MaxDepth) return (null, links, found, null);
             var current = "";
             foreach (var part in parts)
             {
@@ -125,17 +129,18 @@ public sealed partial class NativeVault
                 var parentPath = current;
                 current = VaultStorage.Combine(current, part);
                 var liveDir = await vault.FindLiveDirectoryNodeAsync(parentId, part, cancellationToken).ConfigureAwait(false);
-                if (liveDir is null) return (null, found, current);
+                if (liveDir is null) return (null, links, found, current);
                 var node = liveDir.Value.Node.NodePath;
                 var marker = liveDir.Value.MarkerPath;
                 // Two PCs made a directory of this name at the same moment: each keeps its own contents, under a name of its own.
                 if (vault._storage.Rivals(marker) is { Count: > 0 } rivals) await vault.NameRivalDirectoriesAsync(parentPath, parentId, part, node, rivals, cancellationToken).ConfigureAwait(false);
                 var id = Encoding.UTF8.GetString(await vault._storage.ReadSmallAsync(marker, cancellationToken).ConfigureAwait(false)).Trim();
-                if (id.Length == 0 || chain.Contains(id)) return (null, found, current);
+                if (id.Length == 0 || chain.Contains(id)) return (null, links, found, current);
                 found.Add((current, id));
+                links.Add(new AncestorLink(node, id));
                 chain.Add(id);
             }
-            return (chain, found, null);
+            return (chain, links, found, null);
         }
 
         /// <summary>Whether a forgetting after <paramref name="generation"/> touched <paramref name="path"/> (it, or a directory above it). Under the gate.</summary>

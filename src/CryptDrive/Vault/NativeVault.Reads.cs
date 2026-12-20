@@ -31,8 +31,12 @@ public sealed partial class NativeVault
     private const int MaxRequestBytes = 8 << 20;
     /// <summary>How far ahead of a caller that reads on its next bytes are fetched.</summary>
     private const int MaxAheadBytes = 16 << 20;
-    /// <summary>Callers reading on at the same time that each keep their own read-ahead.</summary>
+    /// <summary>Callers reading on sequentially at the same time that each keep their own read-ahead (<see cref="ReadStream.ReadOn"/>).</summary>
     private const int MaxStreams = 8;
+    /// <summary>Single-read (not yet sequential) streams tracked separately so small-file bursts never evict active sequential read-ahead.</summary>
+    private const int MaxSingleReadStreams = 32;
+    /// <summary>Maximum idle (<c>Busy == 0</c>) read-ahead streams retained per file so short seeks (e.g. MP4/MKV header+tail probes) do not discard the previous window.</summary>
+    private const int MaxIdleStreamsPerFile = 2;
     /// <summary>A caller that has not read for this long has stopped: what was fetched ahead for it is dropped.</summary>
     private static readonly TimeSpan StreamIdle = TimeSpan.FromSeconds(20);
     /// <summary>File headers (content keys) kept for files read in ranges.</summary>
@@ -472,6 +476,15 @@ public sealed partial class NativeVault
             {
                 if (found.Busy > 0 || _streams.Any(other => other != found && other.File == file && other.Busy > 0))
                     found.Parallel = true;
+                if (!found.ReadOn)
+                {
+                    found.ReadOn = true;
+                    while (_streams.Count(stream => stream.ReadOn) > MaxStreams
+                        && _streams.Where(stream => stream.ReadOn && stream != found && stream.Busy == 0).MinBy(stream => stream.LastUsed) is { } oldestSeq)
+                    {
+                        Remove(oldestSeq);
+                    }
+                }
                 if (offset < found.WindowStart) found.WindowStart = offset;
                 if (offset + count > found.Next) found.Next = offset + count;
                 if (found.Next - found.WindowStart > MaxAheadBytes) found.WindowStart = found.Next - MaxAheadBytes;
@@ -479,17 +492,42 @@ public sealed partial class NativeVault
                 found.Busy++;
                 return (found, true);
             }
-            // Elsewhere in a file whose other stream is not reading at this moment: that one moved here (a seek), so its
-            // read-ahead is called off and does not hold the line the new position needs. (Another caller reading the same
-            // file on meanwhile loses its read-ahead once, and builds it again.)
-            foreach (var moved in _streams.Where(stream => stream.File == file && stream.Busy == 0).ToArray()) Remove(moved);
-            while (_streams.Count >= MaxStreams && _streams.Where(stream => stream.Busy == 0).MinBy(stream => stream.LastUsed) is { } oldest) Remove(oldest);
+            // B2 (R3-69): Retain up to MaxIdleStreamsPerFile (2) idle windows on the same file so header+tail probes
+            // keep their read-ahead alive, evicting from the 3rd distinct position onwards.
+            var sameFileIdle = _streams.Where(stream => stream.File == file && stream.Busy == 0).OrderBy(stream => stream.LastUsed).ToList();
+            for (var i = 0; i <= sameFileIdle.Count - MaxIdleStreamsPerFile; i++) Remove(sameFileIdle[i]);
+            // Keep single-read (ReadOn == false) streams in their own pool so small-file bursts never evict sequential read-ahead.
+            while (_streams.Count(stream => !stream.ReadOn) >= MaxSingleReadStreams
+                && _streams.Where(stream => !stream.ReadOn && stream.Busy == 0).MinBy(stream => stream.LastUsed) is { } oldestSingle)
+            {
+                Remove(oldestSingle);
+            }
             var held = lease.TryRetain() ? lease : null;
             var created = new ReadStream(this, file, held) { WindowStart = offset, Next = offset + count, LastUsed = now, Busy = 1 };
             // (an opening closed meanwhile: the stream reads nothing ahead, its read goes through the caller's opening)
             if (held is null) created.Cancel();
             else _streams.Add(created);
             return (created, false);
+        }
+    }
+
+    /// <summary>
+    /// Drops all idle read-ahead streams past <see cref="StreamIdle"/> so their buffered pieces and session leases are
+    /// released promptly even when no new reads arrive (B1 / R3-71).
+    /// </summary>
+    public int DropIdleReadAhead() => DropIdleReadAhead(DateTime.UtcNow);
+
+    internal int DropIdleReadAhead(DateTime now)
+    {
+        lock (_streams)
+        {
+            var dropped = 0;
+            foreach (var idle in _streams.Where(stream => stream.Busy == 0 && now - stream.LastUsed > StreamIdle).ToArray())
+            {
+                Remove(idle);
+                dropped++;
+            }
+            return dropped;
         }
     }
 
@@ -543,6 +581,7 @@ public sealed partial class NativeVault
         public DateTime LastUsed;
         public int Busy;
         public bool Parallel;
+        public bool ReadOn;
 
         private readonly List<Piece> _pieces = [];
         private readonly List<long> _activeFroms = [];

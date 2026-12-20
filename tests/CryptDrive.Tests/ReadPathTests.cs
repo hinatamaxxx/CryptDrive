@@ -178,7 +178,10 @@ public sealed class ReadPathTests : IDisposable
         Assert.True(storage.Bytes <= Cipher(Size) + CryptomatorFormat.HeaderSize, $"fetched {storage.Bytes} bytes for {Cipher(Size)} encrypted");
     }
 
-    /// <summary>What was fetched ahead for a caller that went elsewhere (a seek) is called off, and not kept.</summary>
+    /// <summary>
+    /// B2 (R3-69): A first seek retains up to 2 idle read-ahead windows on the same file (so header+tail probes do not
+    /// discard the active sequential window), and a seek to a 3rd distinct position drops the oldest window's read-ahead.
+    /// </summary>
     [Fact]
     public async Task ASeek_CallsOffTheReadAheadOfTheOldPosition()
     {
@@ -190,15 +193,74 @@ public sealed class ReadPathTests : IDisposable
         for (long at = 0; at < 3 * M; at += M) await vault.ReadRangeAsync("movie.bin", at, piece);
         Assert.True(vault.ReadAheadState().AheadBytes > 0);
         storage.Reset();
+
+        // 1st seek (2nd window): old position's idle window is retained (up to 2 idle windows per file).
         Assert.Equal(M, await vault.ReadRangeAsync("movie.bin", 20 * M, piece));
         Assert.Equal(_files["movie.bin"].AsSpan(20 * M, M).ToArray(), piece);
-        // The old position's read-ahead was dropped: its pieces are called off, or let go before they started (under
-        // load a piece's task may not have run yet, so the storage does not always see the cancellation).
-        var (streams, ahead) = vault.ReadAheadState();
-        Assert.Equal(1, streams);
-        Assert.Equal(0, ahead); // a first read after a seek fetches only its chunks
-        // Only the new position was fetched (and the header is known).
+        var (streamsAfterFirstSeek, aheadAfterFirstSeek) = vault.ReadAheadState();
+        Assert.Equal(2, streamsAfterFirstSeek);
+        Assert.True(aheadAfterFirstSeek > 0, "first seek should keep the old window alive as the 2nd slot");
+
+        // 2nd seek (3rd window): the oldest window (0..3 MiB) is now evicted so at most 2 windows remain per file.
+        storage.Reset();
+        Assert.Equal(M, await vault.ReadRangeAsync("movie.bin", 25 * M, piece));
+        Assert.Equal(_files["movie.bin"].AsSpan(25 * M, M).ToArray(), piece);
+        var (streamsAfterSecondSeek, aheadAfterSecondSeek) = vault.ReadAheadState();
+        Assert.Equal(2, streamsAfterSecondSeek);
+        Assert.Equal(0, aheadAfterSecondSeek);
         Assert.True(storage.Bytes <= M + 2 * CryptomatorFormat.SealedChunkSize, $"fetched {storage.Bytes}");
+    }
+
+    /// <summary>B1 (R3-71): Periodic <see cref="NativeVault.DropIdleReadAhead"/> releases idle read-ahead buffers past <c>StreamIdle</c>.</summary>
+    [Fact]
+    public async Task DropIdleReadAhead_ReleasesStreamsPastIdleTimeout()
+    {
+        var (vault, storage) = Open();
+        using var _ = vault;
+        await Put(vault, "movie.bin", 16 * M, 31);
+        storage.Delay = TimeSpan.FromMilliseconds(10);
+        var piece = new byte[M];
+        for (long at = 0; at < 3 * M; at += M) await vault.ReadRangeAsync("movie.bin", at, piece);
+        Assert.True(vault.ReadAheadState().Streams >= 1);
+        Assert.True(vault.ReadAheadState().AheadBytes > 0);
+
+        // Not idle yet -> kept.
+        Assert.Equal(0, vault.DropIdleReadAhead(DateTime.UtcNow));
+        Assert.True(vault.ReadAheadState().Streams >= 1);
+
+        // Past 20s idle -> dropped and buffers released.
+        Assert.True(vault.DropIdleReadAhead(DateTime.UtcNow + TimeSpan.FromSeconds(25)) >= 1);
+        Assert.Equal((0, 0L), vault.ReadAheadState());
+    }
+
+    /// <summary>
+    /// B2 (R3-69): Single-read (<c>ReadOn == false</c>) small files use a separate 32-slot pool and never evict active
+    /// sequential (<c>ReadOn == true</c>, 8-slot) read-ahead streams.
+    /// </summary>
+    [Fact]
+    public async Task SingleSmallFileReads_DoNotEvictSequentialReadAheadStream()
+    {
+        var (vault, storage) = Open();
+        using var _ = vault;
+        await Put(vault, "movie.bin", 16 * M, 32);
+        for (var i = 0; i < 40; i++)
+            await Put(vault, $"thumb-{i:D2}.bin", 8192, 100 + i);
+
+        var piece = new byte[M];
+        // Build a sequential ReadOn stream on movie.bin (2+ consecutive reads).
+        for (long at = 0; at < 3 * M; at += M) await vault.ReadRangeAsync("movie.bin", at, piece);
+        var aheadBefore = vault.ReadAheadState().AheadBytes;
+        Assert.True(aheadBefore > 0);
+
+        // Open 40 small files with single reads each (> MaxStreams=8 and > MaxSingleReadStreams=32).
+        var small = new byte[4096];
+        for (var i = 0; i < 40; i++)
+            Assert.Equal(small.Length, await vault.ReadRangeAsync($"thumb-{i:D2}.bin", 0, small));
+
+        // movie.bin's sequential read-ahead must STILL be alive (not evicted by the 40 single reads).
+        var (streams, aheadAfter) = vault.ReadAheadState();
+        Assert.True(aheadAfter >= aheadBefore, $"expected sequential read-ahead >= {aheadBefore}, got {aheadAfter}");
+        Assert.True(streams <= 33, $"expected <= 32 single-read + 1 sequential stream, got {streams}");
     }
 
     /// <summary>
