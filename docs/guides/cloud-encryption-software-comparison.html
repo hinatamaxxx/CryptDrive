@@ -687,7 +687,7 @@
         <h3>CryptDrive</h3>
         <p>Windows 11（64 ビット）で Google ドライブをプライベートなファイル保管庫（Cryptomator 形式）として扱うことに特化したネイティブアプリです。</p>
         <ul>
-          <li><strong>向いている人：</strong>Windows で Google ドライブを軽く・速く暗号化したい人、WinFsp・管理者権限・同期アプリなしで会社 PC にも入れたい人、内蔵 SSD への一時書き込みゼロで外付け HDD/NAS から大容量バックアップしたい人、1 クリック即ロック（転送中や開いているファイルがある場合は安全にブロック。使用中ファイルは排他アクセス確認（<code>FileShare.None</code>）で検知し、Windows Restart Manager でファイルを開いているアプリ名を表示）や転送保護（スリープ抑止・事前容量チェック・シャットダウン警告）、元のファイル名での履歴確認・雲アイコン表示・数万ファイルの <code>Ctrl+F</code> 即時検索を使いたい人。</li>
+          <li><strong>向いている人：</strong>Windows で Google ドライブを軽く・速く暗号化したい人、WinFsp・管理者権限・同期アプリなしで会社 PC にも入れたい人、内蔵 SSD への一時書き込みゼロで外付け HDD/NAS から大容量バックアップしたい人、1 クリック即ロック（転送中や開いているファイルがある場合は安全にブロック。使用中ファイルは標準モードおよび <code>%TEMP%\CryptDrive-open</code> では排他アクセス確認 <code>FileShare.None</code> と Windows Restart Manager で検知して取得できる場合にアプリ名を表示、仮想 USB ドライブ モードでは Dokan 側のオープンハンドル／書き込みセッション追跡で使用中〔<code>別のプログラム</code>〕を通知）や転送保護（スリープ抑止・事前容量チェック・シャットダウン警告）、元のファイル名での履歴確認・雲アイコン表示・数万ファイルの <code>Ctrl+F</code> 即時検索を使いたい人。</li>
           <li><strong>弱点：</strong>Windows 専用・Google ドライブ専用です。初回のみご自身の Google Cloud で個人用の OAuth 接続キー（JSON・無料：手動で約 5〜10 分、Chrome 拡張 Muse の自動操作で約 9〜10 分）を作成する手順が必要です。なお、有償の第三者セキュリティ診断会社による手動コード・暗号監査は未実施ですが、① Microsoft Store 公式審査・Microsoft デジタル署名 MSIX のみでの配布、② GitHub 全ソースコード公開 ＆ 公式非公開脆弱性報告窓口（<a href="https://github.com/hinatamaxxx/CryptDrive/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>）、③ GitHub Secret Scanning（Push Protection）＆ Dependabot 脆弱性常時監視、④ 開発者サーバーゼロ設計の 4 層で透明性と安全性を担保しています。</li>
         </ul>
       </div>

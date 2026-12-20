@@ -158,7 +158,7 @@
           "name": "Dokan Library v2 を入れたあと PC の再起動は必要ですか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "不要です。DokanSetup.exe のインストール完了後、CryptDrive が約 2 秒以内に自動検知して仮想 USB ドライブ モードを選べるようになります。"
+            "text": "Dokan のインストール完了後、PC の再起動は不要です。保管庫の『設定』または『保管庫を新規作成／取り込み』画面に戻ると自動で再確認され、仮想 USB ドライブを選べるようになります。"
           }
         },
         {
@@ -564,7 +564,7 @@
         <ul>
           <li>CryptDrive は保管庫ごとに<strong>仮想 USB ドライブ（D:〜Z:）モード</strong>（ファイル本体のローカル SSD 消費 0 バイト・管理データを除く）と、ドライバー不要の<strong>標準モード</strong>（Windows 11 標準 Cloud Files API）を自由に切り替えられます。</li>
           <li>仮想 USB ドライブ モードは別途導入のオープンソース <code>Dokan</code> Library v2 を使い、32 KiB チャンク単位の RAM 即時復号で 256GB / 512GB ノート PC の SSD を削らずに大容量動画のシーク再生や写真・アーカイブ閲覧を行えます。</li>
-          <li>16 MB 以下のファイルはそのまま直接編集・保存でき、16 MB 超の新規コピーはストリーム暗号化送信に対応（16 MB 超の部分上書き・後方シーク書き出しのみ、一度ローカル保存してからコピーする運用です）。</li>
+          <li>16 MiB（約 16.8 MB）以下のファイルはそのまま RAM 上で直接編集・保存でき、16 MiB 超の新規コピーも順次ストリーミング暗号化送信に対応（既存の 16 MiB 超ファイルへの部分上書き・追記・後方シーク直接書き出しのみ非対応のため、一度ローカル保存してからコピーする運用です）。</li>
         </ul>
       </div>
 
@@ -585,7 +585,7 @@
           <tbody>
             <tr>
               <th scope="row">追加ドライバー・権限</th>
-              <td>オープンソース <code>Dokan</code> Library v2 を別途導入（再起動不要・約 2 秒で自動検知）</td>
+              <td>オープンソース <code>Dokan</code> Library v2 を別途導入（再起動不要・設定／作成・取り込み画面へ戻ると自動再確認）</td>
               <td><strong>完全不要</strong>（Windows 11 標準 <code>cldapi.dll</code> 直結・管理者権限不要）</td>
             </tr>
             <tr>
@@ -600,7 +600,7 @@
             </tr>
             <tr>
               <th scope="row">編集・大容量ファイル書き込み</th>
-              <td>16 MB 以下は RAM で直接編集可。16 MB 超の新規コピーはストリーム送信（16 MB 超の部分上書き保存は非対応）</td>
+              <td>16 MiB（約 16.8 MB）以下は RAM で直接編集可。16 MiB 超の新規コピーは順次ストリーミング送信に対応（既存の 16 MiB 超ファイルへの部分上書き・追記・後方シーク直接保存は非対応）</td>
               <td>オフライン編集・任意サイズの上書き保存に対応</td>
             </tr>
             <tr>
@@ -615,14 +615,14 @@
       <div class="tldr">
         <strong>迷ったときのおすすめ運用（2 保管庫の使い分け＋大量アップロードのコツ）</strong>
         <ul>
-          <li><strong>用途別に保管庫を分けて併用：</strong>「日常・編集する書類用」は<strong>標準モード</strong>（ローカルキャッシュで高速読み書き＆16 MB 超の上書き保存も制限なし）、「動画・自炊した電子書籍・普段使わないバックアップ用」は<strong>仮想 USB ドライブ（<code>Z:</code>）</strong>（何十 GB 開いても SSD 消費 0 バイト＆ロック後の復号キャッシュ残存ゼロ）と保管庫を分けて同時利用するのが最も快適です（※保管庫ごとに暗号鍵が独立しているため別保管庫間の移動は再暗号化通信が発生します。同じ用途のデータは 1 つの保管庫内でフォルダー整理するのがおすすめです）。</li>
+          <li><strong>用途別に保管庫を分けて併用：</strong>「日常・編集する書類用」は<strong>標準モード</strong>（ローカルキャッシュで高速読み書き＆16 MiB 超の上書き保存も制限なし）、「動画・自炊した電子書籍・普段使わないバックアップ用」は<strong>仮想 USB ドライブ（<code>Z:</code>）</strong>（何十 GB 開いても SSD 消費 0 バイト＆ロック後の復号キャッシュ残存ゼロ）と保管庫を分けて同時利用するのが最も快適です（※保管庫ごとに暗号鍵が独立しているため別保管庫間の移動は再暗号化通信が発生します。同じ用途のデータは 1 つの保管庫内でフォルダー整理するのがおすすめです）。</li>
           <li><strong>大量ファイルのまとめてアップロードは「CryptDrive 専用エクスプローラー」直結が最速：</strong>数百個の自炊本・動画・画像をまとめて退避するときは、<code>Z:</code> や統合フォルダー経由よりも <strong>CryptDrive 専用エクスプローラーへ直接ドラッグ＆ドロップ（または貼り付け）</strong>するほうが、送り先の既存フォルダー確認を最大 6 並列で行い、Windows エクスプローラーのアイコン読み取りや Windows Defender のスキャン読み戻しにも邪魔されず一番速く安定します。</li>
         </ul>
       </div>
 
       <h2>3. 仮想 USB ドライブ（D:/Z:）のセットアップ手順（約 1 分・再起動不要）</h2>
       <ol>
-        <li><strong>オープンソースの Dokan Library v2 を導入する：</strong><a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> リリースページ上部の <code>Assets</code> から <code>DokanSetup.exe</code> をダウンロードして実行します。PC の再起動は不要で、インストール完了後 CryptDrive が約 2 秒以内に自動検知します。</li>
+        <li><strong>オープンソースの Dokan Library v2 を導入する：</strong><a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> リリースページ上部の <code>Assets</code> から <code>DokanSetup.exe</code> をダウンロードして実行します。Dokan のインストール完了後、PC の再起動は不要です。保管庫の「設定」または「保管庫を新規作成／取り込み」画面に戻ると自動で再確認され、仮想 USB ドライブを選べるようになります。</li>
         <li><strong>保管庫の設定を開く：</strong>CryptDrive の「保管庫」画面で対象保管庫カードの「設定」を開き、マウント方式から<strong>「仮想 USB ドライブ（D:〜Z:）」</strong>と好きなドライブ文字（例：<code>Z:</code>）を選びます。</li>
         <li><strong>保管庫を解錠する：</strong>パスワードを入力して解錠すると、Windows エクスプローラー左欄の「PC」外に外付け USB 風ドライブとして <code>Z:</code> がマウントされます（既存の Cryptomator Vault Format 8 / <code>SIV_GCM</code> 保管庫も変換なしでそのまま使えます）。</li>
         <li><strong>普段通りに再生・整理し、離席時は 1 クリック施錠：</strong>動画プレーヤーでのシーク再生やエクスプローラーでのファイル整理がローカル SSD 0 バイトで行えます。離席や画面共有時は 1 クリックでロックすればドライブごと即座に消えます。</li>
@@ -632,7 +632,7 @@
       <div class="warn">
         <strong>仕様と制限を正確に把握してから使い分けましょう</strong>
         <ul>
-          <li><strong>16 MB 超の部分上書き・後方シーク直接保存は非対応：</strong>動画編集ソフトの書き出しなど、16 MB を超えるファイルへのランダムアクセス部分上書きや後方シーク保存は仮想 USB ドライブ上ではエラーになります。大容量書き出し時は一度ローカル PC に保存してから <code>Z:</code> へコピーするか、CryptDrive 専用エクスプローラーへドラッグ＆ドロップしてください。</li>
+          <li><strong>既存の 16 MiB（約 16.8 MB）超ファイルへの部分上書き・追記・後方シーク直接保存は非対応：</strong>16 MiB 超の新規コピー（順次ストリーミング書き込み）には対応していますが、動画編集ソフトの書き出しなど、既存の 16 MiB を超えるファイルへのランダムアクセス部分上書き・追記や後方シーク保存は仮想 USB ドライブ上ではエラーになります。大容量書き出し時は一度ローカル PC に保存してから <code>Z:</code> へコピーするか、CryptDrive 専用エクスプローラーへドラッグ＆ドロップしてください。</li>
           <li><strong>フォルダーを開いたまま上書きコピーした際の「使用中のフォルダー／ファイル」表示：</strong>仮想 USB ドライブ上のフォルダー（特に大容量の <code>.exe</code> / <code>.msi</code> インストーラー等を含むフォルダー）をエクスプローラーで開いたままファイルを上書きコピーすると、Windows Defender のスキャンやエクスプローラーのアイコン読み取りと重なって一時的に「使用中のフォルダー／ファイル」と表示されることがあります。数秒〜数十秒待ってからダイアログの<strong>「再試行」</strong>を押すか、上書き先のフォルダーを閉じてからコピーするとそのまま完了します。</li>
           <li><strong>DLL ハイジャック対策と LGPL 分離：</strong>CryptDrive は Dokan を同梱せず、ユーザーが別途導入した <code>System32</code> 配下の <code>dokan2.dll</code> のみを固定パスで読み込む安全設計です。</li>
           <li><strong>Cryptomator Vault Format 8（<code>SIV_GCM</code>）互換：</strong>Cryptomator 1.7 以降の保管庫と双方向互換があり、iPhone / Android の Cryptomator アプリからも同じ保管庫を開けます（旧方式 <code>SIV_CTRMAC</code> は非対応）。</li>
@@ -642,11 +642,13 @@
 
       <h2>よくある質問</h2>
       <h3>Dokan Library v2 を入れたあと PC の再起動は必要ですか？</h3>
-      <p>不要です。<code>DokanSetup.exe</code> のインストール完了後、CryptDrive が約 2 秒以内に自動検知して仮想 USB ドライブ モードを選べるようになります。</p>
+      <p>Dokan のインストール完了後、PC の再起動は不要です。保管庫の「設定」または「保管庫を新規作成／取り込み」画面に戻ると自動で再確認され、仮想 USB ドライブを選べるようになります。</p>
       <h3>複数の保管庫で「仮想 USB ドライブ モード」と「標準モード」を混在させられますか？</h3>
       <p>はい。マウント方式は保管庫ごとに設定できるため、「動画・アーカイブ保管庫は仮想 USB ドライブ（<code>Z:</code>）で SSD 0 バイト」「普段編集する書類保管庫は標準モード（Cloud Files API）」のように使い分けられます。</p>
       <h3>パソコン版 Google ドライブや WinFsp は必要ですか？</h3>
       <p>どちらも不要です。CryptDrive が Google Drive API v3 に直接接続するため、パソコン版 Google ドライブも WinFsp も入れずに完結します。</p>
+      <h3>仮想 USB ドライブへ上書きコピーすると「使用中のフォルダー／ファイル」と表示されることがあります。どうすればいいですか？</h3>
+      <p>仮想 USB ドライブ上のフォルダー（特に大容量の <code>.exe</code> / <code>.msi</code> インストーラー等を含むフォルダー）をエクスプローラーで開いたままファイルを上書きコピーすると、Windows Defender のスキャンやエクスプローラーのアイコン読み取りと重なって一時的に「使用中のフォルダー／ファイル」と表示されることがあります。数秒〜数十秒待ってからダイアログの<strong>「再試行」</strong>を押すか、上書き先のフォルダーを閉じてからコピーするとそのまま完了します。</p>
 
       <section class="cta-box">
         <h2>まずは無料体験版で動作を確認する</h2>
@@ -666,7 +668,7 @@
           <li><a href="./cryptomator-windows-without-winfsp.html" data-nav-page="./cryptomator-windows-without-winfsp.html">Cryptomator の保管庫を WinFsp・同期アプリなしで使う方法｜Windows 11</a></li>
           <li><a href="./cloud-encryption-software-comparison.html" data-nav-page="./cloud-encryption-software-comparison.html">Windows 向け Google ドライブ暗号化ソフト比較｜CryptDrive・Cryptomator・VeraCrypt</a></li>
           <li><a href="./private-vault-for-creators-and-ai.html" data-nav-page="./private-vault-for-creators-and-ai.html">生成 AI 画像や動画で埋まる SSD を解放する暗号化保管庫ワークフロー</a></li>
-          <li><a href="../support.html" data-nav-page="../support.html">サポート・トラブル解決（Dokan 導入や 16 MB 超保存エラー対処）</a></li>
+          <li><a href="../support.html" data-nav-page="../support.html">サポート・トラブル解決（Dokan 導入や 16 MiB 超保存エラー対処）</a></li>
         </ul>
       </section>
     </article>

@@ -597,7 +597,7 @@
         <li><strong>履歴が「元のファイル名」で見える：</strong>通知領域の「最近のアクティビティ」パネルに、<code>.c9r</code> ではなく復号された元のファイル名で進行状況・履歴が表示されます。</li>
         <li><strong>エクスプローラー上で雲アイコン・同期状態が一目で分かる：</strong>Windows 標準の Cloud Files API に直結しているため、「オンライン（雲アイコン）／このデバイスに保持／同期中」がファイルごとにそのまま見え、右クリックからいつでもローカル容量を解放できます。</li>
         <li><strong>アップロード用の一時ファイルを作らず大容量バックアップできる：</strong>CryptDrive エクスプローラーからのネイティブアップロードはメモリ上で暗号化しながら直接送信するため、外付け HDD や NAS からの大容量バックアップでもアップロード用の一時ファイルを内蔵 SSD に作りません（動作ログ・同期記録・検索索引などの管理データはローカルに保存されます）。転送中はアイドルスリープ抑止、事前のローカル・Google ドライブ空き容量確認、Windows シャットダウン時の警告によって中断を防ぎます。</li>
-        <li><strong>WinFsp・管理者権限不要（＋任意で 0 バイト仮想 USB ドライブも選択可）：</strong>既定の標準モードでは外部カーネルドライバーも Windows の Google ドライブ アプリも管理者権限も不要で、会社の PC にも導入しやすい設計です。さらに 256GB / 512GB ノート PC 等でローカル SSD を 1 バイトも使いたくない保管庫だけ、別途オープンソースの <code>Dokan</code> Library v2 を導入して<strong>仮想 USB ドライブ（D:〜Z:）モード</strong>へ切り替えることもできます（<a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">詳しくはこちら</a>）。ロックは 1 クリックで即時完了してエクスプローラーから保管庫を非表示にします（転送中や開いているファイルがある場合はロックを安全にブロックします。使用中のファイルは排他アクセス確認（<code>FileShare.None</code>）で検知し、Windows Restart Manager でファイルを開いているアプリ名を表示します）。さらにローカル暗号化検索インデックス（<code>Ctrl+F</code>）で数万ファイルから目的のファイルを瞬時に見つけられ、保管庫内の移動・コピーもクラウド上で 0 バイトのまま一瞬で終わります。</li>
+        <li><strong>WinFsp・管理者権限不要（＋任意で 0 バイト仮想 USB ドライブも選択可）：</strong>既定の標準モードでは外部カーネルドライバーも Windows の Google ドライブ アプリも管理者権限も不要で、会社の PC にも導入しやすい設計です。さらに 256GB / 512GB ノート PC 等でローカル SSD を 1 バイトも使いたくない保管庫だけ、別途オープンソースの <code>Dokan</code> Library v2 を導入して<strong>仮想 USB ドライブ（D:〜Z:）モード</strong>へ切り替えることもできます（<a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">詳しくはこちら</a>）。ロックは 1 クリックで即時完了してエクスプローラーから保管庫を非表示にします（転送中や開いているファイルがある場合はロックを安全にブロックします。使用中ファイルは標準モードおよび <code>%TEMP%\CryptDrive-open</code> では排他アクセス確認 <code>FileShare.None</code> と Windows Restart Manager で検知して取得できる場合にアプリ名を表示、仮想 USB ドライブ モードでは Dokan 側のオープンハンドル／書き込みセッション追跡で使用中〔<code>別のプログラム</code>〕を通知します）。さらにローカル暗号化検索インデックス（<code>Ctrl+F</code>）で数万ファイルから目的のファイルを瞬時に見つけられ、保管庫内の移動・コピーもファイル本体を PC へダウンロード／再アップロードせずクラウド上で完結します（フォルダーのコピーは配下項目を再帰処理するため件数に応じた時間がかかります）。</li>
       </ul>
 
       <h2>3. 既存の Cryptomator 保管庫を変換なしで開く手順</h2>
@@ -633,7 +633,7 @@
           <tbody>
             <tr>
               <th scope="row">ファイル名暗号化</th>
-              <td>AES-SIV（<code>.c9r</code>）。220 文字超の長い暗号ファイル名は <code>.c9s</code> フォルダーに分割保存</td>
+              <td>AES-SIV（<code>.c9r</code>）。暗号化後のファイル名（<code>.c9r</code> を含む）が保管庫の短縮閾値（既定 220 文字）を超えると <code>.c9s</code> 形式で保存</td>
             </tr>
             <tr>
               <th scope="row">ファイル内容暗号化</th>

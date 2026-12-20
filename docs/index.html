@@ -199,7 +199,7 @@
           "name": "Google ドライブの特定フォルダーだけにパスワードをかけられますか？ 公式アプリや仮想ドライバーは必要ですか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "守りたいファイルだけをパスワード付き保管庫に入れれば、ファイル名も中身も PC 上で暗号化して保存できます。既定の標準モードは Windows 11 標準の Cloud Files API（cldapi.dll）直結のため、パソコン版 Google ドライブも WinFsp も管理者権限も不要です。さらに 0 バイト消費の仮想 USB ドライブ モード（D: / Z:）を使いたい保管庫だけ、オープンソースの Dokan Library v2 を別途導入して切り替えられます（16 MB 以下の直接編集に対応／16 MB 超の部分上書き書き出しは一度 PC に保存してからコピー）。"
+            "text": "守りたいファイルだけをパスワード付き保管庫に入れれば、ファイル名も中身も PC 上で暗号化して保存できます。既定の標準モードは Windows 11 標準の Cloud Files API（cldapi.dll）直結のため、パソコン版 Google ドライブも WinFsp も管理者権限も不要です。さらに 0 バイト消費の仮想 USB ドライブ モード（D: / Z:）を使いたい保管庫だけ、オープンソースの Dokan Library v2 を別途導入して切り替えられます（16 MiB〔約 16.8 MB〕以下の直接編集と 16 MiB 超の新規順次ストリーミング書き込みに対応／既存の 16 MiB 超ファイルへの部分上書き・追記・後方シーク直接書き出しは非対応のため一度 PC に保存してからコピー）。"
           }
         },
         {
@@ -1121,6 +1121,37 @@
 
   .th-sub { display: block; margin-top: 3px; font-size: 0.78125rem; font-weight: 500; color: var(--text-subtle); line-height: 1.45; }
 
+  .sister-callout {
+    margin-top: 22px;
+    padding: 20px 24px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--accent-border);
+    background-color: var(--accent-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 24px;
+    flex-wrap: wrap;
+  }
+  .sister-callout-copy { flex: 1 1 420px; min-width: 0; }
+  .sister-callout h3 { margin: 0 0 6px; font-size: 1rem; font-weight: 700; color: var(--text); }
+  .sister-callout p { margin: 0; font-size: var(--text-sm); color: var(--text-muted); line-height: 1.68; text-wrap: pretty; }
+  .sister-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--accent-border);
+    background-color: var(--bg-elevated);
+    color: var(--accent);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .sister-link:hover { background-color: var(--bg-subtle); color: var(--accent-hover); text-decoration: none; }
+
   /* Guides */
   .article-grid {
     display: grid;
@@ -1674,7 +1705,7 @@
             <span data-pane="vi">Trang bị trình duyệt tệp riêng với tab, thanh địa chỉ và phím tắt giống Windows File Explorer, giúp bạn sử dụng thành thạo ngay từ đầu.</span>
           </p>
           <p>
-            <span data-pane="ja">ファイルをドラッグ＆ドロップやコピペするだけで、一時ファイルを作らず暗号化しながら Google ドライブへ直接送信（管理データのみ PC 保存）。同じ保管庫内の移動・コピーもクラウド上で一瞬で終わります。</span>
+            <span data-pane="ja">ファイルをドラッグ＆ドロップやコピペするだけで、一時ファイルを作らず暗号化しながら Google ドライブへ直接送信（管理データのみ PC 保存）。同じ保管庫内の移動・コピーもファイル本体を PC へダウンロード／再アップロードせず Google Drive API とディレクトリ ID・ファイル名メタデータの更新で完結します（フォルダーのコピーは配下項目を再帰処理するため件数に応じた時間がかかります）。</span>
             <span data-pane="en">Drag &amp; drop or copy/paste files to encrypt and stream straight to Google Drive with no temporary copies (only small management data is stored on PC). Moves and copies inside the same vault finish instantly in the cloud.</span>
             <span data-pane="zh-Hans">只需拖放或复制粘贴文件，即可不生成临时副本、边加密边直传 Google 云端硬盘（仅少量管理数据保存在本地）。同一保险库内的移动与复制也在云端瞬间完成。</span>
             <span data-pane="zh-Hant">只需拖曳或複製貼上檔案，即可不建立暫存副本、邊加密邊直傳 Google 雲端硬碟（僅少量管理資料儲存於本機）。同一保管庫內的移動與複製也在雲端瞬間完成。</span>
@@ -1725,7 +1756,7 @@
             <span data-pane="vi">Bật “Tự động mở khóa trên PC này” để dùng hằng ngày như ổ đĩa ngoài, rồi nhấp Khóa ngay trước khi chia sẻ màn hình Zoom, Teams, Discord hoặc rời khỏi máy để ẩn khỏi File Explorer tức thì.</span>
           </p>
           <p>
-            <span data-pane="ja">他のアプリでファイルを開いたままロックしようとしても、使用中のアプリ名を自動で検知して教えてくれるため、保存前のデータ破損も防げます。</span>
+            <span data-pane="ja">他のアプリでファイルを開いたままロックしようとしても、使用中のファイルを自動で検知してロックを止めるため（標準モードでは取得できる場合に使用中のアプリ名も表示、仮想 USB ドライブ モードではファイル使用中を通知）、保存前のデータ破損も防げます。</span>
             <span data-pane="en">If a file is still open in another app when you lock, CryptDrive automatically detects it and blocks the lock (showing the active app name in Standard Mode), preventing unsaved data loss.</span>
             <span data-pane="zh-Hans">若尝试锁定时仍有文件被其他应用打开，CryptDrive 会自动检测并阻止锁定（标准模式下还会显示占用应用名称），避免未保存的数据损坏。</span>
             <span data-pane="zh-Hant">若嘗試鎖定時仍有檔案被其他應用程式開啟，CryptDrive 會自動偵測並阻止鎖定（標準模式下還會顯示使用中的應用程式名稱），避免未儲存的資料損毀。</span>
@@ -1762,7 +1793,7 @@
             <span data-pane="vi">Mã hóa cả tên tệp lẫn nội dung ngay trên PC, dùng chung với điện thoại &amp; Mac</span>
           </h3>
           <p>
-            <span data-pane="ja">クラウドへ送信する前に手元のパソコン内で AES-256 暗号化するため、Google ドライブ上には意味を持たない暗号化ファイル（.c9r）だけが保存されます。開発者のサーバーを一切経由せず、Google 公式 API と直接通信する設計です。</span>
+            <span data-pane="ja">保管庫内のファイル名と中身は手元のパソコン内で AES-256 暗号化され、Google ドライブ上には暗号化データ（.c9r / .c9s）と鍵・設定ファイル（masterkey.cryptomator / vault.cryptomator）が保存されます（保管庫ルートフォルダー名や各ファイルのおおよそのサイズ・更新日時はクラウド上で確認できます）。開発者のサーバーを一切経由せず、Google 公式 API と直接通信する設計です。</span>
             <span data-pane="en">Every file is encrypted with AES-256 locally on your PC before upload, so Google Drive stores only unreadable encrypted files (<code>.c9r</code>). CryptDrive communicates directly with the official Google API with zero developer relay servers.</span>
             <span data-pane="zh-Hans">所有文件在上传云端前都会先在您的电脑本地进行 AES-256 加密，Google 云端硬盘中仅保存无法解读的加密文件（<code>.c9r</code>）。应用不经过任何开发者服务器，直接与 Google 官方 API 通信。</span>
             <span data-pane="zh-Hant">所有檔案在上傳雲端前皆先於您的電腦本機完成 AES-256 加密，Google 雲端硬碟上只會儲存無法解讀的加密檔案（<code>.c9r</code>）。全程不經過開發者伺服器，直接與 Google 官方 API 通訊。</span>
@@ -1963,9 +1994,9 @@
           <ul class="mount-list" role="list">
             <li>エクスプローラーの左欄（「PC」の外側）にドライブとして常時表示</li>
             <li>数十 GB の動画シーク再生、自炊した電子書籍（PDF / ZIP / CBZ）や写真の閲覧、普段触らない大容量バックアップ保管庫に最適</li>
-            <li>ファイルのコピー・整理や、16 MB 以下のファイルの直接編集に対応</li>
+            <li>ファイルのコピー・整理、16 MiB（約 16.8 MB）以下の直接編集、16 MiB 超の新規順次ストリーミング書き込みに対応</li>
           </ul>
-          <p class="mount-note">※ オープンソースの「Dokan」を別途導入して利用します。16 MB を超えるファイルの部分上書きや編集ソフトからの直接書き出しには非対応のため、一度 PC に保存してからコピーしてください。</p>
+          <p class="mount-note">※ オープンソースの「Dokan」を別途導入して利用します。16 MiB 超の新規コピー（順次ストリーミング送信）には対応していますが、既存の 16 MiB 超ファイルへの部分上書き・追記や後方シークを伴う編集ソフトからの直接書き出しには非対応のため、一度 PC に保存してからコピーしてください。</p>
         </article>
         <article class="mount-card">
           <span class="mount-badge">ソフトを入れるだけですぐ使いたい方に（既定）</span>
@@ -1974,7 +2005,7 @@
           <ul class="mount-list" role="list">
             <li>保管庫ごとにエクスプローラーの左サイドバーへフォルダー統合</li>
             <li>「☁ クラウドのみ」「✓ PC 保存済み」表示と、右クリック「空き領域を増やす」に対応</li>
-            <li>日常的に編集・上書きする書類や作業ファイルに最適（2 回目から瞬時に開け、16 MB 超の上書き保存も制限なし）</li>
+            <li>日常的に編集・上書きする書類や作業ファイルに最適（2 回目から瞬時に開け、16 MiB 超の上書き保存も制限なし）</li>
           </ul>
           <p class="mount-note">※ 「日常・編集する書類」は標準モード、「動画・自炊本・バックアップ」は仮想 USB（Z:）と保管庫を分けて併用するのがおすすめです。大量ファイルをまとめてアップロードするときは、CryptDrive 専用エクスプローラーへ直接ドラッグ＆ドロップすると一番速く安定します。</p>
         </article>
@@ -2358,7 +2389,7 @@
               <p>暗号化と復号はすべて手元の Windows 11 PC 内で完結するため、Google や開発者を含む第三者が鍵や元のファイル名・中身を知ることはできません。</p>
             </article>
             <article id="note-praise" hidden>
-              <p>CryptDrive では保管庫ごとに 2 つのマウント方式を選べます。オープンソースの <code>Dokan</code> Library v2 を別途導入すると、ファイル本体でローカル SSD を消費しない「仮想 USB ドライブ モード（<code>D:</code>〜<code>Z:</code>）」が利用できます（16 MB 以下の直接編集に対応）。</p>
+              <p>CryptDrive では保管庫ごとに 2 つのマウント方式を選べます。オープンソースの <code>Dokan</code> Library v2 を別途導入すると、ファイル本体でローカル SSD を消費しない「仮想 USB ドライブ モード（<code>D:</code>〜<code>Z:</code>）」が利用できます（16 MiB〔約 16.8 MB〕以下の直接編集と 16 MiB 超の新規順次ストリーミング書き込みに対応）。</p>
               <p>追加ドライバーを入れたくない場合や管理者権限なしで手早く使いたい場合は、Windows 11 標準の Cloud Files API（<code>cldapi.dll</code>）で動く「標準モード」が最適です。</p>
               <p>標準モードでは「☁ クラウドのみ」「✓ PC 保存済み」のアイコン表示に対応し、閲覧後に PC へ残ったキャッシュも右クリック「空き領域を増やす」でいつでも解放できます。</p>
             </article>
@@ -3062,6 +3093,14 @@
         </tbody>
       </table>
     </div>
+
+    <aside class="sister-callout" data-pane="ja" lang="ja" aria-label="姉妹アプリ PlainDrive のご案内">
+      <div class="sister-callout-copy">
+        <h3>姉妹アプリのご案内（暗号化せず Google ドライブのまま直接マウントしたい場合）</h3>
+        <p>Web 版やスマホの Google ドライブともそのまま閲覧・共有できる「非暗号化・生マウント」用途には、同じ設計思想（ローカル SSD 消費 0 バイトの <code>D:</code> / <code>Z:</code> 仮想 USB モード＋ドライバー不要の標準モード・複数アカウント常時マウント・買い切り）で作られた姉妹アプリの <strong>PlainDrive</strong> をご利用ください。</p>
+      </div>
+      <a class="sister-link" href="https://hinatamaxxx.github.io/PlainDrive/" target="_blank" rel="noopener noreferrer">姉妹アプリ PlainDrive を見る →</a>
+    </aside>
   </section>
 
   <!-- APP SCREENSHOTS -->
@@ -3647,7 +3686,7 @@
         </details>
         <details class="faq-item" open>
           <summary>Q. Google ドライブの特定フォルダーだけにパスワードをかけられますか？ 公式アプリや仮想ドライバーは必要ですか？</summary>
-          <div class="faq-body"><p>守りたいファイルだけをパスワード付き保管庫に入れれば、ファイル名も中身も PC 上で暗号化して保存できます。既定の<strong>標準モード</strong>は Windows 11 標準の Cloud Files API（<code>cldapi.dll</code>）直結のため、パソコン版 Google ドライブも WinFsp も管理者権限も不要です。さらに 0 バイト消費の<strong>仮想 USB ドライブ モード（D: / Z:）</strong>を使いたい保管庫だけ、オープンソースの <code>Dokan</code> Library v2 を別途導入して切り替えられます（16 MB 以下の直接編集に対応／16 MB 超の部分上書き書き出しは一度 PC に保存してからコピー）。</p></div>
+          <div class="faq-body"><p>守りたいファイルだけをパスワード付き保管庫に入れれば、ファイル名も中身も PC 上で暗号化して保存できます。既定の<strong>標準モード</strong>は Windows 11 標準の Cloud Files API（<code>cldapi.dll</code>）直結のため、パソコン版 Google ドライブも WinFsp も管理者権限も不要です。さらに 0 バイト消費の<strong>仮想 USB ドライブ モード（D: / Z:）</strong>を使いたい保管庫だけ、オープンソースの <code>Dokan</code> Library v2 を別途導入して切り替えられます（16 MiB〔約 16.8 MB〕以下の直接編集と 16 MiB 超の新規順次ストリーミング書き込みに対応／既存の 16 MiB 超ファイルへの部分上書き・追記・後方シーク直接書き出しは非対応のため一度 PC に保存してからコピー）。</p></div>
         </details>
         <details class="faq-item">
           <summary>Q. パソコンの SSD 空き容量が減りませんか？ 外付け HDD から大量のファイルを直接アップロードできますか？</summary>
@@ -4501,8 +4540,8 @@
           <dd>
             <ul class="spec-bullets">
               <li><strong>標準モード</strong>：Windows 11 標準の Cloud Files API（<code>cldapi.dll</code>）で動作するため、追加ドライバーも管理者権限も不要です。</li>
-              <li><strong>仮想 USB ドライブ モード（<code>D:</code>〜<code>Z:</code>）</strong>：オープンソースの <code>Dokan</code> Library v2（LGPL / MIT）を別途導入して利用します（<code>dokan2.dll</code> は <code>System32</code> からのみ厳格に読み込み／MIT ライセンスの <code>DokanNet</code> とその依存ライブラリのみ同梱、カーネルドライバー本体は非同梱）。保管庫ファイルのローカル SSD 消費は 0 バイトで、16 MB 以下のファイルの直接編集に対応します。</li>
-              <li>ローカルに一時ファイルを作らないストリーミング方式のため、仮想 USB ドライブ上では 16 MB を超えるファイルの部分上書き・追記や書き込み位置を戻す直接保存には非対応です（大きな書き出しデータは一度 PC 側に保存してからコピーしてください）。</li>
+              <li><strong>仮想 USB ドライブ モード（<code>D:</code>〜<code>Z:</code>）</strong>：オープンソースの <code>Dokan</code> Library v2（LGPL / MIT）を別途導入して利用します（<code>dokan2.dll</code> は <code>System32</code> からのみ厳格に読み込み／MIT ライセンスの <code>DokanNet</code> とその依存ライブラリのみ同梱、カーネルドライバー本体は非同梱）。保管庫ファイルのローカル SSD 消費は 0 バイトで、16 MiB（約 16.8 MB）以下のファイルの直接編集と 16 MiB 超の新規順次ストリーミング書き込みに対応します。</li>
+              <li>ローカルに一時ファイルを作らないストリーミング方式のため、仮想 USB ドライブ上では既存の 16 MiB を超えるファイルへの部分上書き・追記や書き込み位置を戻す直接保存には非対応です（大きな書き出しデータは一度 PC 側に保存してからコピーしてください）。</li>
             </ul>
           </dd>
         </div>
@@ -6147,7 +6186,7 @@
           name: '02_仮想USBドライブ（D-Z）と標準モードの選び方.txt',
           path: 'd/XR/GPH64BKZZS5NXSAARB27HBHSDLM7KZ/PDLND6tk6pv0phHX5I2ddGwp_QdmzoAcDva_dunDG9NZkyWKTKwaJk_DN354Bjlli0R6KoYrqS6E1wHoon9QDLJgW6JIEBX25QYsCmlHG3QUgTU=.c9r',
           paragraphs: [
-            'CryptDrive では保管庫ごとに 2 つのマウント方式を選べます。オープンソースの `Dokan` Library v2 を別途導入すると、ファイル本体でローカル SSD を消費しない「仮想 USB ドライブ モード（`D:`〜`Z:`）」が利用できます（16 MB 以下の直接編集に対応）。',
+            'CryptDrive では保管庫ごとに 2 つのマウント方式を選べます。オープンソースの `Dokan` Library v2 を別途導入すると、ファイル本体でローカル SSD を消費しない「仮想 USB ドライブ モード（`D:`〜`Z:`）」が利用できます（16 MiB〔約 16.8 MB〕以下の直接編集と 16 MiB 超の新規順次ストリーミング書き込みに対応）。',
             '追加ドライバーを入れたくない場合や管理者権限なしで手早く使いたい場合は、Windows 11 標準の Cloud Files API（`cldapi.dll`）で動く「標準モード」が最適です。',
             '標準モードでは「☁ クラウドのみ」「✓ PC 保存済み」のアイコン表示に対応し、閲覧後に PC へ残ったキャッシュも右クリック「空き領域を増やす」でいつでも解放できます。'
           ]

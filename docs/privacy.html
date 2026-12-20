@@ -513,7 +513,7 @@
       <h2>概要</h2>
       <ul>
         <li><strong>開発者サーバーなし（現在の Google ドライブ連携）：</strong>ファイル・パスワード・個人情報・利用統計の開発者への送信や収集は一切ありません（今後のアップデートで OneDrive 連携などを追加する場合は、認証や通信の仕組みが変わる可能性があり、その際はアップデート内容および本ポリシーでお知らせします）。</li>
-        <li><strong>直接 HTTPS 通信：</strong>保管庫データは利用者の PC と Google Drive API の間で直接 HTTPS 通信します。これとは別に、Microsoft Store（ライセンス確認、および起動時自動確認を含むアプリの更新確認・更新取得）および GitHub Pages 静的ページ（ログイン完了ページ・設定ガイド到達確認・設定プロンプト取得）へ通信します。</li>
+        <li><strong>直接 HTTPS 通信：</strong>保管庫データは利用者の PC と Google Drive API の間で直接 HTTPS 通信します。これとは別に、Microsoft Store（ライセンス確認、および起動時自動確認を含むアプリの更新確認・更新取得）および GitHub Pages 静的ページ（ログイン完了ページ・設定ガイド到達確認・設定プロンプト取得・購入前デモ保管庫の暗号化サンプル取得）へ通信します。</li>
         <li><strong>クライアント側暗号化：</strong>保管庫内のファイル名は <code>AES-SIV</code>、ファイル内容は <code>AES-256-GCM</code> で PC 内で暗号化してから送信します。</li>
       </ul>
     </div>
@@ -532,7 +532,8 @@
     <section class="doc-section">
       <h2>2. PC 内に保存されるデータと保護方法</h2>
       <ul class="policy-list">
-        <li><strong>Google の認証情報と接続キー：</strong>Google の OAuth トークンはアカウントごとに <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;キー&gt;.bin</code> へ Windows DPAPI で暗号化して保存します。利用者自身が登録した Google API 接続キー（クライアント ID・シークレット）は <code>%APPDATA%\CryptDrive\google-client.json</code> に平文で保存します。どちらも PC の外へ送信されず、「アカウント」タブの各アカウントカード右上の <code>⋯</code> メニュー（「ログアウト…」／「アカウントを削除…」。「アカウントを削除…」は Google ドライブ上の暗号化データを残したままローカル同期フォルダーも整理します）またはアンインストールで削除でき、Google アカウント設定からも権限を取り消せます。</li>
+        <li><strong>Google の認証情報と接続キー：</strong>Google の OAuth 更新／アクセストークンはアカウントごとに <code>%LOCALAPPDATA%\CryptDrive\google-accounts\&lt;キー&gt;.bin</code> へ Windows DPAPI で暗号化して保存します。利用者自身が登録した Google API 接続キー（クライアント ID・シークレット）は <code>%APPDATA%\CryptDrive\google-client.json</code> に平文の JSON ファイルとして保存します（自動解錠用の保管庫鍵は Windows 資格情報マネージャーに DPAPI 保護で保存します）。OAuth トークンおよび接続キー（クライアント ID・シークレット）は、ログイン、接続キー簡易確認、トークン更新、および Google ドライブへのアクセスに必要な範囲でのみ HTTPS で Google 公式の認証・Drive API エンドポイント（<code>accounts.google.com</code> / <code>oauth2.googleapis.com</code> / <code>www.googleapis.com</code>、およびログイン時のこの PC 内ループバック待受 <code>http://127.0.0.1</code>）へ直接送信され、開発者やその他の第三者へ送信されることは一切ありません。アプリ内の「アカウント」タブの各アカウントカード右上の <code>⋯</code> メニュー（「ログアウト…」／「アカウントを削除…」。「アカウントを削除…」は Google ドライブ上の暗号化データを残したままローカル同期フォルダーも整理します）を実行すると、この PC に保存されている対象アカウントのローカル OAuth トークンが削除されます（共通の <code>google-client.json</code> ファイル自体は削除されず、Google サーバー側の認可取り消しも行われません）。Google 側での権限取り消しは、Google アカウント設定の「サードパーティ製のアプリとサービス」からいつでも実行できます。</li>
+        <li><strong>デモ保管庫のローカル保存データ：</strong>購入前の「デモ保管庫」を開いた場合、GitHub Pages から取得した暗号化済みのサンプルファイル（<code>.c9r</code> 等）が <code>%LOCALAPPDATA%\CryptDrive\demo-vault\&lt;言語&gt;</code> に暗号化されたまま保存されます。デモ保管庫内のファイルを開いて閲覧する間は <code>%TEMP%\CryptDrive-open</code> に読み取り専用の復号コピーが一時作成され、ウィンドウ終了時、製品版ライセンスへの移行時、および次回アプリ起動時に自動削除を試行します。</li>
         <li><strong>設定ファイルと同期記録：</strong><code>%APPDATA%\CryptDrive\settings.json</code> には保管庫名、Google ドライブ上の場所・パス、PC 上の保管庫フォルダー場所、Google メールアドレス、表示・言語設定を平文で保存します（パスワード・鍵は含みません）。同期記録（版・内容ハッシュ・競合退避記録）は <code>%LOCALAPPDATA%\CryptDrive</code> に Windows DPAPI で暗号化して保存します。</li>
         <li><strong>解錠高速化用の鍵ファイルキャッシュ：</strong>Google ドライブ上の <code>masterkey.cryptomator</code>（パスワードなしでは復号不可）と <code>vault.cryptomator</code> のコピーを <code>%LOCALAPPDATA%\CryptDrive\vault-meta</code> に DPAPI 暗号化して保存します。保管庫を一覧から削除すると消去されます。</li>
         <li><strong>検索索引：</strong>CryptDrive エクスプローラーでの検索用索引は、保管庫鍵から導出した鍵で <code>AES-256-GCM</code> 暗号化し <code>%LOCALAPPDATA%\CryptDrive\vault-index</code> に保存します。ロック時にメモリ上の索引と鍵は消去され、一覧からの削除・保管庫削除で索引ファイルも削除されます。</li>
@@ -545,20 +546,20 @@
       <ul class="policy-list">
         <li><strong>Windows エクスプローラーの保管庫フォルダー：</strong>既定で <code>%USERPROFILE%\CryptDrive</code> 配下に作成されるフォルダーには、開いたファイルと「このデバイス上に常に保持する」にしたファイルが<strong>復号状態</strong>で置かれます。それ以外はクラウド上にのみ実体があるプレースホルダーです。</li>
         <li><strong>PC 上での保護：</strong>復号ファイルは Windows アカウント権限で保護されますが、CryptDrive による追加のディスク暗号化は行われません。他の人が触れる環境では Windows ユーザーアカウントを分け、「このPCで自動解錠する」をオフにし、使い終わったファイルは右クリック「空き領域を増やす」でローカル実体を解放し、離席時は <code>Win+L</code> で画面ロックする運用を推奨します。</li>
-        <li><strong>ファイルを開く・PC へ保存する動作：</strong>エクスプローラー用フォルダーに接続済みの保管庫は同フォルダー経由でオンデマンド取得して開きます。未接続の保管庫のみ <code>%TEMP%\CryptDrive-open</code> に読み取り専用の復号コピーを一時作成し、ウィンドウ終了時（または異常終了後の次回起動時）に削除します。「PCへ保存…」は指定フォルダーにのみ復号ファイルを書き出します。</li>
+        <li><strong>ファイルを開く・「PCへ保存…」の動作：</strong>仮想 USB ドライブ モードまたは標準モードでマウント済みの保管庫はマウント先のパス経由で開きます（標準モードのオンライン専用ファイルはオンデマンド取得）。未マウントの保管庫およびデモ保管庫のみ <code>%TEMP%\CryptDrive-open</code> に読み取り専用の復号コピーを一時作成して開き、エクスプローラー ウィンドウ終了時と次回アプリ起動時に自動削除を試行します（ウィンドウ終了時に他のアプリがファイルを開いたままロックしている場合は、次回起動時・終了時に改めて削除を試行します）。「PCへ保存…」は指定フォルダーにのみ復号ファイルを書き出します。</li>
         <li><strong>仮想 USB ドライブ モード（任意・Dokan）：</strong>ユーザーが別途 Dokan Library v2 を導入し仮想 USB ドライブ（<code>D:</code>〜<code>Z:</code>）としてマウントした場合、復号データは <code>%USERPROFILE%\CryptDrive</code> に保存されずメモリ（RAM）上でストリーミング処理されます。既定では現在の Windows ユーザーセッション（<code>CurrentSession</code>）にのみ公開されますが、設定で「サンドボックス・バックグラウンド サービスからのアクセスを許可」を明示的に有効にした場合、マルチユーザー PC 上の他のログイン中セッションからもマウントされたドライブへアクセスできるようになります。</li>
       </ul>
     </section>
 
     <section class="doc-section">
       <h2>4. Microsoft Store 版のアンインストール後に残るもの</h2>
-      <p>Windows の設定から Microsoft Store 版をアンインストールすると、アプリ設定、Google ログイン情報、キャッシュ、ログは削除されます。一方、次の 2 つはアンインストール後も PC に残ります。</p>
+      <p>Windows の設定から Microsoft Store 版をアンインストールすると、アプリ設定、Google ログイン情報、キャッシュ、ログは削除されます。一方、次のデータはアンインストール後も PC に残る場合があります。</p>
       <ul class="policy-list">
         <li><strong>Windows が自動削除しない技術的理由とデータ保護設計：</strong>Microsoft Store 版（MSIX パッケージ）は Windows OS のセキュリティ仕様上、アンインストール時にアプリ独自の削除スクリプトを実行できません。また、標準モードの同期フォルダーをパッケージ専用キャッシュ内ではなく <code>%USERPROFILE%\CryptDrive</code> に配置しているのは、再インストール時やアンインストール時に未送信・編集中のローカルファイルを誤って消失させないためであり、OneDrive や iCloud などの標準 Windows Cloud Files プロバイダーと同じ安全設計です。</li>
         <li><strong>マウント方式・ロック状態ごとの動作：</strong>
           <ul>
-            <li><strong>標準モード（<code>%USERPROFILE%\CryptDrive</code>）：</strong>アンインストールするとエクスプローラー左ペインの項目は自動で消えますが、<code>%USERPROFILE%\CryptDrive</code> フォルダー自体はディスク上に残り、開いたファイル（<code>✓</code>）や「このデバイス上に常に保持する」にしたファイルが復号状態で残ります（ロックせず解錠したままアンインストールした場合は、未取得 <code>☁</code> 項目の 0 バイトのオフライン プレースホルダー項目も残ることがあります）。</li>
-            <li><strong>仮想 USB ドライブ モード（Dokan <code>D:</code>〜<code>Z:</code>）：</strong>復号データを <code>%USERPROFILE%\CryptDrive</code> へ書き出さず RAM 上でのみストリーミング処理するため、解錠したままアンインストールしてもディスク上に保管庫ファイルは 0 バイトも残りません。</li>
+            <li><strong>標準モード（<code>%USERPROFILE%\CryptDrive</code>）：</strong>アンインストールするとエクスプローラー左ペインの項目は自動で消えますが、<code>%USERPROFILE%\CryptDrive</code> フォルダー自体はディスク上に残り、開いたファイル（<code>✓</code>）や「このデバイス上に常に保持する」にしたファイル、未送信のローカル編集ファイルが復号状態で残ります（ロックせず解錠したままアンインストールした場合は、未取得 <code>☁</code> 項目の 0 バイトのオフライン プレースホルダー項目も残ることがあります）。</li>
+            <li><strong>仮想 USB ドライブ モード（Dokan <code>D:</code>〜<code>Z:</code>）：</strong>仮想 USB ドライブ モード自体は復号データを <code>%USERPROFILE%\CryptDrive</code> へ書き出さず RAM 上でのみストリーミング処理するため、<strong>保管庫を仮想 USB ドライブ モード専用で使っていた場合に限り</strong>ローカルの復号ファイルキャッシュは作成されません。ただし、以前に標準モードで開いてローカルへ取得したファイル（<code>%USERPROFILE%\CryptDrive</code>、未送信のローカル編集を含む場合があります）、「PCへ保存…」で明示的に書き出したファイル、または他アプリにロックされて削除できなかった <code>%TEMP%\CryptDrive-open</code> 内の一時コピーが残っている場合があるため、アンインストール前に確認してください。</li>
           </ul>
         </li>
         <li><strong>アンインストール前の一括削除と手動での安全な後始末：</strong>アンインストール前に CryptDrive の「アカウント」→ <code>⋯</code> →「アカウントを削除…」（または各保管庫の「一覧から削除する…」）を実行すると、Windows 資格情報マネージャーの自動解錠キーと PC 上の <code>%USERPROFILE%\CryptDrive\&lt;保管庫&gt;</code> フォルダーを CryptDrive がまとめて自動削除します。すでにアンインストール済みの場合は、Windows 資格情報マネージャーの <code>CryptDrive: 保管庫の名前</code>（旧版は <code>CryptDrive:Vault:…</code>）と <code>%USERPROFILE%\CryptDrive</code> フォルダーを手動で削除してください（いずれも Google ドライブ上の暗号化保管庫には一切影響しません）。</li>
