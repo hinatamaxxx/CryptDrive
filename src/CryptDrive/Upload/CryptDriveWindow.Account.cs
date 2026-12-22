@@ -574,12 +574,12 @@ public sealed partial class CryptDriveWindow
     /// (or into its Drive), an Explorer folder sending or receiving, or a vault being made or brought in with it.
     /// Another account's work never keeps it from being signed out.
     /// </summary>
-    internal bool AccountBusy(GoogleAccountSession session, IReadOnlyList<VaultProfile> accountVaults)
+    internal bool AccountBusy(GoogleAccountSession session, IReadOnlyList<VaultProfile> accountVaults, bool includePendingVirtualUsbSaves = true)
     {
         var ids = accountVaults.Select(vault => vault.Id).ToHashSet(StringComparer.Ordinal);
         if (_queue.Jobs.Any(job => job.IsActive && (ids.Contains(job.VaultId) || job.Account == session.Key))) return true;
         if (_accountsInUse.Contains(session.Key)) return true;
-        try { return accountVaults.Any(vault => IsVaultBusyWithTransfers(vault.Id)); }
+        try { return accountVaults.Any(vault => IsVaultBusyWithTransfers(vault.Id, includePendingVirtualUsbSaves: includePendingVirtualUsbSaves)); }
         catch (InvalidOperationException) { return false; }
     }
 
@@ -597,7 +597,7 @@ public sealed partial class CryptDriveWindow
     private async Task<(string Title, string Message)?> AccountSignOutBlockAsync(GoogleAccountSession session, IReadOnlyList<VaultProfile> own)
     {
         string BusyText() => Loc.F("{0} の保管庫でファイルの転送・ダウンロード・削除を実行中、または他のアプリで書き込み用に開いているファイルがあります。すべての操作を完了し、編集中のアプリを閉じてからログアウトしてください。", session.Email);
-        if (AccountBusy(session, own))
+        if (AccountBusy(session, own, includePendingVirtualUsbSaves: false))
             return (Loc.T("転送中・編集中はログアウトできません"), BusyText());
         var writeTargets = own
             .Where(vault => vault.SyncFolder.Length > 0)
@@ -607,7 +607,7 @@ public sealed partial class CryptDriveWindow
             return (Loc.T("転送中・編集中はログアウトできません"), BusyText());
         if (await Task.Run(() => Windows.VaultFilesInUse.FindInAnyVault(own)) is var (_, open))
             return (Loc.T("ファイルが使用中です"), Windows.VaultFilesInUse.OperationBlockedMessage(open));
-        if (AccountBusy(session, own))
+        if (AccountBusy(session, own, includePendingVirtualUsbSaves: false))
             return (Loc.T("転送中・編集中はログアウトできません"), BusyText());
         return null;
     }
@@ -622,7 +622,7 @@ public sealed partial class CryptDriveWindow
     /// </summary>
     private async Task SignOutAccountAsync(GoogleAccountSession session)
     {
-        if (_signingIn) return;
+        if (IsSigningIn) return;
         if (!_signingOut.Add(session.Key)) return;
         string? signOutError = null;
         var attempted = false;
@@ -635,6 +635,8 @@ public sealed partial class CryptDriveWindow
                 Dialogs.Message(DialogOwner, block.Title, block.Message);
                 return;
             }
+            if (!await ConfirmPendingVirtualUsbSavesAsync(DialogOwner, own.Select(static v => v.Id).ToList(), Loc.T("ログアウトする"), Loc.T("未送信の変更を破棄してログアウトする")))
+                return;
             var unlocked = own.Count(NativeUnlock.IsUnlocked);
             var othersRemain = registry.ActiveSessions.Any(other => other != session);
             var message = othersRemain
@@ -720,7 +722,7 @@ public sealed partial class CryptDriveWindow
     /// </summary>
     internal async Task RemoveGoogleAccountAsync(GoogleAccountSession? session, GoogleAccountIdentity identity)
     {
-        if (_signingIn) return;
+        if (IsSigningIn) return;
         if (session is not null && _signingOut.Contains(session.Key)) return;
         var removalKey = AccountRemovalKey(identity);
         if (!_removingAccounts.Add(removalKey)) return;

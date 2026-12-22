@@ -281,7 +281,12 @@ public sealed class CryptomatorFormat : IDisposable
     public const int SealedChunkSize = ChunkSize + ChunkOverhead;
 
     /// <summary>Where chunk <paramref name="chunk"/> starts in the encrypted file.</summary>
-    public static long ChunkStart(long chunk) => HeaderSize + chunk * SealedChunkSize;
+    public static long ChunkStart(long chunk)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chunk);
+        var start = (Int128)HeaderSize + (Int128)chunk * SealedChunkSize;
+        return start >= long.MaxValue ? long.MaxValue : (long)start;
+    }
 
     /// <summary>
     /// The encrypted bytes [From, To) that hold the cleartext range [offset, offset + count) of a file whose encrypted
@@ -289,9 +294,14 @@ public sealed class CryptomatorFormat : IDisposable
     /// </summary>
     public static (long From, long To, long FirstChunk) CiphertextRange(long offset, long count, long ciphertextSize)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        ArgumentOutOfRangeException.ThrowIfNegative(ciphertextSize);
         var first = offset / ChunkSize;
-        var last = (offset + Math.Max(1, count) - 1) / ChunkSize;
-        return (ChunkStart(first), Math.Min(ciphertextSize, ChunkStart(last + 1)), first);
+        var last = (long)(((Int128)offset + Math.Max(1L, count) - 1) / ChunkSize);
+        var to = (Int128)HeaderSize + ((Int128)last + 1) * SealedChunkSize;
+        var clampedTo = to >= ciphertextSize ? ciphertextSize : (long)to;
+        return (ChunkStart(first), clampedTo, first);
     }
 
     /// <summary>A file's content key, from its header, ready to decrypt its chunks (from any number of threads).</summary>

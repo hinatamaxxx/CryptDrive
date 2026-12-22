@@ -150,11 +150,13 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
 
     private static async Task WriteFileAtomicallyAsync(string cacheRoot, string destinationPath, byte[] bytes, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(cacheRoot);
         var tmp = Path.Combine(cacheRoot, $".tmp-{Guid.NewGuid():N}");
         try
         {
             await File.WriteAllBytesAsync(tmp, bytes, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (Path.GetDirectoryName(destinationPath) is { Length: > 0 } dir)
                 Directory.CreateDirectory(dir);
             File.Move(tmp, destinationPath, overwrite: true);
@@ -186,17 +188,20 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
         await _manifestGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var changed = false;
             var snapshot = _manifest;
             if (forceReload || snapshot is null)
             {
                 snapshot = await FetchManifestAsync(cancellationToken).ConfigureAwait(false);
                 changed = await SyncMirrorAndPrefetchLockedAsync(snapshot, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 _manifest = snapshot;
             }
             else
             {
                 changed = await SyncMirrorAndPrefetchLockedAsync(snapshot, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
             }
             return (Upload.DemoVault.LocalMirrorFolder(snapshot.ResolvedLanguage), changed);
         }
@@ -212,9 +217,11 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
         await _manifestGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (_manifest is { } cached) return cached;
             var snapshot = await FetchManifestAsync(cancellationToken).ConfigureAwait(false);
             await SyncMirrorAndPrefetchLockedAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             _manifest = snapshot;
             return snapshot;
         }
@@ -226,6 +233,7 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
 
     private async Task<bool> SyncMirrorAndPrefetchLockedAsync(ManifestSnapshot snapshot, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var cacheRoot = Upload.DemoVault.LocalCacheRoot;
         var mirrorDir = Upload.DemoVault.LocalMirrorFolder(snapshot.ResolvedLanguage);
         var hashFile = Upload.DemoVault.ManifestHashFile(snapshot.ResolvedLanguage);
@@ -243,10 +251,7 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
         var manifestChanged = !hashMatches;
         if (!hashMatches)
         {
-            if (Directory.Exists(mirrorDir))
-                Upload.DemoVault.DeleteDirectorySafely(mirrorDir);
-            Upload.DemoVault.ClearDownloads();
-            Explorer.OpenedFiles.CleanUpVault(Upload.DemoVault.VaultId);
+            Upload.DemoVault.ResetMirrorCache(mirrorDir);
             _smallFiles.Clear();
             Directory.CreateDirectory(mirrorDir);
         }
@@ -284,6 +289,7 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
             await Task.WhenAll(tasks).ConfigureAwait(false);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         if (manifestChanged)
             await WriteFileAtomicallyAsync(cacheRoot, hashFile, Encoding.UTF8.GetBytes(snapshot.Fingerprint + "\n"), cancellationToken).ConfigureAwait(false);
         return manifestChanged;
@@ -291,6 +297,7 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
 
     private static async Task DownloadToMirrorAsync(Uri langBaseUri, string cacheRoot, string relativePath, StorageEntry entry, string destinationPath, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         byte[] bytes;
         try
         {
@@ -308,11 +315,13 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
         if (bytes.Length != entry.Size)
             throw new StorageFileChangedException(relativePath);
 
+        cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(cacheRoot);
         var tmp = Path.Combine(cacheRoot, $".tmp-{Guid.NewGuid():N}");
         try
         {
             await File.WriteAllBytesAsync(tmp, bytes, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (Path.GetDirectoryName(destinationPath) is { Length: > 0 } dir)
                 Directory.CreateDirectory(dir);
             File.Move(tmp, destinationPath, overwrite: true);
@@ -326,16 +335,19 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
 
     private async Task<ManifestSnapshot> FetchManifestAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var overrideBase = DevOverrideBaseUri();
         if (overrideBase is not null)
         {
             var result = await TryFetchManifestFromBaseAsync(overrideBase, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (result.Snapshot is not null) return result.Snapshot;
             throw new IOException(Loc.T("デモ保管庫に接続できませんでした。インターネット接続を確認してから最新の情報に更新してください。"), result.Error);
         }
 
         var canonical = new Uri(Upload.DemoVault.CanonicalBaseUrl, UriKind.Absolute);
         var remote = await TryFetchManifestFromBaseAsync(canonical, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         if (remote.Snapshot is not null) return remote.Snapshot;
 
 #if !STORE_BUILD
@@ -343,6 +355,7 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
             && EnsureDevLoopbackBaseUri() is { } loopbackBase)
         {
             var local = await TryFetchManifestFromBaseAsync(loopbackBase, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (local.Snapshot is not null) return local.Snapshot;
         }
 #endif
@@ -662,8 +675,7 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
         private readonly List<(long Start, long End)> _writtenRanges = [];
         private SafeFileHandle? _tmpHandle;
         private string? _tmpPath;
-        private bool _persisted;
-        private bool _writeDisabled = string.IsNullOrEmpty(localDestinationPath);
+        private int _writeStopped = string.IsNullOrEmpty(localDestinationPath) ? 1 : 0;
 
         public string ObjectId => entry.ObjectId ?? path;
         public string Revision => entry.Revision ?? path;
@@ -727,10 +739,10 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
 
         private void WriteThroughRange(long offset, ReadOnlySpan<byte> data)
         {
-            if (_persisted || _writeDisabled || data.Length == 0) return;
+            if (Volatile.Read(ref _writeStopped) != 0 || data.Length == 0) return;
             lock (_writeGate)
             {
-                if (_persisted || _writeDisabled) return;
+                if (Volatile.Read(ref _writeStopped) != 0) return;
                 try
                 {
                     if (_tmpHandle is null)
@@ -749,12 +761,12 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
                             Directory.CreateDirectory(dir);
                         File.Move(_tmpPath!, localDestinationPath!, overwrite: true);
                         _tmpPath = null;
-                        _persisted = true;
+                        Volatile.Write(ref _writeStopped, 1);
                     }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    _writeDisabled = true;
+                    Volatile.Write(ref _writeStopped, 1);
                     CleanupTempLocked();
                 }
             }
@@ -789,7 +801,7 @@ internal sealed class HttpDemoVaultStorage(string location, string requestedLang
         {
             lock (_writeGate)
             {
-                _writeDisabled = true;
+                Volatile.Write(ref _writeStopped, 1);
                 CleanupTempLocked();
             }
             return ValueTask.CompletedTask;

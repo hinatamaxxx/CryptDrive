@@ -64,37 +64,62 @@ public sealed partial class CryptDriveWindow
                 : Loc.T("誤購入防止のため、OAuth 接続キーの簡易確認が完了すると製品版を購入できます（Google ログイン・Drive 読み書きは購入後）。"));
         System.Windows.Automation.AutomationProperties.SetAutomationId(notice, "LicenseOnboardingNotice");
         text.Children.Add(notice);
-        grid.Children.Add(text);
-
-        var actions = new StackPanel
+        var sisterClient = !apiVerified ? Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) : null;
+        if (sisterClient is not null)
         {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(16, 0, 0, 0)
-        };
-        Grid.SetColumn(actions, 2);
-        if (apiVerified)
-        {
-            var restoreLink = Dialogs.Link(Loc.T("購入を復元"), maxWidth: 150, margin: new Thickness(0, 0, 14, 0));
-            restoreLink.VerticalAlignment = VerticalAlignment.Center;
-            restoreLink.ToolTip = Loc.T("すでに購入済みのライセンス状態を再確認します");
-            System.Windows.Automation.AutomationProperties.SetAutomationId(restoreLink, "RefreshLicenseButton");
-            restoreLink.Click += (_, _) => _ = RefreshLicenseStatusAsync();
-            actions.Children.Add(restoreLink);
+            Grid.SetColumnSpan(text, 2);
+            var sisterActions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var importSister = ActionButton(
+                Loc.T("PlainDrive のキーを有効にする"),
+                () => _ = ActivateSisterClientAsync(),
+                accent: true,
+                glyph: "\uE73E");
+            importSister.Margin = new Thickness(0, 0, 8, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(importSister, "OnboardingImportSisterClientButton");
+            sisterActions.Children.Add(importSister);
 
-            var purchase = ActionButton(Loc.T("製品版を購入…"), PurchaseLicenseAsync, accent: true, glyph: "\uE7BF");
-            purchase.Margin = new Thickness(0);
-            System.Windows.Automation.AutomationProperties.SetAutomationId(purchase, "PurchaseLicenseButton");
-            actions.Children.Add(purchase);
+            var openWizard = ActionButton(Loc.T("接続設定ウィザードを開く…"), ShowGoogleSetupWizardDialog, accent: false, glyph: "\uE8E5");
+            openWizard.Margin = new Thickness(0, 0, 0, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(openWizard, "OnboardingOpenSetupWizardButton");
+            sisterActions.Children.Add(openWizard);
+
+            text.Children.Add(sisterActions);
+            grid.Children.Add(text);
         }
         else
         {
-            var openWizard = ActionButton(Loc.T("接続設定ウィザードを開く…"), ShowGoogleSetupWizardDialog, accent: true, glyph: "\uE8E5");
-            openWizard.Margin = new Thickness(0);
-            System.Windows.Automation.AutomationProperties.SetAutomationId(openWizard, "OnboardingOpenSetupWizardButton");
-            actions.Children.Add(openWizard);
+            grid.Children.Add(text);
+
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(16, 0, 0, 0)
+            };
+            Grid.SetColumn(actions, 2);
+            if (apiVerified)
+            {
+                var restoreLink = Dialogs.Link(Loc.T("購入を復元"), maxWidth: 150, margin: new Thickness(0, 0, 14, 0));
+                restoreLink.VerticalAlignment = VerticalAlignment.Center;
+                restoreLink.ToolTip = Loc.T("すでに購入済みのライセンス状態を再確認します");
+                System.Windows.Automation.AutomationProperties.SetAutomationId(restoreLink, "RefreshLicenseButton");
+                restoreLink.Click += (_, _) => _ = RefreshLicenseStatusAsync();
+                actions.Children.Add(restoreLink);
+
+                var purchase = ActionButton(Loc.T("製品版を購入…"), PurchaseLicenseAsync, accent: true, glyph: "\uE7BF");
+                purchase.Margin = new Thickness(0);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(purchase, "PurchaseLicenseButton");
+                actions.Children.Add(purchase);
+            }
+            else
+            {
+                var openWizard = ActionButton(Loc.T("接続設定ウィザードを開く…"), ShowGoogleSetupWizardDialog, accent: true, glyph: "\uE8E5");
+                openWizard.Margin = new Thickness(0);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(openWizard, "OnboardingOpenSetupWizardButton");
+                actions.Children.Add(openWizard);
+            }
+            grid.Children.Add(actions);
         }
-        grid.Children.Add(actions);
 
         var card = Card(grid, 12);
         card.Padding = new Thickness(16, 12, 16, 12);
@@ -115,7 +140,7 @@ public sealed partial class CryptDriveWindow
         System.Windows.Automation.AutomationProperties.SetAutomationId(dlg, "ContextualUpgradeDialog");
 
         var wantsBuy = false;
-        var restoreLink = Dialogs.Link(Loc.T("購入を復元"), maxWidth: 150, margin: new Thickness(0));
+        var restoreLink = Dialogs.Link(Loc.T("購入を復元"), maxWidth: 150, margin: new Thickness(12, 0, 8, 0));
         restoreLink.VerticalAlignment = VerticalAlignment.Center;
         restoreLink.Click += (_, _) =>
         {
@@ -124,11 +149,9 @@ public sealed partial class CryptDriveWindow
         };
 
         var laterBtn = Dialogs.Action(Loc.T("あとで"));
-        laterBtn.IsCancel = true;
         laterBtn.Click += (_, _) => dlg.Close();
 
         var buyBtn = Dialogs.Action(Loc.T("製品版を購入…"), accent: true);
-        buyBtn.IsDefault = true;
         System.Windows.Automation.AutomationProperties.SetAutomationId(buyBtn, "ContextualUpgradeBuyButton");
         buyBtn.Click += (_, _) =>
         {
@@ -136,7 +159,7 @@ public sealed partial class CryptDriveWindow
             dlg.Close();
         };
 
-        var body = Dialogs.Content(dlg, Dialogs.Footer(aside: restoreLink, laterBtn, buyBtn));
+        var body = Dialogs.Content(dlg, Dialogs.RoleFooter(dlg, back: laterBtn, accept: buyBtn, harm: DialogHarm.None, middle: restoreLink));
         static TextBlock UpgradeBodyText(string text) => new()
         {
             Text = text,
@@ -180,14 +203,13 @@ public sealed partial class CryptDriveWindow
         _ = PurchaseLicenseAsync(targetOwner);
     }
 
-    private bool _purchasingLicense;
+    private readonly SemaphoreSlim _purchasingLicenseGate = new(1, 1);
 
     private Task PurchaseLicenseAsync() => PurchaseLicenseAsync(null);
 
     private async Task PurchaseLicenseAsync(Window? ownerWindow)
     {
-        if (_purchasingLicense || !Google.GoogleAuth.HasClient) return;
-        _purchasingLicense = true;
+        if (!Google.GoogleAuth.HasClient || !_purchasingLicenseGate.Wait(0)) return;
         try
         {
             var targetOwner = ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
@@ -264,17 +286,16 @@ public sealed partial class CryptDriveWindow
                     break;
             }
         }
-        finally { _purchasingLicense = false; }
+        finally { _purchasingLicenseGate.Release(); }
     }
 
-    private bool _refreshingLicense;
+    private readonly SemaphoreSlim _refreshingLicenseGate = new(1, 1);
 
     private Task RefreshLicenseStatusAsync() => RefreshLicenseStatusAsync(null);
 
     internal async Task RefreshLicenseStatusAsync(Window? ownerWindow)
     {
-        if (_refreshingLicense) return;
-        _refreshingLicense = true;
+        if (!_refreshingLicenseGate.Wait(0)) return;
         try
         {
             var targetOwner = ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
@@ -293,27 +314,28 @@ public sealed partial class CryptDriveWindow
                     Loc.T("すでにライセンスを購入済みの場合は、購入時と同じ Microsoft アカウントで Microsoft Store にサインインしているか確認してください。"));
             }
         }
-        finally { _refreshingLicense = false; }
+        finally { _refreshingLicenseGate.Release(); }
     }
 
     // ---------------------------------------------------------------- updates of the Store's package
 
-    private bool _checkingStoreUpdate;
-    private bool _installingStoreUpdate;
+    internal enum StoreUpdateStage { Idle, Checking, Installing }
+
+    private StoreUpdateStage _storeUpdateStage;
 
     /// <summary>For unit tests: overrides open-file detection during pre-update safety checks.</summary>
     internal static Func<IEnumerable<VaultProfile>, (VaultProfile Vault, FileInUseInfo File)?>? FindFilesInUseForUpdateTesting;
 
     /// <summary>
     /// Checks for Microsoft Store package updates via <c>StoreContext.GetAppAndOptionalStorePackageUpdatesAsync</c>.
-    /// When an update is available, immediately enters <see cref="TryInstallStoreUpdateAsync"/>; otherwise notifies the user.
+    /// When an update is available, immediately enters <see cref="InstallStoreUpdateCoreAsync"/>; otherwise notifies the user.
     /// </summary>
     internal Task CheckAndPromptStoreUpdateAsync() => CheckAndPromptStoreUpdateAsync(null);
 
     internal async Task CheckAndPromptStoreUpdateAsync(Window? ownerWindow)
     {
-        if (_checkingStoreUpdate || _installingStoreUpdate) return;
-        _checkingStoreUpdate = true;
+        if (_storeUpdateStage != StoreUpdateStage.Idle) return;
+        _storeUpdateStage = StoreUpdateStage.Checking;
         try
         {
             var result = await StorePackageUpdater.CheckForUpdatesAsync();
@@ -321,7 +343,8 @@ public sealed partial class CryptDriveWindow
             var targetOwner = ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
             if (result.Available)
             {
-                await TryInstallStoreUpdateAsync(targetOwner);
+                _storeUpdateStage = StoreUpdateStage.Installing;
+                await InstallStoreUpdateCoreAsync(targetOwner);
                 return;
             }
             if (result.NotAvailable)
@@ -338,7 +361,7 @@ public sealed partial class CryptDriveWindow
             }
             Dialogs.Message(targetOwner, Loc.T("更新"), Loc.T("最新バージョンをお使いです。"));
         }
-        finally { _checkingStoreUpdate = false; }
+        finally { _storeUpdateStage = StoreUpdateStage.Idle; }
     }
 
     /// <summary>
@@ -352,9 +375,17 @@ public sealed partial class CryptDriveWindow
 
     internal async Task<bool> TryInstallStoreUpdateAsync(Window? ownerWindow)
     {
-        if (_installingStoreUpdate) return false;
-        _installingStoreUpdate = true;
+        if (_storeUpdateStage != StoreUpdateStage.Idle) return false;
+        _storeUpdateStage = StoreUpdateStage.Installing;
         try
+        {
+            return await InstallStoreUpdateCoreAsync(ownerWindow);
+        }
+        finally { _storeUpdateStage = StoreUpdateStage.Idle; }
+    }
+
+    private async Task<bool> InstallStoreUpdateCoreAsync(Window? ownerWindow)
+    {
         {
             Window? ResolveOwner() => ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
             var targetOwner = ResolveOwner();
@@ -479,7 +510,6 @@ public sealed partial class CryptDriveWindow
                 return true;
             return HandleStoreUpdateFailureOutcome(ResolveOwner(), outcome);
         }
-        finally { _installingStoreUpdate = false; }
     }
 
     private static bool HandleStoreUpdateFailureOutcome(Window? targetOwner, StorePackageUpdateOutcome outcome)

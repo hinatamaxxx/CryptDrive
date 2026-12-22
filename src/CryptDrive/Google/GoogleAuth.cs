@@ -109,6 +109,126 @@ public sealed class GoogleAuth
         }
     }
 
+    public const string SisterAppName = "PlainDrive";
+    public const string SisterStoreFamilyName = "hinatamaxxx.PlainDrive_5ge8cg72y6bre";
+
+    /// <summary>A valid desktop OAuth client discovered read-only from the sister app (<see cref="SisterAppName"/>).</summary>
+    public sealed record SisterClientInfo(string AppName, string SourcePath, string Id, string Secret, string? Project);
+
+    /// <summary>For the tests: explicit candidate paths for sister-app client detection, overriding real user paths.</summary>
+    internal static readonly AsyncLocal<IReadOnlyList<string>?> SisterClientCandidatesForTesting = new();
+
+    /// <summary>
+    /// Candidate paths where the sister app (<see cref="SisterAppName"/>) stores its desktop OAuth client JSON
+    /// (MSIX <c>LocalCache\Roaming</c> and unpackaged <c>%APPDATA%</c>), deduplicated case-insensitively.
+    /// Returns empty during isolated tests unless <see cref="SisterClientCandidatesForTesting"/> is explicitly set.
+    /// </summary>
+    internal static IReadOnlyList<string> SisterClientCandidatePaths()
+    {
+        if (SisterClientCandidatesForTesting.Value is { } testPaths) return testPaths;
+        if (ClientFileForTesting.Value is not null || AllTestsFolder is not null || Upload.AppSettings.PathForTesting.Value is not null)
+            return [];
+
+        var paths = new List<string>(4);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) return;
+            if (seen.Add(candidate)) paths.Add(candidate);
+        }
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+        if (!string.IsNullOrEmpty(userProfile))
+            Add(Path.Combine(userProfile, "AppData", "Local", "Packages", SisterStoreFamilyName, "LocalCache", "Roaming", SisterAppName, "google-client.json"));
+        if (!string.IsNullOrEmpty(localAppData))
+            Add(Path.Combine(localAppData, "Packages", SisterStoreFamilyName, "LocalCache", "Roaming", SisterAppName, "google-client.json"));
+        if (!string.IsNullOrEmpty(appData))
+            Add(Path.Combine(appData, SisterAppName, "google-client.json"));
+        if (!string.IsNullOrEmpty(userProfile))
+            Add(Path.Combine(userProfile, "AppData", "Roaming", SisterAppName, "google-client.json"));
+
+        return paths;
+    }
+
+    /// <summary>
+    /// Safely probes sister-app candidate paths read-only for a valid desktop OAuth client JSON.
+    /// Rejects symlinks/junctions (<see cref="FileAttributes.ReparsePoint"/> on the file or its parent directory),
+    /// oversized/empty files (&lt;= 0 or &gt; 64 KiB), and non-desktop JSON. When multiple valid files exist,
+    /// selects the one with the newest <see cref="FileSystemInfo.LastWriteTimeUtc"/>.
+    /// </summary>
+    public static SisterClientInfo? TryFindSisterClient(bool excludeRegisteredClient = true)
+    {
+        const int maxBytes = 64 * 1024;
+        try
+        {
+            string? ownPath = null;
+            try { ownPath = Path.GetFullPath(ClientFile); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException) { }
+
+            SisterClientInfo? best = null;
+            var bestWriteTimeUtc = DateTime.MinValue;
+
+            foreach (var candidate in SisterClientCandidatePaths())
+            {
+                if (string.IsNullOrWhiteSpace(candidate)) continue;
+                try
+                {
+                    var fullPath = Path.GetFullPath(candidate);
+                    if (ownPath is not null && string.Equals(fullPath, ownPath, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var parentDir = Path.GetDirectoryName(fullPath);
+                    if (string.IsNullOrEmpty(parentDir)) continue;
+                    var parentAttrs = File.GetAttributes(parentDir);
+                    if ((parentAttrs & FileAttributes.ReparsePoint) != 0) continue;
+
+                    var fileAttrs = File.GetAttributes(fullPath);
+                    if ((fileAttrs & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) continue;
+
+                    var info = new FileInfo(fullPath);
+                    if (info.Length <= 0 || info.Length > maxBytes) continue;
+                    var writeTimeUtc = info.LastWriteTimeUtc;
+
+                    using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (stream.Length <= 0 || stream.Length > maxBytes) continue;
+
+                    var buffer = new byte[maxBytes + 1];
+                    var total = 0;
+                    int read;
+                    while (total < buffer.Length && (read = stream.Read(buffer, total, buffer.Length - total)) > 0)
+                        total += read;
+                    if (total <= 0 || total > maxBytes) continue;
+
+                    using var memory = new MemoryStream(buffer, 0, total, writable: false);
+                    using var reader = new StreamReader(memory, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                    var (id, secret, project) = ReadClientJson(reader.ReadToEnd());
+
+                    if (best is null || writeTimeUtc > bestWriteTimeUtc)
+                    {
+                        best = new SisterClientInfo(SisterAppName, fullPath, id, secret, project);
+                        bestWriteTimeUtc = writeTimeUtc;
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+                {
+                    // Safely ignore inaccessible, missing, malformed, or transient candidate files.
+                }
+            }
+
+            if (best is null) return null;
+            if (excludeRegisteredClient && RegisteredClientId is { } ownId && string.Equals(ownId, best.Id, StringComparison.Ordinal))
+                return null;
+            return best;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Whether this instance holds a sign-in (single-slot use only).</summary>
     public bool IsSignedIn
     {

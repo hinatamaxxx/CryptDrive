@@ -42,7 +42,7 @@ try
     if (args.Length == 0 || args[0] is "gui" or "tray" or "add-vault" or "settings" or "explore")
     {
         AppLog.Start();
-        DokanUsbDriveProvider.CleanupStaleDriveIcons();
+        if (!TrayApplication.IsSandboxMode) DokanUsbDriveProvider.CleanupStaleDriveIcons();
         // "cryptdrive:" links (the Google sign-in's page) come back to this CryptDrive.exe: registered for this Windows
         // user when it is not yet, or points elsewhere (not in the Store's package, whose manifest declares it).
         UriProtocol.Register();
@@ -304,10 +304,12 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                         }
                     }
                     // (a sign-in Google no longer accepts disconnects the folder too: it waits, as at start, for one, fable #13)
-                    // (its own account signed out, needing a sign-in again, or another session since: disconnected, Sol P0-2)
+                    // (its own account signed out, needing a sign-in again, or another session since: disconnected, Sol P0-2;
+                    //  except a mounted virtual USB drive holding unsent RAM saves on NeedsReauth, retained so re-sign-in flushes them)
+                    bool RetainedForPendingReauth() => usbProvider is not null && TrayApplication.ShouldRetainUsbOnNeedsReauth(vault, session);
                     var nextPresenceCheck = Environment.TickCount64 + 30_000L;
                     while (current && !stop.IsCancellationRequested && CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) &&
-                           SameAccount(vault, session) && Admitted() &&
+                           ((SameAccount(vault, session) && Admitted()) || RetainedForPendingReauth()) &&
                            (VaultStorage.IsGoogleDrive(vault.EncryptedFolder) || Directory.Exists(vault.EncryptedFolder)) &&
                            (!explorer || Directory.Exists(syncRoot)))
                     {
@@ -321,7 +323,19 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                         catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
                         if (vault.UsbDriveMount) _ = DokanUsbDriveProvider.IsDriverInstalled;
 
-                        if (!CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) || !SameAccount(vault, session) || !Admitted())
+                        if (usbProvider is not null && session is not null && !Admitted() && SameAccount(vault, session))
+                        {
+                            try
+                            {
+                                admission = session.CaptureAdmission();
+                                await DokanUsbDriveProvider.FlushPendingSavesForAsync(vault.Id, stop);
+                            }
+                            catch (CryptDrive.Google.GoogleSignInRequiredException) { }
+                            catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+                            catch (Exception flushErr) { Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: virtual USB flush after re-auth deferred: {AppLog.Describe(flushErr)}"); }
+                        }
+
+                        if (!CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) || (!(SameAccount(vault, session) && Admitted()) && !RetainedForPendingReauth()))
                             break;
                         if (usbProvider is not null && !usbProvider.IsFileSystemRunning)
                         {
@@ -330,7 +344,7 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                             break;
                         }
 
-                        if (isCloudDrive && Environment.TickCount64 >= nextPresenceCheck)
+                        if (isCloudDrive && !RetainedForPendingReauth() && Environment.TickCount64 >= nextPresenceCheck)
                         {
                             nextPresenceCheck = Environment.TickCount64 + 30_000L;
                             using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(unlocked.Token);
@@ -785,6 +799,9 @@ internal partial class Program
         return false;
     }
 
+    private static readonly System.Text.RegularExpressions.Regex CleanTestGeneratedDirNameRegex =
+        new(@"^cryptdrive-clean-test-\d{8}-\d{6}-\d{3}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     internal static void PruneStaleCleanTestFolders(string? tempRoot = null, TimeSpan? maxAge = null, Func<bool>? hasActiveSandbox = null)
     {
         try
@@ -796,6 +813,8 @@ internal partial class Program
             {
                 try
                 {
+                    var leaf = Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    if (!CleanTestGeneratedDirNameRegex.IsMatch(leaf)) continue;
                     var longPath = CryptDrive.Windows.FileHandles.LongPath(dir);
                     FileAttributes attr;
                     try { attr = File.GetAttributes(longPath); }

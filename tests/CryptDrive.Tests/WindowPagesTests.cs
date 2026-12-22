@@ -192,7 +192,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                         var pickers = All<ComboBox>(page).ToList();
                         var language = pickers.Single(box => System.Windows.Automation.AutomationProperties.GetAutomationId(box) == "LanguagePicker");
                         Assert.Equal(Loc.Languages.Count, language.Items.Count);
-                        Assert.Equal(Loc.T("自動"), ((ComboBoxItem)language.Items[0]).Content);
+                        Assert.Equal(Loc.T("自動（Windows の設定）"), ((ComboBoxItem)language.Items[0]).Content);
                         Assert.Equal(Loc.Languages.Skip(1).Select(item => item.Name), language.Items.Cast<ComboBoxItem>().Skip(1).Select(item => (string)item.Content));
                         var trays = pickers.Where(box => System.Windows.Automation.AutomationProperties.GetAutomationId(box) == "TrayClickPicker").ToList();
                         Assert.Equal(3, trays.Count);
@@ -388,6 +388,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
             OnSta(() =>
             {
                 var problems = new List<string>();
+                var maxByPage = new Dictionary<string, (double Height, string Lang)>(StringComparer.Ordinal);
                 var viewport = CryptDriveWindow.DefaultHeight - CryptDriveWindow.HeaderHeight - 1;
                 try
                 {
@@ -402,6 +403,8 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                                 var content = window.BuildPageForTesting(page, CryptDriveWindow.DefaultWidth);
                                 var width = content.Width + content.Margin.Left + content.Margin.Right;
                                 var height = Height(content, width);
+                                if (!maxByPage.TryGetValue(name, out var prev) || height > prev.Height)
+                                    maxByPage[name] = (height, code);
                                 var max = limit ?? viewport;
                                 if (height > max)
                                     problems.Add($"[{code}] {name} is {height:0} px high, more than {max:0} px");
@@ -441,6 +444,8 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                             window.Close();
                         }
                     }
+                    foreach (var (name, peak) in maxByPage)
+                        output.WriteLine($"max {name}: {peak.Height:0.0} DIP ({peak.Lang})");
                     Assert.True(problems.Count == 0, string.Join("\n", problems));
                 }
                 finally
@@ -2099,8 +2104,9 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
 
                     foreach (var button in new[] { back, cancel, next1, next2, create })
                     {
-                        Assert.Equal(110, button.MinWidth);
-                        Assert.Equal(new Thickness(14, 6, 14, 6), button.Padding);
+                        Assert.Equal(112, button.MinWidth);
+                        Assert.Equal(32, button.MinHeight);
+                        Assert.Equal(new Thickness(16, 5, 16, 6), button.Padding);
                     }
 
                     var accentStyle = popup.TryFindResource("AccentButtonStyle");
@@ -3405,16 +3411,16 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                 };
                 Dialogs.AskSecretWithOption(null, "解錠", "本文", "パスワード", "解錠する", null);
 
-                // 5. Dialogs.AskSecretWithOption with alternative -> link aside left, right panel = [cancel, ok]
+                // 5. Dialogs.AskSecretWithOption with alternative -> cancel at far left, middle = [link], accept = ok at far right
                 Dialogs.ShowForTesting = dlg =>
                 {
                     var cancel = All<Button>(dlg).Single(b => Words(b) == "しない");
                     var ok = All<Button>(dlg).Single(b => Words(b) == "解錠する");
                     var link = All<Button>(dlg).Single(b => Words(b) == "回復キーを使う");
-                    Assert.Equal(Dock.Left, DockPanel.GetDock(link));
+                    Assert.Equal(Dock.Left, DockPanel.GetDock(cancel));
                     var rightPanel = Assert.IsType<StackPanel>(ok.Parent);
-                    Assert.Same(rightPanel, cancel.Parent);
-                    Assert.Equal(["しない", "解錠する"], rightPanel.Children.OfType<Button>().Select(Words));
+                    Assert.Same(rightPanel, link.Parent);
+                    Assert.Equal(["回復キーを使う", "解錠する"], rightPanel.Children.OfType<Button>().Select(Words));
                     Assert.Equal(Visibility.Visible, ok.Visibility);
                     dlg.Close();
                 };
@@ -4084,6 +4090,84 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
         finally
         {
             Windows.DokanUsbDriveProvider.DriverInstalledForTesting.Value = null;
+            Windows.StoreLicense.LicensedForTesting.Value = null;
+            Reset();
+        }
+    }
+
+    [Fact]
+    public void WinUI3_layout_spacing_and_surface_contracts_hold_on_real_WPF_layout()
+    {
+        Setup();
+        Windows.StoreLicense.LicensedForTesting.Value = true;
+        try
+        {
+            OnSta(() =>
+            {
+                Loc.SetForTesting(Loc.Source);
+                var window = NewWindow();
+                try
+                {
+                    // 1. Symmetric 24 DIP left and right visual gutters at DefaultWidth (924 DIP) with NavigationWidth = 208.
+                    Assert.Equal(208, CryptDriveWindow.NavigationWidth);
+                    var page = window.BuildPageForTesting(CryptDriveWindow.Page.General, CryptDriveWindow.DefaultWidth);
+                    var scrollWidth = CryptDriveWindow.DefaultWidth - CryptDriveWindow.NavigationWidth - 1;
+                    var leftGutter = page.Margin.Left;
+                    var rightVisualGutter = scrollWidth - page.Margin.Left - page.Width;
+                    Assert.Equal(24, leftGutter, 0.01);
+                    Assert.Equal(24, rightVisualGutter, 0.01);
+                    Assert.Equal(leftGutter, rightVisualGutter, 0.01);
+                    Assert.Equal(667, page.Width, 0.01);
+
+                    // Real WPF Measure/Arrange check on the navigation pane and page content.
+                    var nav = window.NavigationForTesting;
+                    var navButtons = nav.Children.OfType<Button>().ToList();
+                    Assert.Equal(5, navButtons.Count);
+                    nav.Measure(new Size(CryptDriveWindow.NavigationWidth, double.PositiveInfinity));
+                    nav.Arrange(new Rect(0, 0, CryptDriveWindow.NavigationWidth, nav.DesiredSize.Height));
+                    nav.UpdateLayout();
+
+                    // 2. Every NavigationItem has WinUI 3 standard MinHeight == 36 and ActualHeight >= 36.
+                    foreach (var navButton in navButtons)
+                    {
+                        Assert.Equal(36, navButton.MinHeight);
+                        Assert.True(navButton.ActualHeight >= 36, $"NavigationItem ActualHeight={navButton.ActualHeight:0.0} < 36");
+                    }
+
+                    // 3. Dialogs.Footer matches WinUI 3 ContentDialog CommandSpace: top 1px divider border and (24,16,24,16) padding.
+                    var okButton = Dialogs.Action("OK", accent: true, resourceHost: window);
+                    Assert.Equal(32, okButton.MinHeight);
+                    Assert.Equal(112, okButton.MinWidth);
+                    var footer = Dialogs.Footer(okButton);
+                    Assert.Equal(new Thickness(0, 1, 0, 0), footer.BorderThickness);
+                    Assert.Equal(new Thickness(24, 16, 24, 16), footer.Padding);
+                    footer.Measure(new Size(460, double.PositiveInfinity));
+                    footer.Arrange(new Rect(0, 0, 460, footer.DesiredSize.Height));
+                    footer.UpdateLayout();
+                    Assert.True(footer.ActualHeight >= 32 + 16 + 16 + 1, $"Footer ActualHeight={footer.ActualHeight:0.0}");
+
+                    // 4. Fixed-height unlicensed verify-done popup (460x256) fits all 12 locales (including 4-line es/fr) with zero clipping.
+                    Assert.Equal(256, CryptDriveWindow.VerifyDonePopupHeight);
+                    foreach (var lang in Loc.Languages)
+                    {
+                        Loc.SetForTesting(lang.Code);
+                        var popup = window.BuildVerifyDonePopup(null, () => { }, () => { });
+                        var popupRoot = Assert.IsAssignableFrom<FrameworkElement>(popup.Content);
+                        popupRoot.Measure(new Size(CryptDriveWindow.VerifyDonePopupWidth, double.PositiveInfinity));
+                        Assert.True(popupRoot.DesiredSize.Height <= CryptDriveWindow.VerifyDonePopupHeight,
+                            $"GoogleSetupVerifyDonePopup clipped in '{lang.Code}': desired={popupRoot.DesiredSize.Height:0.0} > {CryptDriveWindow.VerifyDonePopupHeight}");
+                    }
+                    Loc.SetForTesting(Loc.Source);
+                }
+                finally
+                {
+                    window.AllowClose = true;
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
             Windows.StoreLicense.LicensedForTesting.Value = null;
             Reset();
         }

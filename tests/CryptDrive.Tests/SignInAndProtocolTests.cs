@@ -850,8 +850,8 @@ public sealed class SignInAndProtocolTests : IDisposable
             Assert.Equal(@"Local\CryptDrive.ActivateAuthComplete", TrayApplication.ActivateAuthCompleteEventName);
             Assert.Equal(@"Local\CryptDrive.ForegroundAck", TrayApplication.ForegroundAckEventName);
 
-            // Sandbox mode uses Local\CryptDrive.Sandbox.*
-            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "sandbox");
+            // --dev-clean sandbox (cryptdrive-clean-test-*) keeps the fixed Local\CryptDrive.Sandbox.* namespace
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "cryptdrive-clean-test-20261222-000000-000");
             Assert.True(TrayApplication.IsSandboxMode);
             Assert.Equal(@"Local\CryptDrive.Sandbox.Tray", TrayApplication.TrayMutexName);
             Assert.Equal(@"Local\CryptDrive.Sandbox.ShowWindow", TrayApplication.ShowEventName);
@@ -861,6 +861,19 @@ public sealed class SignInAndProtocolTests : IDisposable
             Assert.Equal(@"Local\CryptDrive.Sandbox.ActivateAuthComplete", TrayApplication.ActivateAuthCompleteEventName);
             Assert.Equal(@"Local\CryptDrive.Sandbox.ForegroundAck", TrayApplication.ForegroundAckEventName);
             Assert.Equal(@"Local\CryptDrive.Sandbox.OAuthActive", TrayApplication.SandboxOAuthActiveEventName);
+
+            // Custom CRYPTDRIVE_SANDBOX_DIR gets a deterministic SHA-256 8-hex-digit scoped namespace
+            var customA = Path.Combine(_root, "sandbox-a");
+            var customB = Path.Combine(_root, "sandbox-b");
+            CryptDrive.Upload.AppSettings.SandboxFolder = customA;
+            var prefixA = TrayApplication.KernelPrefixForSandboxFolder(customA);
+            var prefixB = TrayApplication.KernelPrefixForSandboxFolder(customB);
+            Assert.Matches(@"^Local\\CryptDrive\.Sandbox\.[0-9A-F]{8}\.$", prefixA);
+            Assert.Matches(@"^Local\\CryptDrive\.Sandbox\.[0-9A-F]{8}\.$", prefixB);
+            Assert.NotEqual(prefixA, prefixB);
+            Assert.Equal(prefixA + "Tray", TrayApplication.TrayMutexName);
+            Assert.Equal(prefixA + "Quit", TrayApplication.QuitEventName);
+            Assert.Equal(prefixA, TrayApplication.KernelPrefixForSandboxFolder(customA + Path.DirectorySeparatorChar));
 
             // Store identity ignores SandboxFolder and stays on Local\CryptDrive.*
             MsixPackage.KindForTesting.Value = PackageKind.Store;
@@ -908,6 +921,14 @@ public sealed class SignInAndProtocolTests : IDisposable
             Assert.True(TrayApplication.TryActivateRunningForLink(linkReq, normalPrefix, sandboxPrefix));
             Assert.True(normalActivate.WaitOne(0));
             Assert.False(sandboxActivate.WaitOne(0));
+
+            // C-10(2): Sandbox.OAuthActive signaled while Sandbox.Tray cannot be opened -> absorb link (exit 0) without activating/spawning normal
+            sandboxMutex.Dispose();
+            sandboxOAuth.Set();
+            Assert.True(TrayApplication.TryActivateRunningForLink(linkReq, normalPrefix, sandboxPrefix));
+            Assert.False(normalActivate.WaitOne(0));
+            normalMutex.Dispose();
+            Assert.True(TrayApplication.TryActivateRunningForLink(linkReq, normalPrefix, sandboxPrefix));
         }
         finally
         {
@@ -1016,13 +1037,20 @@ public sealed class SignInAndProtocolTests : IDisposable
         try
         {
             MsixPackage.KindForTesting.Value = PackageKind.None;
-            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "oauth-expiry-sandbox");
 
             static bool IsSignaled()
             {
                 if (!EventWaitHandle.TryOpenExisting(TrayApplication.SandboxOAuthActiveEventName, out var h)) return false;
                 using (h) return h.WaitOne(0);
             }
+
+            // A08: Custom non---dev-clean sandbox (leaf not starting with cryptdrive-clean-test-) must NOT touch SandboxOAuthActiveEventName.
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "oauth-custom-sandbox");
+            TrayApplication.SetSandboxOAuthActive(true);
+            Assert.False(IsSignaled());
+
+            // --dev-clean sandbox (cryptdrive-clean-test-*) owns SandboxOAuthActiveEventName.
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "cryptdrive-clean-test-oauth-expiry");
 
             // 1. Auto-expires after scheduled window when browser is closed without clicking "CryptDrive を開く".
             TrayApplication.SetSandboxOAuthActive(true);
@@ -1042,6 +1070,28 @@ public sealed class SignInAndProtocolTests : IDisposable
             // 3. ReleaseSandboxOAuthActive resets and disposes immediately (e.g. on sign-in failure/cancel).
             TrayApplication.ReleaseSandboxOAuthActive();
             Assert.False(IsSignaled());
+
+            // A01 + A03: Sandbox isolates OpenedFiles.Folder under SandboxFolder and skips HKCU drive icon registry writes.
+            var isoSandbox = Path.Combine(_root, "sandbox-iso-check");
+            CryptDrive.Upload.AppSettings.SandboxFolder = isoSandbox;
+            Assert.Equal(Path.Combine(isoSandbox, "CryptDrive-open"), CryptDrive.Explorer.OpenedFiles.Folder);
+            var testRegBase = $@"Software\CryptDriveTests\SandboxSkip-{Guid.NewGuid():N}";
+            var prevRegBase = DokanUsbDriveProvider.DriveIconRegistryBaseForTesting.Value;
+            var prevSkip = DokanUsbDriveProvider.SkipDriveIconRegistryForTesting.Value;
+            DokanUsbDriveProvider.DriveIconRegistryBaseForTesting.Value = testRegBase;
+            DokanUsbDriveProvider.SkipDriveIconRegistryForTesting.Value = false;
+            try
+            {
+                DokanUsbDriveProvider.RegisterDriveIcon('Z');
+                using var checkKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"{testRegBase}\Z");
+                Assert.Null(checkKey);
+            }
+            finally
+            {
+                DokanUsbDriveProvider.DriveIconRegistryBaseForTesting.Value = prevRegBase;
+                DokanUsbDriveProvider.SkipDriveIconRegistryForTesting.Value = prevSkip;
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(testRegBase, throwOnMissingSubKey: false);
+            }
         }
         finally
         {

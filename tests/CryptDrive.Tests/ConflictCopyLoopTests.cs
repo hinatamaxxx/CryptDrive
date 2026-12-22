@@ -45,7 +45,10 @@ public sealed class ConflictCopyLoopTests : IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
-    private static bool WithCloudFiles => Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS") == "1";
+    private static bool WithCloudFiles =>
+        OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+        && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+        && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal);
 
     private static string Sha256Of(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 

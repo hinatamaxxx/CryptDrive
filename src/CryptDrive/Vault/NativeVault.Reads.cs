@@ -707,17 +707,8 @@ public sealed partial class NativeVault
                 if (target - pos > remainingBudget)
                 {
                     var aligned = (remainingBudget / CryptomatorFormat.SealedChunkSize) * CryptomatorFormat.SealedChunkSize;
-                    if (aligned <= 0)
-                    {
-                        if (ceiling == File.CipherSize && ceiling - pos <= remainingBudget)
-                            target = ceiling;
-                        else
-                            break;
-                    }
-                    else
-                    {
-                        target = pos + aligned;
-                    }
+                    if (aligned <= 0) break;
+                    target = pos + aligned;
                 }
                 InsertPieceLocked(Fetch(pos, target));
                 held += target - pos;

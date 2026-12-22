@@ -1,0 +1,124 @@
+name: Verify Proofs and Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Verify Lean 4.37.1 formal proofs (0 sorry, 0 custom axioms)
+        if: ${{ hashFiles('formal/VerifyAll.lean') != '' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $elanDir = Join-Path $env:RUNNER_TEMP 'elan'
+          $env:ELAN_HOME = $elanDir
+          Invoke-WebRequest -Uri 'https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-pc-windows-msvc.zip' -OutFile (Join-Path $env:RUNNER_TEMP 'elan.zip')
+          Expand-Archive -Path (Join-Path $env:RUNNER_TEMP 'elan.zip') -DestinationPath $env:RUNNER_TEMP -Force
+          & (Join-Path $env:RUNNER_TEMP 'elan-init.exe') -y --default-toolchain leanprover/lean4:v4.37.1 --no-modify-path
+          if ($LASTEXITCODE -ne 0) { throw "elan-init failed ($LASTEXITCODE)" }
+          $leanExe = Join-Path $elanDir 'toolchains\leanprover--lean4---v4.37.1\bin\lean.exe'
+          if (-not (Test-Path -LiteralPath $leanExe)) { $leanExe = Join-Path $elanDir 'bin\lean.exe' }
+          & $leanExe --version
+          if ($LASTEXITCODE -ne 0) { throw "lean --version failed" }
+
+          $formalDir = (Resolve-Path 'formal').Path
+          $oleanDir = Join-Path $env:RUNNER_TEMP ('lean-olean-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Force -Path $oleanDir | Out-Null
+          $env:LEAN_PATH = $oleanDir
+
+          $allFiles = @(Get-ChildItem -LiteralPath $formalDir -Filter '*.lean' -File | Sort-Object Name)
+          $byName = @{}
+          foreach ($f in $allFiles) { $byName[$f.BaseName] = $f }
+          $deps = @{}
+          foreach ($f in $allFiles) {
+            $imports = @([regex]::Matches((Get-Content -LiteralPath $f.FullName -Raw), '(?m)^\s*import\s+([A-Za-z0-9_.]+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $byName.ContainsKey($_) })
+            $deps[$f.BaseName] = $imports
+          }
+          $compiled = [System.Collections.Generic.HashSet[string]]::new()
+          while ($compiled.Count -lt $allFiles.Count) {
+            $ready = @($allFiles | Where-Object { (-not $compiled.Contains($_.BaseName)) -and (@($deps[$_.BaseName] | Where-Object { -not $compiled.Contains($_) }).Count -eq 0) })
+            if ($ready.Count -eq 0) { throw 'Cyclic import detected in formal/*.lean' }
+            foreach ($f in $ready) {
+              $outOlean = Join-Path $oleanDir ($f.BaseName + '.olean')
+              & $leanExe -o $outOlean $f.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Lean compilation failed for $($f.Name)" }
+              [void]$compiled.Add($f.BaseName)
+            }
+          }
+
+          $auditLean = Join-Path $oleanDir '__KernelAudit.lean'
+          @'
+          import Lean
+          import VerifyAll
+          open Lean
+
+          private def allowedAxioms : List Name := [`propext, `Quot.sound, `Classical.choice]
+
+          def main : IO Unit := do
+            initSearchPath (← findSysroot)
+            let env ← importModules #[{ module := `VerifyAll }] {}
+            let mut localMods : Array Name := #[]
+            for i in [:env.header.moduleNames.size] do
+              let m := env.header.moduleNames[i]!
+              let s := m.toString
+              if !s.startsWith "Init" && !s.startsWith "Std" && !s.startsWith "Lean" && !s.startsWith "Lake" then
+                localMods := localMods.push m
+            let mut theorems := 0
+            let mut badAxioms : Array String := #[]
+            let mut sorryDecls : Array String := #[]
+            for (name, ci) in env.constants.map₁.toList do
+              if let some modIdx := env.getModuleIdxFor? name then
+                let modName := env.header.moduleNames[modIdx.toNat]!
+                if localMods.contains modName then
+                  if ci.isUnsafe then
+                    throw <| IO.userError s!"Unsafe declaration forbidden: {name}"
+                  match ci with
+                  | .axiomInfo _ =>
+                    if !allowedAxioms.contains name then
+                      badAxioms := badAxioms.push name.toString
+                  | .thmInfo _ =>
+                    theorems := theorems + 1
+                    let (_, st) := (CollectAxioms.collect name).run env |>.run {}
+                    for ax in st.axioms do
+                      if ax == `sorryAx then sorryDecls := sorryDecls.push name.toString
+                      else if !allowedAxioms.contains ax then badAxioms := badAxioms.push s!"{name}->{ax}"
+                  | _ => pure ()
+            if !sorryDecls.isEmpty then
+              throw <| IO.userError s!"Found sorryAx in: {sorryDecls}"
+            if !badAxioms.isEmpty then
+              throw <| IO.userError s!"Found custom axioms: {badAxioms}"
+            IO.println s!"LEAN_KERNEL_AUDIT_PASS modules={localMods.size} theorems={theorems} sorry=0 customAxioms=0"
+          '@ | Set-Content -LiteralPath $auditLean -Encoding UTF8
+          & $leanExe --run $auditLean
+          if ($LASTEXITCODE -ne 0) { throw "Lean kernel audit failed ($LASTEXITCODE)" }
+
+      - name: Build CryptDrive (Release, 0 warnings)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build CryptDrive.slnx -c Release /warnaserror --nologo
+
+      - name: Run automated test suite (headless)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path -LiteralPath 'formal/golden-vectors.json') {
+            $env:AIFACTORY_GOLDEN_VECTORS = (Resolve-Path 'formal/golden-vectors.json').Path
+          }
+          dotnet test CryptDrive.slnx -c Release --no-build --nologo --filter "FullyQualifiedName!~OutOfProcess_"

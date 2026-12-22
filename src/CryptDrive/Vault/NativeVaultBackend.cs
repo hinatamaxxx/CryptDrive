@@ -102,26 +102,32 @@ public sealed class NativeVaultBackend : IVaultBackend
         }
         long epochBefore;
         lock (_indexSync) epochBefore = _mutationEpoch;
-        if (directory.Length > 0 && await vault.DirectoryIdAsync(directory, cancellationToken) is null)
+        string? dirId = null;
+        if (directory.Length > 0)
         {
-            // (not as written on this PC: perhaps as the vault writes it)
-            var written = await AsWrittenAsync(directory, cancellationToken, refreshOnMiss: now);
-            if (written is not null && now && !string.Equals(written, directory, StringComparison.Ordinal))
-                await vault.AskAgainAsync(written, cancellationToken);
-            if (written is null || await vault.DirectoryIdAsync(written, cancellationToken) is null)
+            dirId = await vault.DirectoryIdAsync(directory, cancellationToken);
+            if (dirId is null)
             {
-                lock (_indexSync)
+                // (not as written on this PC: perhaps as the vault writes it)
+                var written = await AsWrittenAsync(directory, cancellationToken, refreshOnMiss: now);
+                if (written is not null && now && !string.Equals(written, directory, StringComparison.Ordinal))
+                    await vault.AskAgainAsync(written, cancellationToken);
+                dirId = written is null ? null : await vault.DirectoryIdAsync(written, cancellationToken);
+                if (written is null || dirId is null)
                 {
-                    if (_mutationEpoch == epochBefore)
+                    lock (_indexSync)
                     {
-                        foreach (var stale in Index.Entries.Keys.Where(path => path.Equals(directory, StringComparison.OrdinalIgnoreCase) || path.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
-                            Index.Entries.TryRemove(stale, out _);
+                        if (_mutationEpoch == epochBefore)
+                        {
+                            foreach (var stale in Index.Entries.Keys.Where(path => path.Equals(directory, StringComparison.OrdinalIgnoreCase) || path.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
+                                Index.Entries.TryRemove(stale, out _);
+                        }
+                        InvalidateListedSubtreeLocked(directory);
                     }
-                    InvalidateListedSubtreeLocked(directory);
+                    return [];
                 }
-                return [];
+                directory = written;
             }
-            directory = written;
         }
         var children = (await vault.ListAsync(directory, cancellationToken)).Select(ToEntry).ToList();
         var distinctByCase = children.DistinctBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase).ToList();
@@ -132,6 +138,13 @@ public sealed class NativeVaultBackend : IVaultBackend
             if (_mutationEpoch == epochBefore)
             {
                 InvalidateListedDirectory(directory);
+                if (directory.Length > 0 && dirId is { Length: > 0 })
+                {
+                    if (Index.Entries.TryGetValue(directory, out var existingDir) && existingDir.IsDirectory && string.Equals(existingDir.Path, directory, StringComparison.Ordinal))
+                        Index.Entries[directory] = existingDir with { ObjectId = dirId };
+                    else
+                        Index.Entries[directory] = new VaultEntry(directory, true, 0, DateTimeOffset.UtcNow, ObjectId: dirId);
+                }
                 foreach (var entry in distinctByCase) Index.Entries[entry.Path] = entry;
                 foreach (var stale in Index.Entries.Keys.Where(path => Parent(path).Equals(directory, StringComparison.OrdinalIgnoreCase) && !found.Contains(path)).ToArray())
                     Index.Entries.TryRemove(stale, out _);
@@ -297,21 +310,26 @@ public sealed class NativeVaultBackend : IVaultBackend
     public async Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken = default) =>
         await PutCoreAsync(vaultPath, plaintext, expected, expected is null, modifiedUtc, cancellationToken).ConfigureAwait(false);
 
-    private async Task<VaultEntry> PutCoreAsync(string vaultPath, Stream plaintext, VaultEntry? expected, bool createOnly, DateTime? modifiedUtc, CancellationToken cancellationToken)
+    public async Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken, string? expectedParentObjectId) =>
+        await PutCoreAsync(vaultPath, plaintext, expected, expected is null, modifiedUtc, cancellationToken, expectedParentObjectId).ConfigureAwait(false);
+
+    private async Task<VaultEntry> PutCoreAsync(string vaultPath, Stream plaintext, VaultEntry? expected, bool createOnly, DateTime? modifiedUtc, CancellationToken cancellationToken, string? expectedParentObjectId = null)
     {
         // Folders are made one at a time; the files themselves are written side by side.
+        // When bound to expectedParentObjectId, never recreate a deleted/replaced parent directory silently.
         await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             vaultPath = await ResolvePrefixAsync(vaultPath, cancellationToken).ConfigureAwait(false);
-            await EnsureParentsAsync(vaultPath, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(expectedParentObjectId))
+                await EnsureParentsAsync(vaultPath, cancellationToken).ConfigureAwait(false);
         }
         finally { _changeLock.Release(); }
         await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             // (a file of this PC keeps its own time in the vault: Explorer's folder tells by it that the two are the same)
-            var binding = new ChangeBinding(ExpectedVersion: expected?.Revision, ExpectedObjectId: expected?.ObjectId);
+            var binding = new ChangeBinding(ParentId: expectedParentObjectId, ExpectedVersion: expected?.Revision, ExpectedObjectId: expected?.ObjectId);
             var entry = await vault.WriteConfirmedAsync(vaultPath, plaintext, binding, cancellationToken, modifiedUtc ?? SourceModifiedUtc(plaintext), createOnly: createOnly).ConfigureAwait(false)
                 ?? throw new IOException("Upload content could not be confirmed.");
             var committed = ToEntry(entry);

@@ -48,11 +48,12 @@ internal sealed record KeptCopy(string Path, string Sha256, long Length, string?
 /// </summary>
 internal sealed class SyncState : IDisposable
 {
+    private const int CurrentVersion = 1;
     private static readonly byte[] Entropy = "CryptDrive sync state v1"u8.ToArray();
 
     private sealed class Payload
     {
-        public int Version { get; set; } = 1;
+        public int Version { get; set; } = CurrentVersion;
         public Dictionary<string, SyncBaseline> Baselines { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, KeptCopy> Copies { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
@@ -65,11 +66,28 @@ internal sealed class SyncState : IDisposable
     private Dictionary<string, SyncBaseline> _baselines = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, KeptCopy> _copies = new(StringComparer.OrdinalIgnoreCase);
 
-    // Bounded overlays collected ONLY during transient I/O or DPAPI failures (!_permanentlyCorrupt); never populated on permanent corruption.
-    private readonly Dictionary<string, SyncBaseline?> _pendingBaselines = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, KeptCopy?> _pendingCopies = new(StringComparer.OrdinalIgnoreCase);
-    private const int MaxPendingOps = 4096;
-    private readonly List<(bool IsMove, string From, string To)> _pendingOps = [];
+    internal enum PendingOpKind : byte
+    {
+        SetBaseline,
+        RemoveBaseline,
+        ForgetBaselines,
+        SetCopy,
+        RemoveCopy,
+        Move,
+        Overflowed
+    }
+
+    internal readonly record struct PendingOp(
+        PendingOpKind Kind,
+        string Path,
+        string? TargetPath = null,
+        SyncBaseline? Baseline = null,
+        KeptCopy? Copy = null);
+
+    // Bounded homomorphic op log collected ONLY during transient I/O or DPAPI failures (!_permanentlyCorrupt); never populated on permanent corruption.
+    private const int CompactionThreshold = 16_384;
+    internal const int MaxPendingOps = 131_072;
+    private readonly List<PendingOp> _pendingOps = [];
 
     private bool _permanentlyCorrupt;
     private bool _dirty;
@@ -87,10 +105,10 @@ internal sealed class SyncState : IDisposable
     /// <summary>Whether the on-disk record was read (or absent), or could not be read (<see cref="RecordRead.Unread"/>).</summary>
     public RecordRead State { get; private set; }
 
-    /// <summary>Number of bounded overlay entries waiting for transient lock recovery (always 0 on permanent corruption).</summary>
+    /// <summary>Number of bounded pending operations waiting for transient lock recovery (always 0 on permanent corruption).</summary>
     internal int PendingCount
     {
-        get { lock (_gate) return _pendingBaselines.Count + _pendingCopies.Count + _pendingOps.Count; }
+        get { lock (_gate) return _pendingOps.Count; }
     }
 
     public SyncState(string path, string vaultId = "", TimeSpan? flushDelay = null)
@@ -200,9 +218,10 @@ internal sealed class SyncState : IDisposable
     {
         lock (_gate)
         {
-            _baselines[relativePath] = baseline;
+            var op = new PendingOp(PendingOpKind.SetBaseline, relativePath, Baseline: baseline);
+            ApplyOp(_baselines, _copies, op);
             if (State == RecordRead.Unread && !_permanentlyCorrupt)
-                _pendingBaselines[relativePath] = baseline;
+                EnqueuePendingOpLocked(op);
             MarkDirtyLocked(flushNow);
         }
     }
@@ -214,9 +233,10 @@ internal sealed class SyncState : IDisposable
             var changed = false;
             foreach (var (path, baseline) in baselines)
             {
-                _baselines[path] = baseline;
+                var op = new PendingOp(PendingOpKind.SetBaseline, path, Baseline: baseline);
+                ApplyOp(_baselines, _copies, op);
                 if (State == RecordRead.Unread && !_permanentlyCorrupt)
-                    _pendingBaselines[path] = baseline;
+                    EnqueuePendingOpLocked(op);
                 changed = true;
             }
             if (changed) MarkDirtyLocked(flushNow);
@@ -227,9 +247,10 @@ internal sealed class SyncState : IDisposable
     {
         lock (_gate)
         {
-            if (!_baselines.Remove(relativePath) && State == RecordRead.Read) return;
+            var op = new PendingOp(PendingOpKind.RemoveBaseline, relativePath);
+            if (!ApplyOp(_baselines, _copies, op) && State == RecordRead.Read) return;
             if (State == RecordRead.Unread && !_permanentlyCorrupt)
-                _pendingBaselines[relativePath] = null;
+                EnqueuePendingOpLocked(op);
             MarkDirtyLocked(flushNow);
         }
     }
@@ -238,13 +259,10 @@ internal sealed class SyncState : IDisposable
     {
         lock (_gate)
         {
-            var removedAny = RemoveMatching(_baselines, relativePath);
-            if (!removedAny && State == RecordRead.Read) return;
+            var op = new PendingOp(PendingOpKind.ForgetBaselines, relativePath);
+            if (!ApplyOp(_baselines, _copies, op) && State == RecordRead.Read) return;
             if (State == RecordRead.Unread && !_permanentlyCorrupt)
-            {
-                RemoveMatching(_pendingBaselines, relativePath);
-                QueueOpLocked(isMove: false, relativePath, "");
-            }
+                EnqueuePendingOpLocked(op);
             MarkDirtyLocked(flushNow);
         }
     }
@@ -273,9 +291,10 @@ internal sealed class SyncState : IDisposable
     {
         lock (_gate)
         {
-            _copies[relativePath] = copy;
+            var op = new PendingOp(PendingOpKind.SetCopy, relativePath, Copy: copy);
+            ApplyOp(_baselines, _copies, op);
             if (State == RecordRead.Unread && !_permanentlyCorrupt)
-                _pendingCopies[relativePath] = copy;
+                EnqueuePendingOpLocked(op);
             MarkDirtyLocked(flushNow);
         }
     }
@@ -284,9 +303,10 @@ internal sealed class SyncState : IDisposable
     {
         lock (_gate)
         {
-            if (!_copies.Remove(relativePath) && State == RecordRead.Read) return false;
+            var op = new PendingOp(PendingOpKind.RemoveCopy, relativePath);
+            if (!ApplyOp(_baselines, _copies, op) && State == RecordRead.Read) return false;
             if (State == RecordRead.Unread && !_permanentlyCorrupt)
-                _pendingCopies[relativePath] = null;
+                EnqueuePendingOpLocked(op);
             MarkDirtyLocked(flushNow);
             return true;
         }
@@ -300,16 +320,10 @@ internal sealed class SyncState : IDisposable
         if (string.Equals(from, to, StringComparison.Ordinal)) return;
         lock (_gate)
         {
-            var movedBaselines = MoveMatching(_baselines, from, to);
-            var movedCopies = MoveMatching(_copies, from, to) | MoveCopyPaths(_copies, from, to);
-            if (!movedBaselines && !movedCopies && State == RecordRead.Read) return;
+            var op = new PendingOp(PendingOpKind.Move, from, TargetPath: to);
+            if (!ApplyOp(_baselines, _copies, op) && State == RecordRead.Read) return;
             if (State == RecordRead.Unread && !_permanentlyCorrupt)
-            {
-                MovePending(_pendingBaselines, from, to);
-                MovePending(_pendingCopies, from, to);
-                MoveCopyPaths(_pendingCopies, from, to);
-                QueueOpLocked(isMove: true, from, to);
-            }
+                EnqueuePendingOpLocked(op);
             MarkDirtyLocked(flushNow);
         }
     }
@@ -319,7 +333,7 @@ internal sealed class SyncState : IDisposable
     {
         lock (_gate)
         {
-            if (!_dirty && (State == RecordRead.Read || _permanentlyCorrupt)) return;
+            if (!_dirty && (State == RecordRead.Read || _permanentlyCorrupt || HasOverflowedPendingLocked())) return;
             SaveLocked();
         }
     }
@@ -336,6 +350,8 @@ internal sealed class SyncState : IDisposable
         _flushTimer?.Dispose();
     }
 
+    private bool HasOverflowedPendingLocked() => _pendingOps.Count > 0 && _pendingOps[^1].Kind == PendingOpKind.Overflowed;
+
     private void MarkDirtyLocked(bool flushNow)
     {
         _dirty = true;
@@ -343,7 +359,7 @@ internal sealed class SyncState : IDisposable
         {
             SaveLocked();
         }
-        else if (!_permanentlyCorrupt)
+        else if (!_permanentlyCorrupt && !HasOverflowedPendingLocked())
         {
             _flushTimer?.Change(_flushDelay, Timeout.InfiniteTimeSpan);
         }
@@ -353,10 +369,10 @@ internal sealed class SyncState : IDisposable
     {
         if (State == RecordRead.Unread)
         {
-            if (_permanentlyCorrupt) return;
+            if (_permanentlyCorrupt || HasOverflowedPendingLocked()) return;
             if (!CatchUpLocked(onlyWhenDue: false))
             {
-                if (_dirty && !_disposed && !_permanentlyCorrupt)
+                if (_dirty && !_disposed && !_permanentlyCorrupt && !HasOverflowedPendingLocked())
                     _flushTimer?.Change(RetryEvery, Timeout.InfiniteTimeSpan);
                 return;
             }
@@ -366,14 +382,15 @@ internal sealed class SyncState : IDisposable
         byte[]? plain = null;
         try
         {
-            plain = JsonSerializer.SerializeToUtf8Bytes(new Payload { Version = 1, Baselines = _baselines, Copies = _copies });
-            DurableFile.Write(File, plain, Entropy);
+            plain = JsonSerializer.SerializeToUtf8Bytes(new Payload { Version = CurrentVersion, Baselines = _baselines, Copies = _copies });
+            if (WriteDiskForTesting.Value is { } writeDisk) writeDisk(File, plain, Entropy);
+            else DurableFile.Write(File, plain, Entropy);
             _dirty = false;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException)
         {
             _dirty = true;
-            if (!_disposed && !_permanentlyCorrupt)
+            if (!_disposed && !_permanentlyCorrupt && !HasOverflowedPendingLocked())
                 _flushTimer?.Change(RetryEvery, Timeout.InfiniteTimeSpan);
             Console.Error.WriteLine($"The sync state could not be saved: {AppLog.Describe(error)}");
         }
@@ -386,7 +403,7 @@ internal sealed class SyncState : IDisposable
     private bool CatchUpLocked(bool onlyWhenDue)
     {
         if (State == RecordRead.Read) return true;
-        if (_permanentlyCorrupt) return false;
+        if (_permanentlyCorrupt || HasOverflowedPendingLocked()) return false;
         if (onlyWhenDue && DateTime.UtcNow - _lastTryUtc < RetryEvery) return false;
         _lastTryUtc = DateTime.UtcNow;
         if (!TryReadDisk(File, out var diskBaselines, out var diskCopies, out var permanent))
@@ -400,29 +417,8 @@ internal sealed class SyncState : IDisposable
             }
             return false;
         }
-        foreach (var (isMove, from, to) in _pendingOps)
-        {
-            if (isMove)
-            {
-                MoveMatching(diskBaselines, from, to);
-                MoveMatching(diskCopies, from, to);
-                MoveCopyPaths(diskCopies, from, to);
-            }
-            else
-            {
-                RemoveMatching(diskBaselines, from);
-            }
-        }
-        foreach (var (path, item) in _pendingBaselines)
-        {
-            if (item is null) diskBaselines.Remove(path);
-            else diskBaselines[path] = item;
-        }
-        foreach (var (path, item) in _pendingCopies)
-        {
-            if (item is null) diskCopies.Remove(path);
-            else diskCopies[path] = item;
-        }
+        foreach (var op in _pendingOps)
+            ApplyOp(diskBaselines, diskCopies, op);
         ClearPendingLocked();
         _baselines = diskBaselines;
         _copies = diskCopies;
@@ -432,21 +428,134 @@ internal sealed class SyncState : IDisposable
         return true;
     }
 
-    private void QueueOpLocked(bool isMove, string from, string to)
+    internal static bool ApplyOp(Dictionary<string, SyncBaseline> baselines, Dictionary<string, KeptCopy> copies, in PendingOp op) => op.Kind switch
     {
-        var op = (isMove, from, to);
-        if (_pendingOps.Count > 0 && _pendingOps[^1] == op) return;
-        if (_pendingOps.Count < MaxPendingOps) _pendingOps.Add(op);
+        PendingOpKind.SetBaseline => SetEntry(baselines, op.Path, op.Baseline!),
+        PendingOpKind.RemoveBaseline => baselines.Remove(op.Path),
+        PendingOpKind.ForgetBaselines => RemoveMatching(baselines, op.Path),
+        PendingOpKind.SetCopy => SetEntry(copies, op.Path, op.Copy!),
+        PendingOpKind.RemoveCopy => copies.Remove(op.Path),
+        PendingOpKind.Move => MoveMatching(baselines, op.Path, op.TargetPath!)
+            | MoveMatching(copies, op.Path, op.TargetPath!)
+            | MoveCopyPaths(copies, op.Path, op.TargetPath!),
+        _ => false
+    };
+
+    private static bool SetEntry<T>(Dictionary<string, T> map, string path, T value)
+    {
+        map[path] = value;
+        return true;
     }
 
-    private void ClearPendingLocked()
+    private void EnqueuePendingOpLocked(in PendingOp op) => RecordOpInto(_pendingOps, in op);
+
+    internal static void RecordOpInto(List<PendingOp> log, in PendingOp op)
     {
-        _pendingBaselines.Clear();
-        _pendingCopies.Clear();
-        _pendingOps.Clear();
+        if (log.Count > 0)
+        {
+            var last = log[^1];
+            if (last.Kind == PendingOpKind.Overflowed)
+                return;
+
+            if (op.Kind == last.Kind)
+            {
+                if (op.Kind == PendingOpKind.Move
+                    && string.Equals(last.Path, op.Path, StringComparison.Ordinal)
+                    && string.Equals(last.TargetPath, op.TargetPath, StringComparison.Ordinal)
+                    && (string.Equals(op.Path, op.TargetPath, StringComparison.OrdinalIgnoreCase)
+                        || (!Covers(op.Path, op.TargetPath!) && !Covers(op.TargetPath!, op.Path))))
+                    return;
+                if (op.Kind is PendingOpKind.ForgetBaselines or PendingOpKind.RemoveBaseline or PendingOpKind.RemoveCopy
+                    && string.Equals(last.Path, op.Path, StringComparison.OrdinalIgnoreCase))
+                    return;
+                if (op.Kind is PendingOpKind.SetBaseline or PendingOpKind.SetCopy
+                    && string.Equals(last.Path, op.Path, StringComparison.Ordinal))
+                {
+                    log[^1] = op;
+                    return;
+                }
+            }
+        }
+
+        if (log.Count is CompactionThreshold or (CompactionThreshold * 2) or (CompactionThreshold * 4) or >= MaxPendingOps)
+            CompactPendingOps(log);
+
+        if (log.Count < MaxPendingOps)
+        {
+            log.Add(op);
+        }
+        else
+        {
+            // Fail-closed sentinel: never silently drop pending mutations and later claim RecordRead.Read.
+            log.Clear();
+            log.Add(new PendingOp(PendingOpKind.Overflowed, ""));
+        }
     }
+
+    /// <summary>
+    /// Semantically lossless compaction within each contiguous segment bounded by <see cref="PendingOpKind.Move"/> or
+    /// <see cref="PendingOpKind.ForgetBaselines"/> barriers: keeps only the latest baseline op and latest copy op per path.
+    /// </summary>
+    private static void CompactPendingOps(List<PendingOp> log)
+    {
+        if (log.Count <= 1) return;
+        var keep = new bool[log.Count];
+        var seenBaseline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenCopy = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var segEnd = log.Count;
+        while (segEnd > 0)
+        {
+            var barrier = segEnd - 1;
+            while (barrier >= 0 && log[barrier].Kind is not (PendingOpKind.Move or PendingOpKind.ForgetBaselines or PendingOpKind.Overflowed))
+                barrier--;
+
+            var segStart = barrier + 1;
+            seenBaseline.Clear();
+            seenCopy.Clear();
+            for (var i = segEnd - 1; i >= segStart; i--)
+            {
+                var item = log[i];
+                switch (item.Kind)
+                {
+                    case PendingOpKind.SetBaseline:
+                    case PendingOpKind.RemoveBaseline:
+                        if (seenBaseline.Add(item.Path)) keep[i] = true;
+                        break;
+                    case PendingOpKind.SetCopy:
+                    case PendingOpKind.RemoveCopy:
+                        if (seenCopy.Add(item.Path)) keep[i] = true;
+                        break;
+                    default:
+                        keep[i] = true;
+                        break;
+                }
+            }
+
+            if (barrier >= 0)
+            {
+                keep[barrier] = true;
+                segEnd = barrier;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        var write = 0;
+        for (var read = 0; read < log.Count; read++)
+        {
+            if (keep[read]) log[write++] = log[read];
+        }
+        if (write < log.Count)
+            log.RemoveRange(write, log.Count - write);
+    }
+
+    private void ClearPendingLocked() => _pendingOps.Clear();
 
     internal static AsyncLocal<Func<string, byte[], byte[]?>?> ReadDiskForTesting { get; } = new();
+    internal static AsyncLocal<Action<string, byte[], byte[]>?> WriteDiskForTesting { get; } = new();
 
     private static bool TryReadDisk(string file, out Dictionary<string, SyncBaseline> baselines, out Dictionary<string, KeptCopy> copies, out bool permanent)
     {
@@ -456,9 +565,11 @@ internal sealed class SyncState : IDisposable
         byte[]? content = null;
         try
         {
-            content = ReadDiskForTesting.Value is { } readForTesting ? readForTesting(file, Entropy) : DurableFile.Read(file, Entropy);
+            content = ReadDiskForTesting.Value is { } readDisk ? readDisk(file, Entropy) : DurableFile.Read(file, Entropy);
             if (content is null) return true;
             var payload = JsonSerializer.Deserialize<Payload>(content) ?? throw new JsonException("Empty sync state payload.");
+            if (payload.Version <= 0 || payload.Version > CurrentVersion)
+                throw new NotSupportedException($"Unsupported sync state version {payload.Version} (supported: 1..{CurrentVersion}).");
             if (payload.Baselines is not null)
                 foreach (var (path, item) in payload.Baselines)
                     if (item is not null) baselines[path] = item;
@@ -504,16 +615,17 @@ internal sealed class SyncState : IDisposable
         return keys.Length > 0;
     }
 
-    private static bool MoveCopyPaths<T>(Dictionary<string, T> copies, string from, string to) where T : class?
+    private static bool MoveCopyPaths(Dictionary<string, KeptCopy> copies, string from, string to)
     {
-        var changed = false;
-        foreach (var (key, value) in copies)
+        List<(string Key, KeptCopy Value)>? updates = null;
+        foreach (var (key, copy) in copies)
         {
-            if (value is not KeptCopy copy || !Covers(from, copy.Path)) continue;
-            if (copy with { Path = to + copy.Path[from.Length..] } is T moved) copies[key] = moved;
-            changed = true;
+            if (!Covers(from, copy.Path)) continue;
+            (updates ??= []).Add((key, copy with { Path = to + copy.Path[from.Length..] }));
         }
-        return changed;
+        if (updates is null) return false;
+        foreach (var (key, value) in updates) copies[key] = value;
+        return true;
     }
 
     private static bool MoveMatching<T>(Dictionary<string, T> map, string from, string to)
@@ -525,19 +637,5 @@ internal sealed class SyncState : IDisposable
             if (map.Remove(key, out var item)) moved.Add((to + key[from.Length..], item));
         foreach (var (key, value) in moved) map[key] = value;
         return true;
-    }
-
-    /// <summary>
-    /// Moves pending overlay entries matching <paramref name="from"/> to <paramref name="to"/> while clearing any
-    /// pre-existing pending removal/tombstone covering <paramref name="to"/> (P2-10) without clobbering case-only renames.
-    /// </summary>
-    private static void MovePending<T>(Dictionary<string, T> map, string from, string to)
-    {
-        var keys = map.Keys.Where(key => Covers(from, key)).ToArray();
-        var moved = new List<(string Key, T Value)>(keys.Length);
-        foreach (var key in keys)
-            if (map.Remove(key, out var item)) moved.Add((to + key[from.Length..], item));
-        RemoveMatching(map, to);
-        foreach (var (key, value) in moved) map[key] = value;
     }
 }

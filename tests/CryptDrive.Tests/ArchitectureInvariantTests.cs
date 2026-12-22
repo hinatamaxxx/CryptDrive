@@ -285,6 +285,38 @@ public sealed class ArchitectureInvariantTests
             yield return $"{file}:{LineOf(code, match.Index)}: RuntimeHelpers.GetHashCode must not be used as a cache key; use ConditionalWeakTable (AGENTS.md §4)";
     }
 
+    /// <summary>
+    /// Unidirectional architectural layer boundaries with actionable <c>[REMEDIATION: ...]</c> guidance:
+    /// foundational layers (<c>Crypto/</c>, <c>Localization/</c>, <c>Cancellation.cs</c>) never depend upward on
+    /// <c>Vault/Google/Upload/Explorer</c> (only <c>VaultKeys.cs</c> and <c>CryptomatorVaultCreator.cs</c> may use the
+    /// <c>IVaultStorage</c>/<c>VaultStorage</c> storage seam), and headless backend layers (<c>Vault/</c>, <c>Google/</c>)
+    /// never depend on <c>Explorer/</c> or WPF UI window types.
+    /// </summary>
+    internal static IEnumerable<string> UnidirectionalLayerBoundaries(string file, string code)
+    {
+        var stripped = WithoutComments(code, blankStrings: true);
+        if (file == "Cancellation.cs" || file.StartsWith("Localization/", StringComparison.Ordinal))
+        {
+            foreach (Match m in Regex.Matches(stripped, @"\b(CryptDrive\.(Vault|Google|Upload|Explorer)|(Vault|Google|Upload|Explorer)\.|CryptDriveWindow|VaultExplorerWindow|TrayFlyoutWindow|TransferStatusWindow)\b"))
+                yield return $"{file}:{LineOf(code, m.Index)}: upward layer dependency '{m.Value}' from foundational layer '{file}' [REMEDIATION: Keep Cancellation.cs and Localization/ independent of Vault/Google/Upload/Explorer; invert control via delegates or move orchestration to Upload/Windows.]";
+        }
+        else if (file.StartsWith("Crypto/", StringComparison.Ordinal))
+        {
+            foreach (Match m in Regex.Matches(stripped, @"\b(CryptDrive\.(Google|Upload|Explorer)|(Google|Upload|Explorer)\.|CryptDriveWindow|VaultExplorerWindow|TrayFlyoutWindow|TransferStatusWindow|NativeVault|NativeVaultBackend|DriveVaultStorage)\b"))
+                yield return $"{file}:{LineOf(code, m.Index)}: upward layer dependency '{m.Value}' from Crypto layer '{file}' [REMEDIATION: Keep Crypto/ free of Google/Upload/Explorer/NativeVault types; pass storage streams or keys across the IVaultStorage boundary instead.]";
+            if (file is not ("Crypto/VaultKeys.cs" or "Crypto/CryptomatorVaultCreator.cs"))
+            {
+                foreach (Match m in Regex.Matches(stripped, @"\b(CryptDrive\.Vault|Vault\.)"))
+                    yield return $"{file}:{LineOf(code, m.Index)}: upward Vault dependency '{m.Value}' from pure Crypto core '{file}' [REMEDIATION: Keep pure cryptographic primitives in Crypto/ free of Vault/; pass raw bytes or streams from callers.]";
+            }
+        }
+        else if (file.StartsWith("Vault/", StringComparison.Ordinal) || file.StartsWith("Google/", StringComparison.Ordinal))
+        {
+            foreach (Match m in Regex.Matches(stripped, @"\b(CryptDrive\.Explorer|Explorer\.|CryptDriveWindow|VaultExplorerWindow|TrayFlyoutWindow|TransferStatusWindow|System\.Windows\.(Window|Controls))\b"))
+                yield return $"{file}:{LineOf(code, m.Index)}: UI/Explorer dependency '{m.Value}' from headless backend layer '{file}' [REMEDIATION: Keep Vault/ and Google/ strictly headless with zero Explorer/Window coupling; expose events or return models to Upload/Explorer instead.]";
+        }
+    }
+
     /// <summary>The files that handle a vault's contents (names and paths of its files): their log lines name none.</summary>
     private static readonly string[] ContentFiles =
     [
@@ -543,6 +575,7 @@ public sealed class ArchitectureInvariantTests
         ("no global input hooks", NoGlobalInputHooks),
         ("no async void in backend", NoAsyncVoidInBackend),
         ("no RuntimeHelpers.GetHashCode cache keys", NoHashCodeCacheKeys),
+        ("unidirectional layer boundaries", UnidirectionalLayerBoundaries),
         ("revealing log lines", RevealingLogLines),
         ("settings written outside Update", SettingsWrittenOutsideUpdate),
         ("tray thread boundary", TrayThreadBoundary)
@@ -615,6 +648,11 @@ public sealed class ArchitectureInvariantTests
             "private async Task LocalCreatedAsync(EventArgs e) { await Task.CompletedTask; }");
         Try(NoHashCodeCacheKeys, "Vault/ReplacementJournal.cs", "var key = RuntimeHelpers.GetHashCode(vault);",
             "private static readonly ConditionalWeakTable<NativeVault, Lazy<Task>> Recovered = new();");
+        Try(UnidirectionalLayerBoundaries, "Crypto/CryptomatorFormat.cs", "using CryptDrive.Vault;\nclass C {}", "using System.Security.Cryptography;\nclass C {}");
+        Try(UnidirectionalLayerBoundaries, "Localization/Loc.cs", "using CryptDrive.Upload;\nclass L {}", "using System.Globalization;\nclass L {}");
+        Try(UnidirectionalLayerBoundaries, "Vault/NativeVault.cs", "using CryptDrive.Explorer;\nclass V { VaultExplorerWindow w; }", "using CryptDrive.Crypto;\nclass V {}");
+        Try(UnidirectionalLayerBoundaries, "Google/DriveApi.cs", "var x = typeof(CryptDriveWindow);", "using System.Net.Http;\nclass D {}");
+        Assert.Contains("[REMEDIATION:", UnidirectionalLayerBoundaries("Crypto/CryptomatorFormat.cs", "using CryptDrive.Explorer;").First());
         Try(RevealingLogLines, "Windows/CloudFilesProvider.cs", "Console.Error.WriteLine($\"Upload failed for {fullPath}: {error.Message}\");",
             "Console.Error.WriteLine($\"Upload failed for {AppLog.Redacted(relative)}: {AppLog.Describe(error)} ({count} left)\");");
         Try(RevealingLogLines, "Vault/NativeVault.cs", "Console.Error.WriteLine(error);", "Console.Error.WriteLine(\"A second file of one name could not be named.\");");
@@ -820,5 +858,231 @@ public sealed class ArchitectureInvariantTests
             .Where(term => agentsText.Contains(term, StringComparison.OrdinalIgnoreCase))
             .ToList();
         Assert.True(foundLegacy.Count == 0, "AGENTS.md contains retired legacy terms: " + string.Join(", ", foundLegacy));
+    }
+
+    // ---------------------------------------------------------------- verification anti-cheat, anti-bloat & subsystem ledger
+
+    /// <summary>
+    /// Authoritative 1:1 subsystem verification ledger mapping every C# source file under <c>src/CryptDrive</c>
+    /// to the automated test file(s) verifying it. Adding a new product file without registering verified coverage fails CI.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> SubsystemVerificationLedger = new(StringComparer.Ordinal)
+    {
+        ["Cancellation.cs"] = ["ArchitectureInvariantTests.cs", "ChaosResilienceTests.cs"],
+        ["Program.cs"] = ["ArchitectureInvariantTests.cs", "DomainVfsAndSyncTests.cs"],
+        ["Crypto/CryptomatorFormat.cs"] = ["DomainCryptoAndKeysTests.cs", "ZeroGapModelCheckingAndDstTests.cs"],
+        ["Crypto/CryptomatorVaultCreator.cs"] = ["DomainCryptoAndKeysTests.cs", "ZeroGapModelCheckingAndDstTests.cs"],
+        ["Crypto/DataProtection.cs"] = ["DomainCryptoAndKeysTests.cs"],
+        ["Crypto/RecoveryKey.cs"] = ["DomainCryptoAndKeysTests.cs"],
+        ["Crypto/VaultKeys.cs"] = ["DomainCryptoAndKeysTests.cs"],
+        ["Crypto/WindowsCredentials.cs"] = ["DomainCryptoAndKeysTests.cs"],
+        ["Explorer/ExplorerPane.cs"] = ["ExplorerTests.cs", "FullStackGuiAndGlueVerificationTests.cs"],
+        ["Explorer/ShellIcons.cs"] = ["ExplorerTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Explorer/VaultExplorerWindow.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "ExplorerBandAndContrastTests.cs", "UiVisualParityFormalTests.cs", "ExplorerTests.cs"],
+        ["Explorer/VaultExplorerWindow.Menus.cs"] = ["ExplorerTests.cs", "DomainUiAndExplorerTests.cs", "FullStackGuiAndGlueVerificationTests.cs"],
+        ["Explorer/VaultExplorerWindow.Operations.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "UiVisualParityFormalTests.cs", "DomainUiAndExplorerTests.cs", "SameFolderInteropTests.cs"],
+        ["Explorer/VaultFileSystem.cs"] = ["ExplorerTests.cs", "FullStackGuiAndGlueVerificationTests.cs"],
+        ["Google/DriveApi.cs"] = ["DomainVaultAndBackendTests.cs", "ChaosResilienceTests.cs"],
+        ["Google/GoogleAccount.cs"] = ["MultiAccountAndAuthAuditTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Google/GoogleAccounts.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "MultiAccountAndAuthAuditTests.cs"],
+        ["Google/GoogleApiSetupGuide.cs"] = ["DomainAuthAndTransferTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Google/GoogleAuth.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "SignInAndProtocolTests.cs"],
+        ["Google/GoogleAuthPage.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "SignInAndProtocolTests.cs"],
+        ["Google/GoogleDriveVaults.cs"] = ["DomainVaultAndBackendTests.cs"],
+        ["Localization/Loc.cs"] = ["DomainLocalizationAndPackagingTests.cs"],
+        ["Localization/UiFonts.cs"] = ["WindowPagesTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Upload/ActivityFeed.cs"] = ["DomainUiAndExplorerTests.cs", "WindowPagesTests.cs"],
+        ["Upload/AppSettings.cs"] = ["DomainVaultAndBackendTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Upload/AppTheme.cs"] = ["DomainUiAndExplorerTests.cs", "ExplorerBandAndContrastTests.cs", "UiVisualParityFormalTests.cs"],
+        ["Upload/CryptDriveWindow.Account.cs"] = ["DomainAuthAndTransferTests.cs", "WindowPagesTests.cs"],
+        ["Upload/CryptDriveWindow.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "UiVisualParityFormalTests.cs", "WindowPagesTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Upload/CryptDriveWindow.Documents.cs"] = ["WindowPagesTests.cs", "DocsCodeTruthInvariantTests.cs"],
+        ["Upload/CryptDriveWindow.Settings.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "DomainUiAndExplorerTests.cs", "WindowPagesTests.cs"],
+        ["Upload/CryptDriveWindow.Store.cs"] = ["InAppSetupAndLicenseGateTests.cs", "StorePackageTests.cs"],
+        ["Upload/CryptDriveWindow.Vaults.cs"] = ["WindowPagesTests.cs", "DomainVaultAndBackendTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Upload/DemoVault.cs"] = ["InAppSetupAndLicenseGateTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Upload/Dialogs.cs"] = ["UiVisualParityFormalTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Upload/Dialogs.DriveFolders.cs"] = ["WindowPagesTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Upload/DriveSpace.cs"] = ["MultiAccountAndAuthAuditTests.cs", "WindowPagesTests.cs"],
+        ["Upload/FittedComboBox.cs"] = ["DomainUiAndExplorerTests.cs", "WindowPagesTests.cs"],
+        ["Upload/FreeSpaceChecks.cs"] = ["DomainAuthAndTransferTests.cs"],
+        ["Upload/LocalCleanup.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "ContractVerificationTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Upload/ModernChrome.cs"] = ["DomainUiAndExplorerTests.cs"],
+        ["Upload/NativeUnlock.cs"] = ["DomainCryptoAndKeysTests.cs", "ZeroGapModelCheckingAndDstTests.cs"],
+        ["Upload/SecretBox.cs"] = ["WindowPagesTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Upload/SentContent.cs"] = ["ContractVerificationTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Upload/TransferProgress.cs"] = ["DomainAuthAndTransferTests.cs"],
+        ["Upload/TransferQueue.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Upload/UploadChecks.cs"] = ["DomainAuthAndTransferTests.cs"],
+        ["Upload/VaultAccounts.cs"] = ["MultiAccountAndAuthAuditTests.cs", "DomainVaultAndBackendTests.cs"],
+        ["Upload/VaultCloudStatus.cs"] = ["DomainUiAndExplorerTests.cs", "WindowPagesTests.cs"],
+        ["Upload/VaultProfile.cs"] = ["DomainVaultAndBackendTests.cs"],
+        ["Upload/VaultUnlocking.cs"] = ["DomainCryptoAndKeysTests.cs", "DomainVaultAndBackendTests.cs"],
+        ["Upload/WindowIdentity.cs"] = ["DomainUiAndExplorerTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Vault/DriveVaultStorage.cs"] = ["DomainVaultAndBackendTests.cs", "ChaosResilienceTests.cs"],
+        ["Vault/HttpDemoVaultStorage.cs"] = ["InAppSetupAndLicenseGateTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Vault/IVaultBackend.cs"] = ["ArchitectureInvariantTests.cs", "DomainVaultAndBackendTests.cs"],
+        ["Vault/IVaultStorage.cs"] = ["ArchitectureInvariantTests.cs", "DomainVaultAndBackendTests.cs"],
+        ["Vault/NativeVault.cs"] = ["DomainVaultAndBackendTests.cs", "ZeroGapModelCheckingAndDstTests.cs"],
+        ["Vault/NativeVault.Directories.cs"] = ["DomainVaultAndBackendTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Vault/NativeVault.Reads.cs"] = ["DomainVaultAndBackendTests.cs", "ZeroGapModelCheckingAndDstTests.cs"],
+        ["Vault/NativeVault.Search.cs"] = ["DomainVaultAndBackendTests.cs"],
+        ["Vault/NativeVaultBackend.cs"] = ["ArchitectureInvariantTests.cs", "DomainVaultAndBackendTests.cs"],
+        ["Vault/VaultModels.cs"] = ["DomainVaultAndBackendTests.cs", "DomainCryptoAndKeysTests.cs"],
+        ["Windows/AppIcon.cs"] = ["DomainUiAndExplorerTests.cs"],
+        ["Windows/AppLog.cs"] = ["ArchitectureInvariantTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Windows/AppUpdater.cs"] = ["DomainLocalizationAndPackagingTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Windows/CloudCallbackPath.cs"] = ["DomainVfsAndSyncTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Windows/CloudFilesProvider.cs"] = ["ZeroGapModelCheckingAndDstTests.cs", "DeterministicStateMachineFuzzTests.cs", "LeanFormalOptimizationRegressionTests.cs"],
+        ["Windows/CloudHydrationPolicy.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Windows/CloudSyncRules.cs"] = ["DomainVfsAndSyncTests.cs", "ConflictCopyLoopTests.cs"],
+        ["Windows/DokanUsbDriveProvider.cs"] = ["DokanUsbDriveTests.cs", "ZeroGapModelCheckingAndDstTests.cs", "DeterministicStateMachineFuzzTests.cs"],
+        ["Windows/DurableFile.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Windows/FileHandles.cs"] = ["ContractVerificationTests.cs", "LeanFormalOptimizationRegressionTests.cs"],
+        ["Windows/LockedExplorerFolder.cs"] = ["DomainVfsAndSyncTests.cs", "LeanFormalOptimizationRegressionTests.cs"],
+        ["Windows/MsixPackage.cs"] = ["StorePackageTests.cs", "DomainLocalizationAndPackagingTests.cs"],
+        ["Windows/NativeTransferProgress.cs"] = ["DomainAuthAndTransferTests.cs"],
+        ["Windows/PackageStartupTask.cs"] = ["StorePackageTests.cs", "DomainVfsAndSyncTests.cs"],
+        ["Windows/PlaceholderCompatibility.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Windows/ShellSyncRootRegistration.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Windows/StartupRegistration.cs"] = ["DomainVfsAndSyncTests.cs", "WindowPagesTests.cs"],
+        ["Windows/StoreLicense.cs"] = ["InAppSetupAndLicenseGateTests.cs", "StorePackageTests.cs"],
+        ["Windows/StorePackageUpdater.cs"] = ["DomainLocalizationAndPackagingTests.cs", "StorePackageTests.cs"],
+        ["Windows/SyncRootManager.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Windows/SyncState.cs"] = ["ZeroGapModelCheckingAndDstTests.cs", "LeanFormalOptimizationRegressionTests.cs", "DeterministicStateMachineFuzzTests.cs"],
+        ["Windows/SystemPrograms.cs"] = ["ArchitectureInvariantTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Windows/TransferPowerGuard.cs"] = ["DomainAuthAndTransferTests.cs"],
+        ["Windows/TransferShutdownGuard.cs"] = ["DomainAuthAndTransferTests.cs"],
+        ["Windows/TransferStatusWindow.cs"] = ["DomainAuthAndTransferTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Windows/TransientSyncFiles.cs"] = ["DomainVfsAndSyncTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Windows/TrayApplication.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "DomainUiAndExplorerTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Windows/TrayClicks.cs"] = ["DomainUiAndExplorerTests.cs", "WindowPagesTests.cs"],
+        ["Windows/TrayFlyoutWindow.cs"] = ["DomainUiAndExplorerTests.cs", "WindowPagesTests.cs"],
+        ["Windows/UriProtocol.cs"] = ["SignInAndProtocolTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Windows/VaultFilesInUse.cs"] = ["DomainUiAndExplorerTests.cs", "DomainVaultAndBackendTests.cs"],
+        ["Windows/WinRt.cs"] = ["StorePackageTests.cs", "InAppSetupAndLicenseGateTests.cs"],
+    };
+
+    /// <summary>Ratchet ceiling on <c>*ForTesting</c> occurrences in <c>src/CryptDrive/**/*.cs</c> (zero new hooks permitted).</summary>
+    private const int ForTestingRawRatchetCeiling = 343;
+
+    internal static IEnumerable<string> TestModeBranches(string file, string code)
+    {
+        var codeNoStrings = WithoutComments(code, blankStrings: true);
+        foreach (Match match in Regex.Matches(codeNoStrings, @"#if\s+(TEST|UNIT_TEST|TESTING)\b|\b(IsTestMode|InTestMode|TestMode|RunningTests|RunningInTests|IsUnitTest)\b"))
+            yield return $"{file}:{LineOf(code, match.Index)}: test-mode branch '{match.Value.Trim()}' is forbidden in production source";
+        foreach (Match match in Regex.Matches(code, @"Environment\.GetEnvironmentVariable\s*\(\s*""[^""]*TEST[^""]*"""))
+            yield return $"{file}:{LineOf(code, match.Index)}: test-mode env var '{match.Value.Trim()}' is forbidden in production source";
+    }
+
+    internal static IEnumerable<string> SkippedTestAttributes(string file, string code)
+    {
+        var codeNoStrings = WithoutComments(code, blankStrings: true);
+        foreach (Match match in Regex.Matches(codeNoStrings, @"\[\s*(Fact|Theory|StaFact|SkippableFact|SkippableTheory)\b[^\]]*\bSkip\s*="))
+            yield return $"{file}:{LineOf(code, match.Index)}: skipped test attribute '{match.Value.Trim()}' is forbidden";
+    }
+
+    [Fact]
+    public void Every_product_source_file_is_registered_in_the_subsystem_verification_ledger()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(Source, "..", ".."));
+        var testsDir = Path.Combine(repoRoot, "tests", "CryptDrive.Tests");
+        var actualFiles = ProductFiles().Select(f => f.File).ToHashSet(StringComparer.Ordinal);
+
+        var unmapped = actualFiles.Where(f => !SubsystemVerificationLedger.ContainsKey(f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
+        Assert.True(unmapped.Count == 0,
+            "Every src/CryptDrive/**/*.cs file must be mapped to automated verification tests in SubsystemVerificationLedger. Unmapped:\n" + string.Join('\n', unmapped));
+
+        var stale = SubsystemVerificationLedger.Keys.Where(f => !actualFiles.Contains(f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
+        Assert.True(stale.Count == 0,
+            "SubsystemVerificationLedger contains deleted/stale entries:\n" + string.Join('\n', stale));
+
+        var missingTests = new List<string>();
+        foreach (var (srcFile, testFiles) in SubsystemVerificationLedger)
+        {
+            Assert.NotEmpty(testFiles);
+            foreach (var testFile in testFiles)
+            {
+                var full = Path.Combine(testsDir, testFile);
+                if (!File.Exists(full))
+                {
+                    missingTests.Add($"{srcFile} -> missing {testFile}");
+                    continue;
+                }
+                var text = WithoutComments(File.ReadAllText(full));
+                if (!Regex.IsMatch(text, @"\[\s*(Fact|Theory)\b"))
+                    missingTests.Add($"{srcFile} -> {testFile} has no [Fact]/[Theory] tests");
+            }
+        }
+        Assert.True(missingTests.Count == 0, "Invalid SubsystemVerificationLedger test mappings:\n" + string.Join('\n', missingTests));
+    }
+
+    [Fact]
+    public void Production_source_has_zero_test_mode_branches_and_ForTesting_ratchet_never_increases()
+    {
+        // Self-check rule detects violations and allows clean code.
+        Assert.NotEmpty(TestModeBranches("Upload/Sample.cs", WithoutComments("if (IsTestMode) return;")));
+        Assert.NotEmpty(TestModeBranches("Upload/Sample.cs", WithoutComments("#if TEST\nDoX();\n#endif")));
+        Assert.NotEmpty(TestModeBranches("Upload/Sample.cs", WithoutComments("Environment.GetEnvironmentVariable(\"MY_TEST_MODE\")")));
+        Assert.Empty(TestModeBranches("Upload/Sample.cs", WithoutComments("var normal = AppSettings.Load();")));
+
+        var files = ProductFiles();
+        var branchViolations = files.SelectMany(f => TestModeBranches(f.File, f.Code)).ToList();
+        Assert.True(branchViolations.Count == 0, "Test-mode branches found in src/CryptDrive:\n" + string.Join('\n', branchViolations));
+
+        var rawCount = Directory.EnumerateFiles(Source, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Sum(path => Regex.Matches(File.ReadAllText(path), @"\b\w*ForTesting\b").Count);
+        Assert.True(rawCount <= ForTestingRawRatchetCeiling,
+            $"*ForTesting occurrences in src/CryptDrive increased above ratchet ceiling ({rawCount} > {ForTestingRawRatchetCeiling}). Do not add new *ForTesting hooks to production code.");
+    }
+
+    [Fact]
+    public void Test_suite_contains_zero_skipped_tests()
+    {
+        // Self-check rule detects Skip = and allows normal [Fact]/[Theory].
+        Assert.NotEmpty(SkippedTestAttributes("SampleTests.cs", WithoutComments("[Fact(Skip = \"todo\")]\npublic void X() {}")));
+        Assert.NotEmpty(SkippedTestAttributes("SampleTests.cs", WithoutComments("[Theory(DisplayName = \"a\", Skip = \"flaky\")]\npublic void Y() {}")));
+        Assert.Empty(SkippedTestAttributes("SampleTests.cs", WithoutComments("[Fact]\npublic void Ok() { var checkSkip = true; }")));
+
+        var repoRoot = Path.GetFullPath(Path.Combine(Source, "..", ".."));
+        var testsDir = Path.Combine(repoRoot, "tests", "CryptDrive.Tests");
+        var skipped = Directory.EnumerateFiles(testsDir, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .SelectMany(path => SkippedTestAttributes(
+                Path.GetRelativePath(testsDir, path).Replace('\\', '/'),
+                WithoutComments(File.ReadAllText(path))))
+            .ToList();
+        Assert.True(skipped.Count == 0, "Skipped tests (Skip =) are forbidden in tests/CryptDrive.Tests:\n" + string.Join('\n', skipped));
+    }
+
+    internal static IEnumerable<string> WindowChromeAndFooterViolations(string file, string code)
+    {
+        var stripped = WithoutComments(code, blankStrings: true);
+        if (Regex.IsMatch(stripped, @"(?:class\s+\w+\s*:\s*Window\b|\bnew\s+Window\b)")
+            && !stripped.Contains("ModernChrome.Apply", StringComparison.Ordinal)
+            && !stripped.Contains("WindowStyle.None", StringComparison.Ordinal))
+            yield return $"{file}: Window declaration/instantiation lacks headless chrome (ModernChrome.Apply or WindowStyle.None)";
+
+        foreach (Match m in Regex.Matches(stripped, @"\b(?:aside|back|middle)\s*:\s*(\w+)"))
+        {
+            var varName = m.Groups[1].Value;
+            var lookbackStart = Math.Max(0, m.Index - 2000);
+            var preceding = stripped[lookbackStart..m.Index];
+            var decls = Regex.Matches(preceding, $@"\bvar\s+{Regex.Escape(varName)}\s*=\s*([^;]+);");
+            if (decls.Count > 0 && Regex.IsMatch(decls[^1].Groups[1].Value, @"\baccent\s*:\s*true\b"))
+                yield return $"{file}:{LineOf(code, m.Index)}: accent:true button '{varName}' placed in non-accept role '{m.Value}'";
+        }
+    }
+
+    [Fact]
+    public void Every_window_uses_headless_chrome_and_dialog_footers_respect_role_ordering()
+    {
+        Assert.NotEmpty(WindowChromeAndFooterViolations("BadWin.cs", "class BadWin : Window { }"));
+        Assert.NotEmpty(WindowChromeAndFooterViolations("BadFooter.cs", "var ok = Dialogs.Action(\"OK\", accent: true); Dialogs.RoleFooter(w, back: ok, accept: null);"));
+        Assert.Empty(WindowChromeAndFooterViolations("Good.cs", "class Good : Window { void F() { ModernChrome.Apply(this, g); var ok = Dialogs.Action(\"OK\", accent: true); Dialogs.RoleFooter(this, back: null, accept: ok); } }"));
+
+        var violations = ProductFiles().SelectMany(f => WindowChromeAndFooterViolations(f.File, f.Code)).ToList();
+        Assert.True(violations.Count == 0, "Window chrome / dialog footer role violations:\n" + string.Join('\n', violations));
     }
 }

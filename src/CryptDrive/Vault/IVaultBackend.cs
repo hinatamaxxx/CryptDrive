@@ -59,6 +59,9 @@ public interface IVaultBackend : IAsyncDisposable
         return await CurrentFileAsync(vaultPath, cancellationToken).ConfigureAwait(false);
     }
 
+    Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken, string? expectedParentObjectId) =>
+        PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, cancellationToken);
+
     /// <summary>Updates the last-modified timestamp (UTC) of an existing file without re-uploading its content; returns the updated entry, or null when unsupported, throwing <see cref="StorageConflictException"/> on version conflict or <see cref="FileNotFoundException"/> when missing.</summary>
     Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken cancellationToken = default) =>
         Task.FromResult<VaultEntry?>(null);

@@ -30,8 +30,54 @@ internal static class DemoVault
     private static readonly Dictionary<string, string> CachedExtracts = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, (List<string> Subfolders, List<string> Files)> DirectoryListings = new(StringComparer.OrdinalIgnoreCase);
     private static string? _unlockedLanguage;
+    private static long _lifecycleEpoch;
+    private static CancellationTokenSource _lifecycleCts = new();
 
     internal static bool InstantDownloadForTesting { get; set; }
+
+    /// <summary>Token cancelled whenever <see cref="LockAndCleanUpOnLicense"/> starts a new lifecycle epoch.</summary>
+    internal static CancellationToken LifecycleToken
+    {
+        get
+        {
+            lock (Gate) return _lifecycleCts.Token;
+        }
+    }
+
+    private static (long Epoch, CancellationTokenSource LifecycleCts, CancellationTokenSource LinkedCts) BeginLifecycleOperation(CancellationToken cancellationToken)
+    {
+        lock (Gate)
+            return (_lifecycleEpoch, _lifecycleCts, CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifecycleCts.Token));
+    }
+
+    private static bool IsEpochSuperseded(long epoch)
+    {
+        lock (Gate) return _lifecycleEpoch != epoch;
+    }
+
+    private static void ThrowIfLifecycleChanged(long epoch, CancellationTokenSource lifecycleCts, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (IsEpochSuperseded(epoch))
+        {
+            lifecycleCts.Cancel();
+            throw new OperationCanceledException(token);
+        }
+    }
+
+    private static void CleanupSupersededLocked(HttpDemoVaultStorage? storage, VaultProfile? profile)
+    {
+        if (storage is not null)
+        {
+            storage.Forget("");
+            NativeVault.DeleteSearchIndex(storage.Location);
+        }
+        if (profile is not null)
+            NativeUnlock.Forget(profile);
+        ClearDownloads();
+        Explorer.OpenedFiles.CleanUpVault(VaultId);
+        CleanUpLocalCacheFolder();
+    }
 
     /// <summary>Local cache root for the demo vault ciphertext mirror and manifest hash files.</summary>
     public static string LocalCacheRoot => Path.Combine(
@@ -114,7 +160,8 @@ internal static class DemoVault
 
     private static string NormalizePath(string path) => path.Replace('\\', '/').Trim('/');
 
-    public static void RecordDirectoryListing(string folderPath, IReadOnlyList<Explorer.VaultFsItem> items, HttpDemoVaultStorage? storage = null)
+    private static (string Folder, List<string> Subfolders, List<string> Files, List<(string Path, bool Cached)>? CachedStates) PrepareDirectoryListing(
+        string folderPath, IReadOnlyList<Explorer.VaultFsItem> items, HttpDemoVaultStorage? storage)
     {
         var folder = NormalizePath(folderPath);
         var subfolders = new List<string>();
@@ -134,17 +181,44 @@ internal static class DemoVault
                     cachedStates.Add((itemPath, storage!.IsCachedLocally(cipherPath)));
             }
         }
+        return (folder, subfolders, files, cachedStates);
+    }
+
+    private static void ApplyDirectoryListingLocked(string folder, List<string> subfolders, List<string> files, List<(string Path, bool Cached)>? cachedStates)
+    {
+        DirectoryListings[folder] = (subfolders, files);
+        if (cachedStates is not null)
+        {
+            foreach (var (itemPath, cached) in cachedStates)
+            {
+                if (cached) DownloadedPaths.Add(itemPath);
+                else DownloadedPaths.Remove(itemPath);
+            }
+        }
+    }
+
+    public static void RecordDirectoryListing(string folderPath, IReadOnlyList<Explorer.VaultFsItem> items, HttpDemoVaultStorage? storage = null)
+    {
+        var (folder, subfolders, files, cachedStates) = PrepareDirectoryListing(folderPath, items, storage);
+        lock (Gate) ApplyDirectoryListingLocked(folder, subfolders, files, cachedStates);
+    }
+
+    private static void RecordDirectoryListingIfEpoch(
+        long epoch, CancellationTokenSource lifecycleCts, CancellationToken cancellationToken,
+        string folderPath, IReadOnlyList<Explorer.VaultFsItem> items, HttpDemoVaultStorage storage)
+    {
+        ThrowIfLifecycleChanged(epoch, lifecycleCts, cancellationToken);
+        var (folder, subfolders, files, cachedStates) = PrepareDirectoryListing(folderPath, items, storage);
+        var superseded = false;
         lock (Gate)
         {
-            DirectoryListings[folder] = (subfolders, files);
-            if (cachedStates is not null)
-            {
-                foreach (var (itemPath, cached) in cachedStates)
-                {
-                    if (cached) DownloadedPaths.Add(itemPath);
-                    else DownloadedPaths.Remove(itemPath);
-                }
-            }
+            if (_lifecycleEpoch != epoch) superseded = true;
+            else ApplyDirectoryListingLocked(folder, subfolders, files, cachedStates);
+        }
+        if (superseded)
+        {
+            lifecycleCts.Cancel();
+            throw new OperationCanceledException(cancellationToken);
         }
     }
 
@@ -228,33 +302,58 @@ internal static class DemoVault
         }
     }
 
+    internal static void ResetMirrorCache(string mirrorDir)
+    {
+        if (Directory.Exists(mirrorDir))
+            DeleteDirectorySafely(mirrorDir);
+        ClearDownloads();
+        Explorer.OpenedFiles.CleanUpVault(VaultId);
+    }
+
     /// <summary>
     /// Ensures the local ciphertext mirror folder for the current language is initialized/synced with the remote
     /// <c>manifest.json</c> and prefetched files, and returns its pure Cryptomator directory path for Windows Explorer.
     /// </summary>
     public static async Task<string> EnsureLocalCiphertextFolderAsync(CancellationToken cancellationToken = default)
     {
-        await InitGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var (epoch, lifecycleCts, linkedCts) = BeginLifecycleOperation(cancellationToken);
+        using (linkedCts)
         {
-            var currentLang = Loc.EffectiveLanguage;
-            var storage = EnsureStorageRegistered(currentLang);
-            var (mirrorFolder, manifestChanged) = await storage.EnsureSyncedLocalMirrorAsync(forceReload: false, cancellationToken).ConfigureAwait(false);
-            if (manifestChanged)
+            var token = linkedCts.Token;
+            await InitGate.WaitAsync(token).ConfigureAwait(false);
+            HttpDemoVaultStorage? storage = null;
+            VaultProfile? profile = null;
+            try
             {
-                NativeUnlock.Forget(ProfileFor(currentLang));
-                NativeVault.DeleteSearchIndex(storage.Location);
-                lock (Gate)
+                ThrowIfLifecycleChanged(epoch, lifecycleCts, token);
+                var currentLang = Loc.EffectiveLanguage;
+                storage = EnsureStorageRegistered(currentLang);
+                profile = ProfileFor(currentLang);
+                var (mirrorFolder, manifestChanged) = await storage.EnsureSyncedLocalMirrorAsync(forceReload: false, token).ConfigureAwait(false);
+                ThrowIfLifecycleChanged(epoch, lifecycleCts, token);
+                if (manifestChanged)
                 {
-                    if (string.Equals(_unlockedLanguage, currentLang, StringComparison.Ordinal))
-                        _unlockedLanguage = null;
+                    NativeUnlock.Forget(profile);
+                    NativeVault.DeleteSearchIndex(storage.Location);
+                    lock (Gate)
+                    {
+                        if (_lifecycleEpoch == epoch && string.Equals(_unlockedLanguage, currentLang, StringComparison.Ordinal))
+                            _unlockedLanguage = null;
+                    }
+                    ThrowIfLifecycleChanged(epoch, lifecycleCts, token);
                 }
+                return mirrorFolder;
             }
-            return mirrorFolder;
-        }
-        finally
-        {
-            InitGate.Release();
+            catch (Exception) when (IsEpochSuperseded(epoch))
+            {
+                lifecycleCts.Cancel();
+                CleanupSupersededLocked(storage, profile);
+                throw new OperationCanceledException(token);
+            }
+            finally
+            {
+                InitGate.Release();
+            }
         }
     }
 
@@ -262,36 +361,51 @@ internal static class DemoVault
     public static async Task EnsureInitializedAndUnlockedAsync(CancellationToken cancellationToken = default)
     {
         if (IsReadyForCurrentLanguage) return;
-        await InitGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var (epoch, lifecycleCts, linkedCts) = BeginLifecycleOperation(cancellationToken);
+        using (linkedCts)
         {
-            if (IsReadyForCurrentLanguage) return;
-            var currentLang = Loc.EffectiveLanguage;
-            var storage = EnsureStorageRegistered(currentLang);
-            var profile = ProfileFor(currentLang);
-
-            string? previousLang;
-            lock (Gate) previousLang = _unlockedLanguage;
-            if (previousLang is not null && !string.Equals(previousLang, currentLang, StringComparison.Ordinal))
+            var token = linkedCts.Token;
+            await InitGate.WaitAsync(token).ConfigureAwait(false);
+            HttpDemoVaultStorage? storage = null;
+            VaultProfile? profile = null;
+            try
             {
-                ClearDownloads();
-                Explorer.OpenedFiles.CleanUpVault(VaultId);
-                lock (Gate) _unlockedLanguage = null;
-            }
+                ThrowIfLifecycleChanged(epoch, lifecycleCts, token);
+                if (IsReadyForCurrentLanguage) return;
+                var currentLang = Loc.EffectiveLanguage;
+                storage = EnsureStorageRegistered(currentLang);
+                profile = ProfileFor(currentLang);
 
-            var (_, manifestChanged) = await storage.EnsureSyncedLocalMirrorAsync(forceReload: false, cancellationToken).ConfigureAwait(false);
-            if (manifestChanged)
+                string? previousLang;
+                lock (Gate) previousLang = _unlockedLanguage;
+                if (previousLang is not null && !string.Equals(previousLang, currentLang, StringComparison.Ordinal))
+                {
+                    ClearDownloads();
+                    Explorer.OpenedFiles.CleanUpVault(VaultId);
+                    lock (Gate) _unlockedLanguage = null;
+                }
+
+                var (_, manifestChanged) = await storage.EnsureSyncedLocalMirrorAsync(forceReload: false, token).ConfigureAwait(false);
+                ThrowIfLifecycleChanged(epoch, lifecycleCts, token);
+                if (manifestChanged)
+                {
+                    NativeUnlock.ForgetCachedConfig(storage.Location);
+                    NativeVault.DeleteSearchIndex(storage.Location);
+                    lock (Gate) _unlockedLanguage = null;
+                }
+
+                await UnlockAndSeedStatesLockedAsync(currentLang, storage, profile, epoch, lifecycleCts, token).ConfigureAwait(false);
+            }
+            catch (Exception) when (IsEpochSuperseded(epoch))
             {
-                NativeUnlock.ForgetCachedConfig(storage.Location);
-                NativeVault.DeleteSearchIndex(storage.Location);
-                lock (Gate) _unlockedLanguage = null;
+                lifecycleCts.Cancel();
+                CleanupSupersededLocked(storage, profile);
+                throw new OperationCanceledException(token);
             }
-
-            await UnlockAndSeedStatesLockedAsync(currentLang, storage, profile, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            InitGate.Release();
+            finally
+            {
+                InitGate.Release();
+            }
         }
     }
 
@@ -302,48 +416,85 @@ internal static class DemoVault
     /// </summary>
     public static async Task<bool> RefreshManifestAsync(CancellationToken cancellationToken = default)
     {
-        await InitGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var (epoch, lifecycleCts, linkedCts) = BeginLifecycleOperation(cancellationToken);
+        using (linkedCts)
         {
-            var currentLang = Loc.EffectiveLanguage;
-            var storage = EnsureStorageRegistered(currentLang);
-            var profile = ProfileFor(currentLang);
-
-            var (_, manifestChanged) = await storage.EnsureSyncedLocalMirrorAsync(forceReload: true, cancellationToken).ConfigureAwait(false);
-            if (manifestChanged)
+            var token = linkedCts.Token;
+            await InitGate.WaitAsync(token).ConfigureAwait(false);
+            HttpDemoVaultStorage? storage = null;
+            VaultProfile? profile = null;
+            try
             {
-                NativeUnlock.ForgetCachedConfig(storage.Location);
-                NativeVault.DeleteSearchIndex(storage.Location);
-                lock (Gate) _unlockedLanguage = null;
-                await UnlockAndSeedStatesLockedAsync(currentLang, storage, profile, cancellationToken).ConfigureAwait(false);
-                return true;
-            }
+                ThrowIfLifecycleChanged(epoch, lifecycleCts, token);
+                var currentLang = Loc.EffectiveLanguage;
+                storage = EnsureStorageRegistered(currentLang);
+                profile = ProfileFor(currentLang);
 
-            if (NativeUnlock.Key(profile) is { } existingKey)
-            {
-                try { await SeedDirectoryStatesAsync(storage, existingKey, cancellationToken).ConfigureAwait(false); }
-                finally { CryptographicOperations.ZeroMemory(existingKey); }
+                var (_, manifestChanged) = await storage.EnsureSyncedLocalMirrorAsync(forceReload: true, token).ConfigureAwait(false);
+                ThrowIfLifecycleChanged(epoch, lifecycleCts, token);
+                if (manifestChanged)
+                {
+                    NativeUnlock.ForgetCachedConfig(storage.Location);
+                    NativeVault.DeleteSearchIndex(storage.Location);
+                    lock (Gate) _unlockedLanguage = null;
+                    await UnlockAndSeedStatesLockedAsync(currentLang, storage, profile, epoch, lifecycleCts, token).ConfigureAwait(false);
+                    return true;
+                }
+
+                if (NativeUnlock.Key(profile) is { } existingKey)
+                {
+                    try { await SeedDirectoryStatesAsync(storage, existingKey, epoch, lifecycleCts, token).ConfigureAwait(false); }
+                    finally { CryptographicOperations.ZeroMemory(existingKey); }
+                }
+                return false;
             }
-            return false;
-        }
-        finally
-        {
-            InitGate.Release();
+            catch (Exception) when (IsEpochSuperseded(epoch))
+            {
+                lifecycleCts.Cancel();
+                CleanupSupersededLocked(storage, profile);
+                throw new OperationCanceledException(token);
+            }
+            finally
+            {
+                InitGate.Release();
+            }
         }
     }
 
-    private static async Task UnlockAndSeedStatesLockedAsync(string currentLang, HttpDemoVaultStorage storage, VaultProfile profile, CancellationToken cancellationToken)
+    private static async Task UnlockAndSeedStatesLockedAsync(
+        string currentLang, HttpDemoVaultStorage storage, VaultProfile profile, long epoch, CancellationTokenSource lifecycleCts, CancellationToken cancellationToken)
     {
+        ThrowIfLifecycleChanged(epoch, lifecycleCts, cancellationToken);
         var configBytes = await storage.ReadAllBytesAsync(VaultKeys.VaultConfigFile, cancellationToken).ConfigureAwait(false);
         _ = await storage.ReadAllBytesAsync(VaultKeys.MasterkeyFile, cancellationToken).ConfigureAwait(false);
+        ThrowIfLifecycleChanged(epoch, lifecycleCts, cancellationToken);
         NativeVault.RememberConfig(storage.Location, Encoding.UTF8.GetString(configBytes));
 
         var key = VaultKeys.UnlockWithPassword(storage, DemoPassword);
         try
         {
+            ThrowIfLifecycleChanged(epoch, lifecycleCts, cancellationToken);
             NativeUnlock.Unlock(profile, key, remember: false);
-            await SeedDirectoryStatesAsync(storage, key, cancellationToken).ConfigureAwait(false);
-            lock (Gate) _unlockedLanguage = currentLang;
+            try
+            {
+                await SeedDirectoryStatesAsync(storage, key, epoch, lifecycleCts, cancellationToken).ConfigureAwait(false);
+                var superseded = false;
+                lock (Gate)
+                {
+                    if (_lifecycleEpoch != epoch) superseded = true;
+                    else _unlockedLanguage = currentLang;
+                }
+                if (superseded)
+                {
+                    lifecycleCts.Cancel();
+                    throw new OperationCanceledException(cancellationToken);
+                }
+            }
+            catch (OperationCanceledException error) when (Cancellation.IsRequested(error, cancellationToken))
+            {
+                NativeUnlock.Forget(profile);
+                throw;
+            }
         }
         finally
         {
@@ -355,7 +506,8 @@ internal static class DemoVault
     /// Walks the demo vault's already-prefetched local directory metadata (zero network calls) so <c>✓</c>/<c>☁</c>
     /// states for both root items and subfolders are accurate immediately on first open and after refresh.
     /// </summary>
-    private static async Task SeedDirectoryStatesAsync(HttpDemoVaultStorage storage, byte[] key, CancellationToken cancellationToken)
+    private static async Task SeedDirectoryStatesAsync(
+        HttpDemoVaultStorage storage, byte[] key, long epoch, CancellationTokenSource lifecycleCts, CancellationToken cancellationToken)
     {
         using var vault = new NativeVault(storage, key);
         var folders = new Queue<string>();
@@ -364,9 +516,10 @@ internal static class DemoVault
         visited.Add("");
         while (folders.TryDequeue(out var folder))
         {
+            ThrowIfLifecycleChanged(epoch, lifecycleCts, cancellationToken);
             var entries = await vault.ListAsync(folder, cancellationToken).ConfigureAwait(false);
             var items = entries.Select(e => new Explorer.VaultFsItem(e.Path, e.Name, e.IsDirectory, e.Size, e.ModifiedUtc, e.Version, e.ObjectId)).ToList();
-            RecordDirectoryListing(folder, items, storage);
+            RecordDirectoryListingIfEpoch(epoch, lifecycleCts, cancellationToken, folder, items, storage);
             foreach (var entry in entries)
             {
                 if (entry.IsDirectory && visited.Add(entry.Path))
@@ -390,15 +543,21 @@ internal static class DemoVault
     /// </summary>
     public static void LockAndCleanUpOnLicense()
     {
+        CancellationTokenSource previousCts;
         HttpDemoVaultStorage[] allStorages;
         lock (Gate)
         {
+            _lifecycleEpoch++;
+            previousCts = _lifecycleCts;
+            _lifecycleCts = new CancellationTokenSource();
             DownloadedPaths.Clear();
             CachedExtracts.Clear();
             DirectoryListings.Clear();
             _unlockedLanguage = null;
             allStorages = [.. Storages.Values];
         }
+
+        previousCts.Cancel();
 
 #if !STORE_BUILD
         HttpDemoVaultStorage.StopDevLoopbackServer();

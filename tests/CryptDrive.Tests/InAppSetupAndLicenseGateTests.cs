@@ -2203,7 +2203,7 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
                     var continueBtn = ById<Button>(captured!, "SetupCloseContinueButton");
                     var tryDemoBtn = ById<Button>(captured!, "SetupCloseTryDemoButton");
 
-                    var dock = Assert.IsType<DockPanel>(LogicalTreeHelper.GetParent(exitBtn));
+                    var dock = Assert.IsType<DockPanel>(LogicalTreeHelper.GetParent(continueBtn));
                     var footer = Assert.IsType<Border>(LogicalTreeHelper.GetParent(dock));
 
                     captured!.ShowActivated = false;
@@ -2216,10 +2216,10 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
                     try
                     {
                         captured.UpdateLayout();
-                        var exitRight = exitBtn.TranslatePoint(new Point(exitBtn.ActualWidth, 0), footer).X;
-                        var continueLeft = continueBtn.TranslatePoint(new Point(0, 0), footer).X;
+                        var continueRight = continueBtn.TranslatePoint(new Point(continueBtn.ActualWidth, 0), footer).X;
+                        var exitLeft = exitBtn.TranslatePoint(new Point(0, 0), footer).X;
                         var tryDemoRight = tryDemoBtn.TranslatePoint(new Point(tryDemoBtn.ActualWidth, 0), footer).X;
-                        var gap = continueLeft - exitRight;
+                        var gap = exitLeft - continueRight;
 
                         footer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                         var desiredWidth = footer.DesiredSize.Width;
@@ -2227,7 +2227,7 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
                         Assert.True(exitBtn.ActualWidth > 50, $"{code}: exitBtn template not applied ({exitBtn.ActualWidth})");
                         if (desiredWidth > captured.Width || gap < 16 || tryDemoRight > captured.Width - 20)
                         {
-                            failures.Add($"{code}: desired={desiredWidth:0.0} vs dialogWidth={captured.Width:0.0}, gap={gap:0.0}, tryDemoRight={tryDemoRight:0.0} (exit={exitBtn.ActualWidth:0.0}, continue={continueBtn.ActualWidth:0.0}, demo={tryDemoBtn.ActualWidth:0.0})");
+                            failures.Add($"{code}: desired={desiredWidth:0.0} vs dialogWidth={captured.Width:0.0}, gap={gap:0.0}, tryDemoRight={tryDemoRight:0.0} (continue={continueBtn.ActualWidth:0.0}, exit={exitBtn.ActualWidth:0.0}, demo={tryDemoBtn.ActualWidth:0.0})");
                         }
                     }
                     finally
@@ -2595,5 +2595,214 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
                 main.Close();
             }
         });
+    }
+
+    [Fact]
+    public async Task LockAndCleanUpOnLicense_cancels_in_flight_DemoVault_fetch_and_prevents_stale_repopulation()
+    {
+        var prevSandbox = AppSettings.SandboxFolder;
+        var prevDemoUrl = Environment.GetEnvironmentVariable(DemoVault.DemoUrlVariable);
+        AppSettings.SandboxFolder = _root;
+        StoreLicense.LicensedForTesting.Value = false;
+        DemoVault.InstantDownloadForTesting = true;
+        DemoVault.LockAndCleanUpOnLicense();
+        Loc.SetForTesting("ja");
+
+        var manifestRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseManifest = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var prefetchRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePrefetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        try
+        {
+            // Phase 1: LockAndCleanUpOnLicense() while manifest.json HTTP response is still in flight.
+            using (var server = new GatedDemoHttpServer(FindDocsDemoVaultRoot(), "/manifest.json", manifestRequested, releaseManifest))
+            {
+                Environment.SetEnvironmentVariable(DemoVault.DemoUrlVariable, server.BaseUri.AbsoluteUri);
+
+                var fetchTask = DemoVault.EnsureInitializedAndUnlockedAsync();
+                await manifestRequested.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+                DemoVault.LockAndCleanUpOnLicense();
+
+                var canceledBeforeRelease = await Task.WhenAny(fetchTask, Task.Delay(500)) == fetchTask;
+                releaseManifest.TrySetResult();
+
+                OperationCanceledException? caughtCancel = null;
+                try
+                {
+                    await fetchTask.WaitAsync(TimeSpan.FromSeconds(10));
+                }
+                catch (OperationCanceledException ex)
+                {
+                    caughtCancel = ex;
+                }
+
+                Assert.True(canceledBeforeRelease, "LockAndCleanUpOnLicense() must cancel an in-flight manifest fetch without waiting for server response.");
+                Assert.NotNull(caughtCancel);
+                Assert.False(DemoVault.IsReadyForCurrentLanguage);
+                Assert.False(NativeUnlock.HasKeyInMemory(DemoVault.VaultId));
+                Assert.False(DemoVault.IsDownloaded("README.txt"));
+                Assert.False(Directory.Exists(DemoVault.LocalMirrorFolder("ja")));
+                Assert.False(File.Exists(DemoVault.ManifestHashFile("ja")));
+            }
+
+            // Phase 2: LockAndCleanUpOnLicense() after manifest.json arrived, while prefetching vault.cryptomator.
+            using (var server = new GatedDemoHttpServer(FindDocsDemoVaultRoot(), "/vault.cryptomator", prefetchRequested, releasePrefetch))
+            {
+                Environment.SetEnvironmentVariable(DemoVault.DemoUrlVariable, server.BaseUri.AbsoluteUri);
+
+                var prefetchTask = DemoVault.EnsureInitializedAndUnlockedAsync();
+                await prefetchRequested.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+                DemoVault.LockAndCleanUpOnLicense();
+
+                var canceledBeforeRelease = await Task.WhenAny(prefetchTask, Task.Delay(500)) == prefetchTask;
+                releasePrefetch.TrySetResult();
+
+                OperationCanceledException? caughtCancel = null;
+                try
+                {
+                    await prefetchTask.WaitAsync(TimeSpan.FromSeconds(10));
+                }
+                catch (OperationCanceledException ex)
+                {
+                    caughtCancel = ex;
+                }
+
+                Assert.True(canceledBeforeRelease, "LockAndCleanUpOnLicense() must cancel an in-flight prefetch without waiting for server response.");
+                Assert.NotNull(caughtCancel);
+                Assert.False(DemoVault.IsReadyForCurrentLanguage);
+                Assert.False(NativeUnlock.HasKeyInMemory(DemoVault.VaultId));
+                Assert.False(DemoVault.IsDownloaded("README.txt"));
+                Assert.False(Directory.Exists(DemoVault.LocalMirrorFolder("ja")));
+                Assert.False(File.Exists(DemoVault.ManifestHashFile("ja")));
+
+                // Phase 3: Fresh initialization in the next lifecycle epoch succeeds cleanly.
+                await DemoVault.EnsureInitializedAndUnlockedAsync();
+                Assert.True(DemoVault.IsReadyForCurrentLanguage);
+                Assert.True(NativeUnlock.HasKeyInMemory(DemoVault.VaultId));
+                Assert.True(File.Exists(DemoVault.ManifestHashFile("ja")));
+            }
+        }
+        finally
+        {
+            releaseManifest.TrySetResult();
+            releasePrefetch.TrySetResult();
+            Environment.SetEnvironmentVariable(DemoVault.DemoUrlVariable, prevDemoUrl);
+            DemoVault.InstantDownloadForTesting = false;
+            DemoVault.LockAndCleanUpOnLicense();
+            AppSettings.SandboxFolder = prevSandbox;
+        }
+    }
+
+    private sealed class GatedDemoHttpServer : IDisposable
+    {
+        private readonly string _rootWithSep;
+        private readonly string _holdSuffix;
+        private readonly TaskCompletionSource _requested;
+        private readonly TaskCompletionSource _release;
+        private readonly System.Net.Sockets.TcpListener _listener;
+        private readonly CancellationTokenSource _cts = new();
+
+        public GatedDemoHttpServer(string rootDirectory, string holdSuffix, TaskCompletionSource requested, TaskCompletionSource release)
+        {
+            var full = Path.GetFullPath(rootDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            _rootWithSep = full + Path.DirectorySeparatorChar;
+            _holdSuffix = holdSuffix;
+            _requested = requested;
+            _release = release;
+            _listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            _listener.Start();
+            var port = ((System.Net.IPEndPoint)_listener.LocalEndpoint).Port;
+            BaseUri = new Uri($"http://127.0.0.1:{port}/demo-vault/");
+            _ = Task.Run(() => AcceptLoopAsync(_cts.Token));
+        }
+
+        public Uri BaseUri { get; }
+
+        private async Task AcceptLoopAsync(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                System.Net.Sockets.TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+                catch (Exception ex) when (ex is System.Net.Sockets.SocketException or ObjectDisposedException) { break; }
+                _ = Task.Run(() => HandleClientAsync(client, ct), CancellationToken.None);
+            }
+        }
+
+        private async Task HandleClientAsync(System.Net.Sockets.TcpClient client, CancellationToken ct)
+        {
+            using (client)
+            {
+                try
+                {
+                    await using var stream = client.GetStream();
+                    var buffer = new byte[16 * 1024];
+                    var total = 0;
+                    string? headerText = null;
+                    while (total < buffer.Length)
+                    {
+                        var read = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total), ct).ConfigureAwait(false);
+                        if (read == 0) break;
+                        total += read;
+                        var text = System.Text.Encoding.ASCII.GetString(buffer, 0, total);
+                        var marker = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                        if (marker >= 0) { headerText = text[..marker]; break; }
+                    }
+                    if (string.IsNullOrEmpty(headerText)) return;
+
+                    var requestParts = headerText.Split("\r\n", StringSplitOptions.None)[0].Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+                    if (requestParts.Length < 2) return;
+                    var targetPath = requestParts[1];
+                    var q = targetPath.IndexOf('?');
+                    if (q >= 0) targetPath = targetPath[..q];
+
+                    if (targetPath.EndsWith(_holdSuffix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _requested.TrySetResult();
+                        await _release.Task.WaitAsync(ct).ConfigureAwait(false);
+                    }
+
+                    const string prefix = "/demo-vault/";
+                    if (!targetPath.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        var notFound = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        await stream.WriteAsync(notFound, ct).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var segments = targetPath[prefix.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(Uri.UnescapeDataString).ToArray();
+                    var fullPath = Path.GetFullPath(Path.Combine([_rootWithSep, .. segments]));
+                    if (!fullPath.StartsWith(_rootWithSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
+                    {
+                        var notFound = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        await stream.WriteAsync(notFound, ct).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var body = await File.ReadAllBytesAsync(fullPath, ct).ConfigureAwait(false);
+                    var contentType = fullPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "application/json" : "application/octet-stream";
+                    var header = System.Text.Encoding.ASCII.GetBytes(
+                        $"HTTP/1.1 200 OK\r\nContent-Type: {contentType}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(header, ct).ConfigureAwait(false);
+                    await stream.WriteAsync(body, ct).ConfigureAwait(false);
+                    await stream.FlushAsync(ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+                catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException or ObjectDisposedException) { }
+            }
+        }
+
+        public void Dispose()
+        {
+            _release.TrySetResult();
+            try { _cts.Cancel(); } catch (ObjectDisposedException) { }
+            try { _listener.Stop(); } catch (System.Net.Sockets.SocketException) { }
+            _cts.Dispose();
+        }
     }
 }

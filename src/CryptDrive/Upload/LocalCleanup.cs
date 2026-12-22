@@ -34,8 +34,10 @@ internal static class LocalCleanup
         /// <summary>Whether <see cref="InSyncPlaceholderKnown"/> reused the known baseline SHA-256 without reading the file.</summary>
         public bool KnownUsed { get; private init; }
 
-        /// <summary>Whether a cloud-only receipt requires <c>!Pinned</c> when removed (true for <see cref="InSync"/>, false for <see cref="InSyncPlaceholder"/>).</summary>
-        private bool RequireUnpinned { get; init; }
+        /// <summary>Whether a cloud-only receipt requires <c>IN_SYNC</c> (<see langword="true"/> for <see cref="InSyncPlaceholder"/>) or <c>!Pinned</c> (<see langword="false"/> for <see cref="InSync"/>).</summary>
+        internal bool RequireInSync { get; init; }
+
+        private bool RequireUnpinned => !RequireInSync;
 
         private Verified(string path, FileIdentity parent, FileIdentity file, long length, byte[]? sha256, LocalFileStamp? stamp, bool cloudOnly) =>
             (Path, Parent, File, Length, Sha256, Stamp, CloudOnly) = (path, parent, file, length, sha256, stamp, cloudOnly);
@@ -70,7 +72,7 @@ internal static class LocalCleanup
 
         private static Verified? Read(string path, byte[]? expectedSha256, bool requireInSync, Func<FileIdentity, long, byte[]?>? known, CancellationToken cancel)
         {
-            if (cancel.IsCancellationRequested) return null;
+            if (known is null && cancel.IsCancellationRequested) return null;
             try
             {
                 var full = System.IO.Path.GetFullPath(path);
@@ -83,13 +85,14 @@ internal static class LocalCleanup
                     if ((probeAttributes & (RecallOnDataAccess | Offline)) != 0)
                     {
                         if (!FileHandles.IsCloudTag(probeTag) || expectedSha256 is not null) return null;
+                        if (requireInSync && !FileHandles.IsInSyncState(probeAttributes, probeTag)) return null;
                         if (!requireInSync && (probeAttributes & Pinned) != 0) return null;
                         if (FileHandles.TryIdentity(probe) is not { } cloudIdentity) return null;
                         var cloudStamp = FileHandles.CaptureStamp(probe);
-                        return new Verified(full, parent, cloudIdentity, cloudStamp.Length, null, cloudStamp, cloudOnly: true) { RequireUnpinned = !requireInSync };
+                        return new Verified(full, parent, cloudIdentity, cloudStamp.Length, null, cloudStamp, cloudOnly: true) { RequireInSync = requireInSync };
                     }
                 }
-                if (cancel.IsCancellationRequested) return null;
+                if (known is null && cancel.IsCancellationRequested) return null;
                 using var handle = FileHandles.Open(full, FileHandles.GenericRead, FileShare.Read);
                 var (attributes, tag) = FileHandles.AttributeTag(handle);
                 if ((attributes & FileHandles.AttributeDirectory) != 0 || FileHandles.IsForeignReparse(tag)) return null;
@@ -100,6 +103,7 @@ internal static class LocalCleanup
                 var length = stamp.Length;
                 if (known?.Invoke(identity, length) is { } same && expectedSha256 is null)
                     return new Verified(full, parent, identity, length, same.ToArray(), stamp, cloudOnly: false) { KnownUsed = true };
+                if (cancel.IsCancellationRequested) return null;
                 var hash = FileHandles.Sha256(handle, length, cancel);
                 if (cancel.IsCancellationRequested) return null;
                 if (expectedSha256 is not null && !CryptographicOperations.FixedTimeEquals(hash, expectedSha256)) return null;
@@ -129,7 +133,11 @@ internal static class LocalCleanup
             var now = FileHandles.CaptureStamp(handle);
             if (now.Length != Length) return false;
             if (CloudOnly)
-                return !stop.IsCancellationRequested && FileHandles.IsCloudTag(tag) && (attributes & (RecallOnDataAccess | Offline)) != 0 && (!RequireUnpinned || (attributes & Pinned) == 0);
+                return !stop.IsCancellationRequested
+                    && FileHandles.IsCloudTag(tag)
+                    && (attributes & (RecallOnDataAccess | Offline)) != 0
+                    && (!RequireInSync || FileHandles.IsInSyncState(attributes, tag))
+                    && (!RequireUnpinned || (attributes & Pinned) == 0);
             if ((attributes & (RecallOnDataAccess | Offline)) != 0 || Sha256 is null) return false;
             if (Stamp is { } before && now.MatchesUnchanged(before)) return !stop.IsCancellationRequested;
             return CryptographicOperations.FixedTimeEquals(FileHandles.Sha256(handle, now.Length, stop), Sha256) && !stop.IsCancellationRequested;

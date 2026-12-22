@@ -6249,10 +6249,11 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     }
 
     [Fact]
-    public void LocalCleanup_InSyncPlaceholder_accepts_dehydrated_cloud_only_stub_without_in_sync_bit_and_guards_hydration_on_delete()
+    public void LocalCleanup_InSyncPlaceholder_accepts_in_sync_dehydrated_cloud_only_stub_and_guards_in_sync_and_hydration_on_delete()
     {
-        const uint cloudReparseTag = 0x9000001Au; // IO_REPARSE_TAG_CLOUD
-        const uint dehydratedClearedInSyncAttrs = 0x00403620u; // Archive | SparseFile | ReparsePoint | Offline | RecallOnDataAccess
+        const uint inSyncCloudReparseTag = 0x9000601Au; // IO_REPARSE_TAG_CLOUD_6 (IN_SYNC | PARTIAL)
+        const uint outOfSyncCloudReparseTag = 0x9000001Au; // IO_REPARSE_TAG_CLOUD (PARTIAL | PARTIALLY_ON_DISK, IN_SYNC cleared)
+        const uint dehydratedAttrs = 0x00403620u; // Archive | SparseFile | ReparsePoint | Offline | RecallOnDataAccess
         const uint hydratedOutOfSyncAttrs = 0x00000420u; // Archive | ReparsePoint (no Offline/Recall, no IN_SYNC)
         const uint plainOfflineAttrs = 0x00001020u; // Archive | Offline (no cloud reparse tag)
 
@@ -6261,6 +6262,8 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         File.WriteAllBytes(stubPath, []);
         var hydratedBeforeDeletePath = Path.Combine(dir, "hydrated-race.bin");
         File.WriteAllBytes(hydratedBeforeDeletePath, []);
+        var partialDirtyPath = Path.Combine(dir, "partial-dirty.bin");
+        File.WriteAllBytes(partialDirtyPath, Encoding.UTF8.GetBytes("partially hydrated edit"));
         var hydratedOutOfSyncPath = Path.Combine(dir, "hydrated-dirty.bin");
         File.WriteAllBytes(hydratedOutOfSyncPath, Encoding.UTF8.GetBytes("edited locally"));
         var plainOfflinePath = Path.Combine(dir, "plain-offline.bin");
@@ -6269,8 +6272,8 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         var prevAttrOverride = FileHandles.AttributeTagExForTesting.Value;
         try
         {
-            // 1. Dehydrated cloud-only stub with cleared IN_SYNC bit -> produces CloudOnly receipt and RemoveVerified deletes it.
-            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, dehydratedClearedInSyncAttrs, cloudReparseTag);
+            // 1. IN_SYNC dehydrated cloud-only stub -> produces CloudOnly receipt and RemoveVerified deletes it.
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, dehydratedAttrs, inSyncCloudReparseTag);
             var stubReceipt = LocalCleanup.Verified.InSyncPlaceholder(stubPath);
             Assert.NotNull(stubReceipt);
             Assert.True(stubReceipt!.CloudOnly);
@@ -6279,20 +6282,24 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             Assert.False(File.Exists(stubPath));
 
             // 2. If a cloud-only stub becomes hydrated between receipt creation and RemoveVerified, Matches() MUST reject deletion.
-            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, dehydratedClearedInSyncAttrs, cloudReparseTag);
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, dehydratedAttrs, inSyncCloudReparseTag);
             var raceReceipt = LocalCleanup.Verified.InSyncPlaceholder(hydratedBeforeDeletePath);
             Assert.NotNull(raceReceipt);
             Assert.True(raceReceipt!.CloudOnly);
 
-            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, hydratedOutOfSyncAttrs, cloudReparseTag);
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, hydratedOutOfSyncAttrs, outOfSyncCloudReparseTag);
             Assert.Equal(LocalCleanup.CleanupResult.Kept, LocalCleanup.RemoveVerified(raceReceipt));
             Assert.True(File.Exists(hydratedBeforeDeletePath));
 
-            // 3. Hydrated placeholder without IN_SYNC bit -> InSyncPlaceholder MUST still return null.
-            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, hydratedOutOfSyncAttrs, cloudReparseTag);
+            // 3. Partially hydrated / out-of-sync placeholder without IN_SYNC bit -> InSyncPlaceholder MUST reject (M3-B01).
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, dehydratedAttrs, outOfSyncCloudReparseTag);
+            Assert.Null(LocalCleanup.Verified.InSyncPlaceholder(partialDirtyPath));
+
+            // 4. Hydrated placeholder without IN_SYNC bit -> InSyncPlaceholder MUST still return null.
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, hydratedOutOfSyncAttrs, outOfSyncCloudReparseTag);
             Assert.Null(LocalCleanup.Verified.InSyncPlaceholder(hydratedOutOfSyncPath));
 
-            // 4. Plain file with Offline attribute (no cloud tag) -> InSyncPlaceholder MUST return null.
+            // 5. Plain file with Offline attribute (no cloud tag) -> InSyncPlaceholder MUST return null.
             FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, plainOfflineAttrs, 0u);
             Assert.Null(LocalCleanup.Verified.InSyncPlaceholder(plainOfflinePath));
         }
@@ -6473,7 +6480,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     [Fact]
     public void LocalCleanup_CloudOnly_never_requests_GenericRead_on_Read_or_RemoveVerified_and_guards_hydration_TOCTOU()
     {
-        const uint cloudReparseTag = 0x9000001Au; // IO_REPARSE_TAG_CLOUD
+        const uint cloudReparseTag = 0x9000601Au; // IO_REPARSE_TAG_CLOUD_6 (IN_SYNC | PARTIAL)
         const uint dehydratedStubAttrs = 0x00403620u; // Archive | SparseFile | ReparsePoint | Offline | RecallOnDataAccess
         const uint hydratedPlainAttrs = 0x00000020u; // Archive (hydrated, no Offline/Recall)
         const uint foreignReparseTag = 0xA000000Cu; // IO_REPARSE_TAG_SYMLINK

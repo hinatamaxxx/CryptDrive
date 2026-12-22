@@ -188,7 +188,7 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>What a menu item started last ("ファイルの場所を開く"): the tests wait for it.</summary>
     private Task _menuAction = Task.CompletedTask;
     private readonly TreeView _tree = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(4, 4, 0, 4) };
-    private readonly ListView _list = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, SelectionMode = SelectionMode.Extended, AllowDrop = true };
+    private readonly ListView _list = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0, 0, 20, 24), SelectionMode = SelectionMode.Extended, AllowDrop = true };
     private readonly Canvas _band = new() { IsHitTestVisible = false, ClipToBounds = true };
     private readonly Rectangle _bandRectangle = new() { Visibility = Visibility.Collapsed, StrokeThickness = 1, RadiusX = 1, RadiusY = 1 };
     private readonly Border _notice = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) };
@@ -623,8 +623,8 @@ public sealed partial class VaultExplorerWindow : Window
     {
         var origin = _list.TranslatePoint(new Point(0, 0), _band);
         var additive = ctrl || _settings.ExplorerItemCheckBoxes;
-        var snapshot = additive ? _list.SelectedItems.OfType<ExplorerRow>().Where(r => !r.IsGhost).ToHashSet() : null;
-        SelectInBand(new Rect(rectangle.X + origin.X, rectangle.Y + origin.Y, rectangle.Width, rectangle.Height), additive, snapshot);
+        var snapshot = additive ? _list.SelectedItems.OfType<ExplorerRow>().Where(r => !r.IsGhost).ToHashSet() : new HashSet<ExplorerRow>();
+        SelectInBand(new Rect(rectangle.X + origin.X, rectangle.Y + origin.Y, rectangle.Width, rectangle.Height), snapshot);
     }
 
     /// <summary>For the tests: simulates a marquee drag across <paramref name="steps"/> in list coordinates, or an empty-space click when <paramref name="steps"/> is empty.</summary>
@@ -637,10 +637,10 @@ public sealed partial class VaultExplorerWindow : Window
             foreach (var step in steps)
             {
                 var rect = new Rect(step.X + origin.X, step.Y + origin.Y, step.Width, step.Height);
-                if (_bandDragged || rect.Width >= 2 || rect.Height >= 2)
+                if (_bandStage == BandSelectionStage.Dragging || rect.Width >= 2 || rect.Height >= 2)
                 {
-                    _bandDragged = true;
-                    SelectInBand(rect, _bandAdditive);
+                    _bandStage = BandSelectionStage.Dragging;
+                    SelectInBand(rect);
                 }
             }
             FinishBandSelection(ctrl);
@@ -701,10 +701,10 @@ public sealed partial class VaultExplorerWindow : Window
         return element;
     }
 
-    private bool _chromeApplied;
+    private enum ExplorerLook { Light, Dark }
 
-    /// <summary>Whether the layout shown was built dark (its brushes are taken as it is built): <see cref="FollowWindowsTheme"/>.</summary>
-    private bool _builtDark;
+    /// <summary>The look the layout shown was built with (null before first layout / chrome apply): <see cref="FollowWindowsTheme"/>.</summary>
+    private ExplorerLook? _builtLook;
 
     /// <summary>For the tests: whether the look is dark now, in place of <see cref="ModernChrome.IsDark()"/>.</summary>
     internal Func<bool>? IsDarkForTesting { get; set; }
@@ -719,7 +719,7 @@ public sealed partial class VaultExplorerWindow : Window
     /// </summary>
     internal bool FollowWindowsTheme()
     {
-        if (_closed || IsDarkNow() == _builtDark) return false;
+        if (_closed || _builtLook == (IsDarkNow() ? ExplorerLook.Dark : ExplorerLook.Light)) return false;
         Content = BuildLayout();
         RenderAll();
         return true;
@@ -730,8 +730,9 @@ public sealed partial class VaultExplorerWindow : Window
 
     private UIElement BuildLayout()
     {
+        var first = _builtLook is null;
         var dark = IsDarkNow();
-        _builtDark = dark;
+        _builtLook = dark ? ExplorerLook.Dark : ExplorerLook.Light;
         Title = Loc.T("CryptDrive エクスプローラー");
         ApplyThemeResources(dark);
         var root = new Grid();
@@ -864,7 +865,7 @@ public sealed partial class VaultExplorerWindow : Window
 
         // (the item check boxes and "すべて選択": Windows 11's small 13 DIP boxes, not the Fluent theme's 20 DIP ones)
         Resources[CheckBoxStyleKey] = ExplorerCheckBoxStyle;
-        if (!_chromeApplied) ModernChrome.Apply(this, root, captionHeight: TabStripHeight);
+        if (first) ModernChrome.Apply(this, root, captionHeight: TabStripHeight);
         else
         {
             ModernChrome.UseMica(this);
@@ -873,7 +874,6 @@ public sealed partial class VaultExplorerWindow : Window
                     ? previous.Margin
                     : SystemParameters.WindowResizeBorderThickness;
         }
-        _chromeApplied = true;
         ApplyView();
         // (the commands that fit the window's width now; the rest in "⋯")
         LayoutCommandBar(Math.Max(0, WindowWidthNow - 16));
@@ -2048,7 +2048,15 @@ public sealed partial class VaultExplorerWindow : Window
     {
         if (IsDemoVault(fsId) && !DemoVault.IsReadyForCurrentLanguage)
         {
-            await DemoVault.EnsureInitializedAndUnlockedAsync();
+            var demoCancel = DemoVault.LifecycleToken;
+            try
+            {
+                await DemoVault.EnsureInitializedAndUnlockedAsync(demoCancel);
+            }
+            catch (OperationCanceledException error) when (Cancellation.IsRequested(error, demoCancel))
+            {
+                return null;
+            }
             if (_closed) return null;
             _settings = LoadEffectiveSettings();
         }
@@ -2514,6 +2522,7 @@ public sealed partial class VaultExplorerWindow : Window
         if (current && (hadProblem || cached is not null || pane.ListedLocation != location || !ReferenceEquals(_list.ItemsSource, pane.Rows) || pane.PendingSelect is not null))
             Render(pane);
         var redraw = true;
+        var demoCancel = IsDemoVault(location.FsId) ? DemoVault.LifecycleToken : CancellationToken.None;
         try
         {
             if (location.FsId.Length == 0 || VaultOf(location.FsId) is not { } vault)
@@ -2543,7 +2552,7 @@ public sealed partial class VaultExplorerWindow : Window
                 }
             }
             var fileSystem = await FileSystemAsync(location.FsId);
-            if (cancel.IsCancellationRequested) return;
+            if (cancel.IsCancellationRequested || demoCancel.IsCancellationRequested) return;
             if (fileSystem is null)
             {
                 pane.Items.Clear();
@@ -2589,10 +2598,10 @@ public sealed partial class VaultExplorerWindow : Window
             SetHasFolders(location, items.Any(item => item.IsDirectory && ShownInTree(item.Name)));
             if (fresh && current && pane.ShowsSearch && ReferenceEquals(pane, _pane)) StartSearch(pane, keepShown: true);
         }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return; }
+        catch (OperationCanceledException error) when (Cancellation.IsRequested(error, cancel.Token, demoCancel)) { return; }
         catch (Exception error) when (error is IOException or HttpRequestException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidOperationException or TaskCanceledException)
         {
-            if (cancel.IsCancellationRequested) return;
+            if (cancel.IsCancellationRequested || demoCancel.IsCancellationRequested) return;
             pane.Items.Clear();
             pane.ListedLocation = null;
             _listings.Remove(location);
@@ -2794,8 +2803,20 @@ public sealed partial class VaultExplorerWindow : Window
         Render(_pane);
     }
 
+    private enum PaneListingKind { FolderItems, SearchResults }
+
+    private readonly record struct PaneViewStamp(ExplorerPane? Pane, ExplorerLocation Location, PaneListingKind Kind)
+    {
+        public static PaneViewStamp Of(ExplorerPane pane) =>
+            new(pane, pane.Location, pane.ShowsSearch ? PaneListingKind.SearchResults : PaneListingKind.FolderItems);
+
+        public bool Matches(ExplorerPane pane) =>
+            ReferenceEquals(Pane, pane) && Location == pane.Location
+            && Kind == (pane.ShowsSearch ? PaneListingKind.SearchResults : PaneListingKind.FolderItems);
+    }
+
     /// <summary>The tab, folder and search mode last rendered into <see cref="_list"/> (selection is preserved only within the same view, P1-11c).</summary>
-    private (ExplorerPane? Pane, ExplorerLocation Location, bool ShowsSearch) _renderedView;
+    private PaneViewStamp _renderedView;
 
     /// <summary>
     /// Draws the pane's rows (the folder's items with the uploads coming into it; or, while words are in the search box,
@@ -2805,13 +2826,11 @@ public sealed partial class VaultExplorerWindow : Window
     private void Render(ExplorerPane pane, List<ExplorerRow>? built = null)
     {
         if (!ReferenceEquals(pane, _pane)) return;
-        var sameView = ReferenceEquals(_renderedView.Pane, pane)
-            && _renderedView.Location == pane.Location
-            && _renderedView.ShowsSearch == pane.ShowsSearch;
+        var sameView = _renderedView.Matches(pane);
         var selected = sameView
             ? _list.SelectedItems.Cast<ExplorerRow>().Select(row => row.Path).ToHashSet(StringComparer.Ordinal)
             : [];
-        _renderedView = (pane, pane.Location, pane.ShowsSearch);
+        _renderedView = PaneViewStamp.Of(pane);
         pane.ShowHidden = _settings.ExplorerHiddenItems;
         // (a pane that says why it cannot show its folder, a locked vault's among them, shows no row at all, search or
         // not: nothing of a vault is drawn while it cannot be opened, UI spec 19.3)

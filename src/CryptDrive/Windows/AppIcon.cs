@@ -55,9 +55,14 @@ public static class AppIcon
         ? ExtractIconFile(DevExplorerIconResource, "CryptDrive-dev-explorer.ico")
         : ExtractIconFile(ExplorerIconResource, "CryptDrive-explorer.ico");
 
+    internal static string SandboxIconCacheFolder => Path.Combine(Path.GetTempPath(), "CryptDrive-icons");
+
     private static string ExtractIconFile(string resourceName, string fileName)
     {
-        var folder = IconFolderForTesting ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CryptDrive");
+        var folder = IconFolderForTesting
+            ?? (TrayApplication.IsSandboxMode
+                ? SandboxIconCacheFolder
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CryptDrive"));
         var path = Path.Combine(folder, fileName);
         using var stream = typeof(AppIcon).Assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException($"Embedded icon resource '{resourceName}' is missing.");

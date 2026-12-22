@@ -61,7 +61,6 @@ public sealed partial class NativeVault
 
         /// <summary>The recent forgettings (generation, path), so a resolution can tell whether one of them touched its path.</summary>
         private readonly Queue<(long Generation, string Path)> _forgets = new();
-        private long _oldestForget = long.MaxValue;
         private const int MaxForgets = 512;
 
         /// <summary>
@@ -91,7 +90,7 @@ public sealed partial class NativeVault
                 if (vault.BeforeDirectoryRegistration is { } hook) await hook().ConfigureAwait(false);
                 lock (_gate)
                 {
-                    if (!TouchedSince(generation, path))
+                    if (!TouchedSinceLocked(generation, path))
                     {
                         if (chain is not null)
                             foreach (var (seenPath, id) in found)
@@ -147,11 +146,11 @@ public sealed partial class NativeVault
         }
 
         /// <summary>Whether a forgetting after <paramref name="generation"/> touched <paramref name="path"/> (it, or a directory above it). Under the gate.</summary>
-        private bool TouchedSince(long generation, string path)
+        private bool TouchedSinceLocked(long generation, string path)
         {
             if (_directoryGeneration == generation) return false;
             // (older than what is kept of the forgettings: taken as touched)
-            if (generation < _oldestForget - 1) return true;
+            if (_directoryGeneration - generation > _forgets.Count) return true;
             foreach (var (at, forgotten) in _forgets)
                 if (at > generation && (forgotten.Length == 0 || path == forgotten || path.StartsWith(forgotten + "/", StringComparison.Ordinal))) return true;
             return false;
@@ -186,8 +185,7 @@ public sealed partial class NativeVault
             {
                 var generation = ++_directoryGeneration;
                 _forgets.Enqueue((generation, path));
-                if (_oldestForget == long.MaxValue) _oldestForget = generation;
-                while (_forgets.Count > MaxForgets) _oldestForget = _forgets.Dequeue().Generation + 1;
+                while (_forgets.Count > MaxForgets) _forgets.Dequeue();
                 if (path.Length == 0)
                 {
                     _seen.Clear();

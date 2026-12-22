@@ -460,6 +460,8 @@ public static class NativeUnlock
             // (under the same gate as an unlock's commit: an unlock admitted before never writes its key after this, P0-2b)
             if (forgetRemembered) ForgetRemembered(vault);
         }
+        // Purge after RemoveKey outside Gate so lock order stays acyclic (ActivityLog._gate -> NativeUnlock.Gate).
+        ActivityLog.Shared.Purge(vault.Id);
         Changed?.Invoke(vault.Id);
     }
 
@@ -519,7 +521,11 @@ public static class NativeUnlock
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Some keys remembered on this PC could not be deleted: {Windows.AppLog.Describe(error)}"); }
             }
         }
-        foreach (var id in listed.Select(vault => vault.Id).Concat(ids).Distinct(StringComparer.Ordinal)) Changed?.Invoke(id);
+        foreach (var id in listed.Select(vault => vault.Id).Concat(ids).Distinct(StringComparer.Ordinal))
+        {
+            ActivityLog.Shared.Purge(id);
+            Changed?.Invoke(id);
+        }
     }
 
     /// <summary>

@@ -52,7 +52,7 @@ public static class Loc
     /// <summary><paramref name="ja"/> in the language shown (as written when it is Japanese or not translated yet).</summary>
     public static string T(string ja)
     {
-        var table = _table;
+        var table = Volatile.Read(ref _table);
         return table is not null && table.TryGetValue(ja, out var text) && text.Length > 0 ? text : ja;
     }
 
@@ -91,7 +91,7 @@ public static class Loc
         {
             Setting = setting;
             EffectiveLanguage = language;
-            _table = table;
+            Volatile.Write(ref _table, table);
         }
         Changed?.Invoke();
     }
