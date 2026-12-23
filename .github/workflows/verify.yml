@@ -13,6 +13,12 @@ jobs:
   verify:
     runs-on: windows-latest
     steps:
+      - name: Enable Windows Git long paths for Cryptomator .c9r paths
+        shell: pwsh
+        run: |
+          git config --system core.longpaths true
+          git config --global core.longpaths true
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -56,56 +62,68 @@ jobs:
             if ($ready.Count -eq 0) { throw 'Cyclic import detected in formal/*.lean' }
             foreach ($f in $ready) {
               $outOlean = Join-Path $oleanDir ($f.BaseName + '.olean')
-              & $leanExe -o $outOlean $f.FullName
+              & $leanExe -R $formalDir -o $outOlean $f.FullName
               if ($LASTEXITCODE -ne 0) { throw "Lean compilation failed for $($f.Name)" }
               [void]$compiled.Add($f.BaseName)
             }
           }
 
           $auditLean = Join-Path $oleanDir '__KernelAudit.lean'
-          @'
-          import Lean
-          import VerifyAll
-          open Lean
-
-          private def allowedAxioms : List Name := [`propext, `Quot.sound, `Classical.choice]
-
-          def main : IO Unit := do
-            initSearchPath (← findSysroot)
-            let env ← importModules #[{ module := `VerifyAll }] {}
-            let mut localMods : Array Name := #[]
-            for i in [:env.header.moduleNames.size] do
-              let m := env.header.moduleNames[i]!
-              let s := m.toString
-              if !s.startsWith "Init" && !s.startsWith "Std" && !s.startsWith "Lean" && !s.startsWith "Lake" then
-                localMods := localMods.push m
-            let mut theorems := 0
-            let mut badAxioms : Array String := #[]
-            let mut sorryDecls : Array String := #[]
-            for (name, ci) in env.constants.map₁.toList do
-              if let some modIdx := env.getModuleIdxFor? name then
-                let modName := env.header.moduleNames[modIdx.toNat]!
-                if localMods.contains modName then
-                  if ci.isUnsafe then
-                    throw <| IO.userError s!"Unsafe declaration forbidden: {name}"
-                  match ci with
-                  | .axiomInfo _ =>
-                    if !allowedAxioms.contains name then
-                      badAxioms := badAxioms.push name.toString
-                  | .thmInfo _ =>
-                    theorems := theorems + 1
-                    let (_, st) := (CollectAxioms.collect name).run env |>.run {}
-                    for ax in st.axioms do
-                      if ax == `sorryAx then sorryDecls := sorryDecls.push name.toString
-                      else if !allowedAxioms.contains ax then badAxioms := badAxioms.push s!"{name}->{ax}"
-                  | _ => pure ()
-            if !sorryDecls.isEmpty then
-              throw <| IO.userError s!"Found sorryAx in: {sorryDecls}"
-            if !badAxioms.isEmpty then
-              throw <| IO.userError s!"Found custom axioms: {badAxioms}"
-            IO.println s!"LEAN_KERNEL_AUDIT_PASS modules={localMods.size} theorems={theorems} sorry=0 customAxioms=0"
-          '@ | Set-Content -LiteralPath $auditLean -Encoding UTF8
-          & $leanExe --run $auditLean
+          $auditLines = @(
+            'import Lean'
+            'import VerifyAll'
+            ''
+            'open Lean in'
+            '#eval show Elab.Command.CommandElabM Unit from do'
+            '  let env ← getEnv'
+            '  let isStdMod (m : Name) : Bool :='
+            '    match m.getRoot with'
+            '    | `Init | `Std | `Lean | `Lake => true'
+            '    | _ => false'
+            '  let allowedAxioms : Array Name := #[`propext, `Quot.sound, `Classical.choice]'
+            '  let mut localModIdxs : Array (Nat × Name) := #[]'
+            '  for idx in [:env.header.moduleNames.size] do'
+            '    let modName := env.header.moduleNames[idx]!'
+            '    if !isStdMod modName then'
+            '      localModIdxs := localModIdxs.push (idx, modName)'
+            '  let isCompilerCtorIdxImpl (name : Name) : Bool :='
+            '    match name with'
+            '    | .str (.str parent "ctorIdx") "_impl" =>'
+            '      match env.find? parent with'
+            '      | some (.inductInfo _) => true'
+            '      | _ => false'
+            '    | _ => false'
+            '  let thmCountRef ← IO.mkRef (0 : Nat)'
+            '  let auditConstant (name : Name) (cinfo : ConstantInfo) : Elab.Command.CommandElabM Unit := do'
+            '    if cinfo.isUnsafe && !isCompilerCtorIdxImpl name then'
+            '      throwError s!"FORBIDDEN_DECL:unsafe:{name}"'
+            '    match cinfo with'
+            '    | .axiomInfo _ =>'
+            '      throwError s!"FORBIDDEN_DECL:axiom:{name}"'
+            '    | .thmInfo _ =>'
+            '      let axioms ← collectAxioms name'
+            '      for ax in axioms do'
+            '        if ax == `sorryAx || !allowedAxioms.contains ax then'
+            '          throwError s!"FORBIDDEN_AXIOM:{name}:{axioms.toList}"'
+            '      thmCountRef.modify (· + 1)'
+            '    | .defnInfo _ | .opaqueInfo _ =>'
+            '      if !isCompilerCtorIdxImpl name then'
+            '        let axioms ← collectAxioms name'
+            '        for ax in axioms do'
+            '          if ax == `sorryAx || !allowedAxioms.contains ax then'
+            '            throwError s!"FORBIDDEN_AXIOM:{name}:{axioms.toList}"'
+            '    | _ => pure ()'
+            '  for (idx, _) in localModIdxs do'
+            '    let modData := env.header.moduleData[idx]!'
+            '    for cinfo in modData.constants do'
+            '      auditConstant cinfo.name cinfo'
+            '  let thmCount ← thmCountRef.get'
+            '  if localModIdxs.size < 13 then'
+            '    throwError s!"AUDIT_UNDERFLOW:modules={localModIdxs.size}<13"'
+            '  IO.println s!"LEAN_KERNEL_AUDIT_PASS modules={localModIdxs.size} theorems={thmCount} sorry=0 customAxioms=0"'
+          )
+          [System.IO.File]::WriteAllLines($auditLean, $auditLines, [System.Text.UTF8Encoding]::new($false))
+          & $leanExe $auditLean
           if ($LASTEXITCODE -ne 0) { throw "Lean kernel audit failed ($LASTEXITCODE)" }
 
       - name: Build CryptDrive (Release, 0 warnings)
