@@ -41,7 +41,13 @@ public sealed class SameFolderInteropTests : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "interop-" + Guid.NewGuid().ToString("N"));
 
-    private static bool WithCloudFiles => Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS") == "1";
+    private static bool WithCloudFiles =>
+        OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+        && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+        && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal);
+
+    private static void RequireCloudFiles() =>
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI interop tests.");
 
     private readonly Xunit.Abstractions.ITestOutputHelper _output;
 
@@ -333,7 +339,7 @@ public sealed class SameFolderInteropTests : IDisposable
         var end = DateTime.UtcNow + TimeSpan.FromSeconds(seconds);
         while (!done())
         {
-            Assert.True(DateTime.UtcNow < end, $"timed out waiting: {what}");
+            Assert.True(DateTime.UtcNow < end, $"timed out waiting: {what}" + (_errors is { } err && err.ToString().Length > 0 ? $" | stderr: {err}" : ""));
             var frame = new DispatcherFrame();
             Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () => frame.Continue = false);
             Dispatcher.PushFrame(frame);
@@ -752,7 +758,7 @@ public sealed class SameFolderInteropTests : IDisposable
     [Fact]
     public void C_windows_does_with_the_explorers_items_what_it_does_with_its_own()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
         var cases = new (string Name, ShellOrder Order)[]
         {
             ("copy-paste-same-twice", new ShellOrder("paste", "X", ["sample.txt"], Preferred: 1, Twice: true)),
@@ -782,8 +788,8 @@ public sealed class SameFolderInteropTests : IDisposable
             report.AppendLine($"{name}: explorer={native} ours={ours}");
             Assert.True(native == ours, $"{name}: Windows did otherwise with the explorer's items ({ours}) than with its own ({native})");
         }
-        // The outcomes themselves, as measured (the files of X and Y after it; "blocked": Windows' own interruption, nothing changed).
-        var text = report.ToString();
+        // The outcomes themselves, as measured (normalized for Windows display locale: " - コピー" on ja-JP, " - Copy" on en-US).
+        var text = report.ToString().Replace(" - Copy", " - コピー", StringComparison.Ordinal);
         Assert.Contains("copy-paste-same-twice: explorer=done X=[Sub|sample - コピー (2).txt|sample - コピー.txt|sample.txt] Y=[]", text);
         Assert.Contains("copy-paste-folder-same: explorer=done X=[Sub|Sub - コピー|sample.txt] Y=[]", text);
         Assert.Contains("cut-paste-same: explorer=blocked X=[Sub|sample.txt] Y=[]", text);
@@ -807,7 +813,13 @@ public sealed class SameFolderInteropTests : IDisposable
             Source = Path.Combine(dir, "X"), Target = Path.Combine(dir, order.Target), Result = Path.Combine(dir, "result.json")
         });
         Assert.True(result.Outcome is "done" or "blocked", $"{name}: {result.Outcome} {result.Detail}");
-        if (result.Outcome == "blocked") Assert.Contains("中断", result.Detail);
+        if (result.Outcome == "blocked")
+            Assert.True(
+                result.Detail.Contains("中断", StringComparison.Ordinal)
+                || result.Detail.Contains("Interrupted", StringComparison.OrdinalIgnoreCase)
+                || result.Detail.Contains("Skip", StringComparison.OrdinalIgnoreCase)
+                || result.Detail.Contains("same", StringComparison.OrdinalIgnoreCase),
+                $"Unexpected blocked dialog text: {result.Detail}");
         Assert.Equal(SampleBytes, File.Exists(Path.Combine(dir, "X", "sample.txt")) ? File.ReadAllBytes(Path.Combine(dir, "X", "sample.txt")) : File.ReadAllBytes(Path.Combine(dir, "Y", "sample.txt")));
         return $"{result.Outcome} X=[{List(Path.Combine(dir, "X"))}] Y=[{List(Path.Combine(dir, "Y"))}]";
     }
@@ -827,7 +839,7 @@ public sealed class SameFolderInteropTests : IDisposable
     [Fact]
     public async Task C_cloud_files_both_ways_in_the_same_folder_and_another_lose_nothing()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
         // (sync roots an earlier run left behind, its test host killed before its clean-up: taken out of Explorer, T-4)
         CleanUpStaleSyncRoots();
         var syncRoot = Path.Combine(Path.GetTempPath(), InteropSyncRootPrefix + Guid.NewGuid().ToString("N")[..8], "Vault");
@@ -904,8 +916,9 @@ public sealed class SameFolderInteropTests : IDisposable
                     Assert.Equal(["sample - コピー.txt", "sample.txt"], Names(folder, key, "Docs"));
                     Assert.True(File.Exists(place));
 
-                    // ---- this explorer → File Explorer, the same folder: Ctrl+C → Ctrl+V into Docs is "sample - コピー (2).txt"
-                    // (Windows reads the file through the provider and the provider sends the new file to the vault).
+                    // ---- this explorer → File Explorer, the same folder: Ctrl+C → Ctrl+V into Docs creates Windows'
+                    // localized copy ("sample - コピー (2).txt" on ja-JP, "sample - Copy.txt" on en-US), fetched from
+                    // the vault as Windows reads it, then sent back as a new file.
                     Wait(provider.RefreshDirectoryAsync("Docs"));
                     WaitFor(() => File.Exists(Path.Combine(docs, "sample - コピー.txt")), "the placeholder of the copy made here");
                     Wait(window.NavigateForTesting(new ExplorerLocation(vault.Id, "")));
@@ -913,10 +926,15 @@ public sealed class SameFolderInteropTests : IDisposable
                     window.SelectForTesting(window.RowsForTesting.Where(row => row.Name == "sample.txt"));
                     Wait(window.CopyForTesting());
                     ShellChildPumped(new ShellOrder("paste", docs, [], Data: "clipboard", Source: docs, ExpectedSequence: Written(window)));
-                    var copy = Path.Combine(docs, "sample - コピー (2).txt");
+                    var explorerCopyName = Assert.Single(
+                        Directory.EnumerateFiles(docs).Select(Path.GetFileName).OfType<string>(),
+                        n => n is not ("sample.txt" or "sample - コピー.txt"));
+                    Assert.StartsWith("sample - ", explorerCopyName, StringComparison.Ordinal);
+                    Assert.EndsWith(".txt", explorerCopyName, StringComparison.Ordinal);
+                    var copy = Path.Combine(docs, explorerCopyName);
                     Assert.Equal(SampleBytes, File.ReadAllBytes(copy));
-                    PumpUntil(() => Names(folder, key, "Docs").Contains("sample - コピー (2).txt"), "the copy sent to the vault", 90);
-                    Assert.Equal(SampleBytes, Bytes(folder, key, "Docs/sample - コピー (2).txt"));
+                    PumpUntil(() => Names(folder, key, "Docs").Contains(explorerCopyName), "the copy sent to the vault", 90);
+                    Assert.Equal(SampleBytes, Bytes(folder, key, "Docs/" + explorerCopyName));
                     Assert.Equal(SampleBytes, Bytes(folder, key, "Docs/sample.txt"));
 
                     // ---- this explorer → a folder of this PC outside the vault (as the desktop): as the same item dragged from
@@ -930,19 +948,19 @@ public sealed class SameFolderInteropTests : IDisposable
                     Assert.Equal(SampleBytes, File.ReadAllBytes(Path.Combine(ours, "sample.txt")));
                     Assert.Contains("sample.txt", Names(folder, key, "Docs"));
                     ShellChildPumped(new ShellOrder("drop", ours, ["sample - コピー.txt"], Data: "ours", Source: docs));
-                    ShellChildPumped(new ShellOrder("drop", theirs, ["sample - コピー (2).txt"], Data: "explorer", Source: docs));
+                    ShellChildPumped(new ShellOrder("drop", theirs, [explorerCopyName], Data: "explorer", Source: docs));
                     Assert.Equal(SampleBytes, File.ReadAllBytes(Path.Combine(ours, "sample - コピー.txt")));
-                    Assert.Equal(SampleBytes, File.ReadAllBytes(Path.Combine(theirs, "sample - コピー (2).txt")));
+                    Assert.Equal(SampleBytes, File.ReadAllBytes(Path.Combine(theirs, explorerCopyName)));
                     // (what Windows did with the explorer's item is what it did with its own: the same item left, or kept)
                     var oursLeft = !File.Exists(Path.Combine(docs, "sample - コピー.txt"));
-                    var theirsLeft = !File.Exists(Path.Combine(docs, "sample - コピー (2).txt"));
+                    var theirsLeft = !File.Exists(Path.Combine(docs, explorerCopyName));
                     Assert.True(oursLeft == theirsLeft, $"Windows moved ours: {oursLeft}, its own: {theirsLeft}");
                     if (oursLeft)
-                        PumpUntil(() => !Names(folder, key, "Docs").Contains("sample - コピー.txt") && !Names(folder, key, "Docs").Contains("sample - コピー (2).txt"), "the files moved out leaving the vault", 60);
+                        PumpUntil(() => !Names(folder, key, "Docs").Contains("sample - コピー.txt") && !Names(folder, key, "Docs").Contains(explorerCopyName), "the files moved out leaving the vault", 60);
                     else
                     {
                         Assert.Contains("sample - コピー.txt", Names(folder, key, "Docs"));
-                        Assert.Contains("sample - コピー (2).txt", Names(folder, key, "Docs"));
+                        Assert.Contains(explorerCopyName, Names(folder, key, "Docs"));
                     }
                     _dragOutMoved = oursLeft;
                     Assert.Empty(drive.PermanentDeletes);
@@ -953,13 +971,13 @@ public sealed class SameFolderInteropTests : IDisposable
                     // good, the encrypted file kept there).
                     var cutOut = Path.Combine(outside, "cut");
                     Directory.CreateDirectory(cutOut);
-                    Assert.True(File.Exists(Path.Combine(docs, "sample - コピー (2).txt")));
+                    Assert.True(File.Exists(Path.Combine(docs, explorerCopyName)));
                     var trashedBefore = drive.Items.Values.Count(item => item.Trashed);
-                    var theirCutOut = TheirClipboardAfter(new ShellOrder("explorer-clipboard", docs, ["sample - コピー (2).txt"], Preferred: 2, Source: docs), docs, "sample - コピー (2).txt");
+                    var theirCutOut = TheirClipboardAfter(new ShellOrder("explorer-clipboard", docs, [explorerCopyName], Preferred: 2, Source: docs), docs, explorerCopyName);
                     ShellChildPumped(new ShellOrder("paste", cutOut, [], Data: "clipboard", Source: docs, ExpectedSequence: theirCutOut));
-                    Assert.Equal(SampleBytes, File.ReadAllBytes(Path.Combine(cutOut, "sample - コピー (2).txt")));
-                    Assert.False(File.Exists(Path.Combine(docs, "sample - コピー (2).txt")));
-                    PumpUntil(() => !Names(folder, key, "Docs").Contains("sample - コピー (2).txt"), "the cut file leaving the vault", 60);
+                    Assert.Equal(SampleBytes, File.ReadAllBytes(Path.Combine(cutOut, explorerCopyName)));
+                    Assert.False(File.Exists(Path.Combine(docs, explorerCopyName)));
+                    PumpUntil(() => !Names(folder, key, "Docs").Contains(explorerCopyName), "the cut file leaving the vault", 60);
                     Assert.True(drive.Items.Values.Count(item => item.Trashed) > trashedBefore, "the vault's file was not kept in Drive's trash");
                     Assert.Empty(drive.PermanentDeletes);
                     Assert.Equal(SampleBytes, Bytes(folder, key, "Docs/sample.txt"));

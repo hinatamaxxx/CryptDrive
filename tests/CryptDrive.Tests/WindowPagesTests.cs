@@ -670,9 +670,12 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                 // sheet for the one vault (its name large at the top with its state and "名前を変更する…", where it is one
                 // line each, then two slim cards inside the frame); "閉じる" at the bottom. Deleting is a plain row: only
                 // its button is red. The window is lower than CryptDrive's own.
-                var dialog = window.BuildVaultSettingsWindow(vault.Id)!;
+                var prevDriverInstalled = Windows.DokanUsbDriveProvider.DriverInstalledForTesting.Value;
+                Windows.DokanUsbDriveProvider.DriverInstalledForTesting.Value = true;
+                Window? dialog = null;
                 try
                 {
+                    dialog = window.BuildVaultSettingsWindow(vault.Id)!;
                     Assert.Equal("保管庫の設定 - CryptDrive", dialog.Title);
                     Assert.Equal(CryptDriveWindow.VaultSettingsWidth, dialog.Width);
                     Assert.InRange(dialog.Width, 620, 660);
@@ -811,6 +814,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                 }
                 finally
                 {
+                    Windows.DokanUsbDriveProvider.DriverInstalledForTesting.Value = prevDriverInstalled;
                     window.CloseVaultSettingsForTesting();
                     (AppSettings.Load() with { Vaults = [vault] }).Save();
                 }

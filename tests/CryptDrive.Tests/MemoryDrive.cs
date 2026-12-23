@@ -230,7 +230,8 @@ internal sealed partial class MemoryDrive : HttpMessageHandler
                         session.Received.Write(chunkBytes, 0, chunkBytes.Length);
                         Interlocked.Add(ref ContentBytesSent, chunkBytes.Length);
                     }
-                    if (session.Received.Length < session.Total)
+                    if (range?.Length is { } declaredTotal) session.Total = declaredTotal;
+                    if (session.Total < 0 || session.Received.Length < session.Total)
                     {
                         var more = new HttpResponseMessage((HttpStatusCode)308) { Content = new StringContent("") };
                         if (session.Received.Length > 0) more.Headers.TryAddWithoutValidation("Range", $"bytes=0-{session.Received.Length - 1}");
@@ -270,7 +271,9 @@ internal sealed partial class MemoryDrive : HttpMessageHandler
                         Parent = (string?)metadata["parents"]?[0],
                         Name = (string?)metadata["name"],
                         Modified = ParseModified(metadata),
-                        Total = long.Parse(request.Headers.GetValues("X-Upload-Content-Length").First())
+                        Total = request.Headers.TryGetValues("X-Upload-Content-Length", out var totalValues)
+                            ? long.Parse(totalValues.First())
+                            : -1
                     };
                     var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("") };
                     response.Headers.Location = new Uri($"https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id={id}");

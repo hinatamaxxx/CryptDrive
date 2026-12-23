@@ -6372,5 +6372,104 @@ public sealed class WindowSizingTests
             }
         });
     }
+
+    [Fact]
+    public async Task TrayApplication_WmEndSession_and_WmQueryEndSession_guard_transfers_and_clean_opened_files()
+    {
+        // 1. Verify ShellIcons lookup & VaultCloudStatus scoped state transitions (ledger-covered UI/Upload helpers).
+        Assert.False(string.IsNullOrWhiteSpace(ShellIcons.TypeName("report.txt", isDirectory: false)));
+        Assert.False(string.IsNullOrWhiteSpace(ShellIcons.TypeName("Docs", isDirectory: true)));
+        var statusVault = new VaultProfile { Id = "v-status-" + Guid.NewGuid().ToString("N")[..8], Name = "S", EncryptedFolder = "gdrive:folder-1" };
+        try
+        {
+            Assert.Equal(VaultCloudPresence.Unknown, VaultCloudStatus.For(statusVault, "acc-1"));
+            VaultCloudStatus.Set(statusVault, "acc-1", VaultCloudPresence.InTrash);
+            Assert.Equal(VaultCloudPresence.InTrash, VaultCloudStatus.For(statusVault, "acc-1"));
+            Assert.Equal(VaultCloudPresence.Unknown, VaultCloudStatus.For(statusVault, "acc-2"));
+            Assert.True(VaultCloudStatus.NeedsProbe(statusVault, "acc-2", TimeSpan.FromMinutes(1)));
+            VaultCloudStatus.Clear(statusVault.Id);
+            Assert.Equal(VaultCloudPresence.Unknown, VaultCloudStatus.For(statusVault, "acc-1"));
+        }
+        finally { VaultCloudStatus.Clear(statusVault.Id); }
+
+        // 2. Extract a real decrypted temporary file via OpenedFiles and verify WM_QUERYENDSESSION / WM_ENDSESSION message handling.
+        var tempRoot = Directory.CreateDirectory(Path.Combine(TestIsolation.Root, "wm-endsession-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        try
+        {
+            var created = Crypto.CryptomatorVaultCreator.Create(Path.Combine(tempRoot, "vault"), "password");
+            var key = Crypto.VaultKeys.UnlockWithPassword(created.Folder, "password");
+            using var vault = new Vault.NativeVault(created.Folder, key);
+            await vault.WriteAsync("secret.txt", new MemoryStream("session-secret"u8.ToArray()));
+            await using var vfs = new NativeVaultFileSystem("v-wm", "WM", vault);
+            var item = (await vfs.FindAsync("secret.txt"))!;
+
+            var extractedPath = await OpenedFiles.ExtractAsync(vfs, item, "wm-owner");
+            Assert.True(File.Exists(extractedPath));
+
+            var hasTransfers = true;
+            var isExiting = false;
+            var endSessionCalls = 0;
+            var restartCloseCalls = 0;
+            var createdReasons = new List<(IntPtr Hwnd, string Reason)>();
+            var destroyedReasons = new List<IntPtr>();
+            var fakeHwnd = new IntPtr(0x1234);
+
+            using var guard = new Windows.TransferShutdownGuard(
+                () => hasTransfers,
+                () => isExiting,
+                () => [fakeHwnd],
+                onEndSession: () =>
+                {
+                    Interlocked.Increment(ref endSessionCalls);
+                    isExiting = true;
+                    OpenedFiles.CleanUp();
+                },
+                createReason: (h, r) => { createdReasons.Add((h, r)); return true; },
+                destroyReason: h => { destroyedReasons.Add(h); return true; },
+                isApplyingUpdate: () => false,
+                onCloseAppRestart: () => Interlocked.Increment(ref restartCloseCalls));
+
+            // WM_QUERYENDSESSION (0x0011) with active transfer -> blocks shutdown, does NOT run EndSession or wipe opened files.
+            var handled = false;
+            var res = guard.HandleWindowMessage(fakeHwnd, Windows.TransferShutdownGuard.WmQueryEndSession, IntPtr.Zero, IntPtr.Zero, ref handled);
+            Assert.True(handled);
+            Assert.Equal(IntPtr.Zero, res);
+            Assert.True(guard.IsBlocking);
+            Assert.Equal(0, endSessionCalls);
+            Assert.True(File.Exists(extractedPath));
+
+            // WM_ENDSESSION (0x0016) with wParam == 0 (user clicked Cancel) -> keeps block reason & opened file intact.
+            handled = false;
+            guard.HandleWindowMessage(fakeHwnd, Windows.TransferShutdownGuard.WmEndSession, IntPtr.Zero, IntPtr.Zero, ref handled);
+            Assert.Equal(0, endSessionCalls);
+            Assert.True(File.Exists(extractedPath));
+
+            // WM_ENDSESSION (0x0016) with wParam != 0 and ENDSESSION_CLOSEAPP -> releases block, invokes EndSession, cleans opened decrypted temp file, and requests restart close.
+            guard.HandleWindowMessage(fakeHwnd, Windows.TransferShutdownGuard.WmEndSession, new IntPtr(1), new IntPtr(Windows.TransferShutdownGuard.EndSessionCloseApp), ref handled);
+            Assert.Equal(1, endSessionCalls);
+            Assert.Equal(1, restartCloseCalls);
+            Assert.False(guard.IsBlocking);
+            Assert.Contains(fakeHwnd, destroyedReasons);
+            Assert.False(File.Exists(extractedPath), "WM_ENDSESSION must wipe opened decrypted temp copies.");
+
+            // WM_QUERYENDSESSION with ENDSESSION_CRITICAL also cleans up immediately.
+            var criticalPath = await OpenedFiles.ExtractAsync(vfs, item, "wm-critical");
+            Assert.True(File.Exists(criticalPath));
+            var criticalEnded = 0;
+            using var criticalGuard = new Windows.TransferShutdownGuard(
+                () => true, () => false, () => [fakeHwnd],
+                onEndSession: () => { Interlocked.Increment(ref criticalEnded); OpenedFiles.CleanUp(); },
+                createReason: (_, _) => true, destroyReason: _ => true);
+            handled = false;
+            criticalGuard.HandleWindowMessage(fakeHwnd, Windows.TransferShutdownGuard.WmQueryEndSession, IntPtr.Zero, new IntPtr(Windows.TransferShutdownGuard.EndSessionCritical), ref handled);
+            Assert.Equal(1, criticalEnded);
+            Assert.False(File.Exists(criticalPath));
+        }
+        finally
+        {
+            OpenedFiles.CleanUp();
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
 }
 }

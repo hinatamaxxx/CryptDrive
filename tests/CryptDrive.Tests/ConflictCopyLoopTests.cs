@@ -50,6 +50,19 @@ public sealed class ConflictCopyLoopTests : IDisposable
         && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
         && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal);
 
+    private static void RequireCloudFiles() =>
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests (set CRYPTDRIVE_CLOUD_FILES_TESTS != 0).");
+
+    private sealed class CapturedStderr : IDisposable
+    {
+        private readonly TextWriter _previous = Console.Error;
+        private readonly StringWriter _buffer = new();
+        public CapturedStderr() => Console.SetError(TextWriter.Synchronized(_buffer));
+        public string Text => _buffer.ToString().Trim();
+        public string WithMessage(string message) => Text.Length == 0 ? message : $"{message} | stderr: {Text}";
+        public void Dispose() => Console.SetError(_previous);
+    }
+
     private static string Sha256Of(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
     // ================================================================= a link is never sent (S3-6)
@@ -642,7 +655,8 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [Fact]
     public void Cloud_files_a_file_with_content_of_its_own_takes_the_vaults_version()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
+        using var stderr = new CapturedStderr();
         using var syncRoot = new ConnectedSyncRoot("CryptDrive take-vault test");
         foreach (var (name, convertFirst, size) in new[] { ("converted.bin", true, 24 << 20), ("plain.bin", false, (3 << 20) + 17) })
         {
@@ -654,8 +668,8 @@ public sealed class ConflictCopyLoopTests : IDisposable
                 Assert.False(CloudFilesProvider.IsInSyncPlaceholder(file));
             }
             var id = IdOf(file);
-            Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(file, Entry(name), new LocalEvidence(LocalKind.Content, sha, id)), name);
-            Assert.True(CloudFilesProvider.IsInSyncPlaceholder(file), name);
+            Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(file, Entry(name), new LocalEvidence(LocalKind.Content, sha, id)), stderr.WithMessage(name));
+            Assert.True(CloudFilesProvider.IsInSyncPlaceholder(file), stderr.WithMessage(name));
             Assert.NotEqual(0, (int)(File.GetAttributes(file) & RecallOnDataAccess));
             Assert.Equal(1234, new FileInfo(file).Length);
             Assert.Equal(id, IdOf(file));
@@ -676,8 +690,8 @@ public sealed class ConflictCopyLoopTests : IDisposable
         var openId = IdOf(open);
         using (new FileStream(open, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             Assert.False(CloudFilesProvider.UpdatePlaceholderFromRemote(open, Entry("open.bin"), new LocalEvidence(LocalKind.Content, openSha, openId)));
-        Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(open, Entry("open.bin"), new LocalEvidence(LocalKind.Content, openSha, openId)));
-        Assert.True(CloudFilesProvider.IsInSyncPlaceholder(open));
+        Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(open, Entry("open.bin"), new LocalEvidence(LocalKind.Content, openSha, openId)), stderr.WithMessage("open.bin after close"));
+        Assert.True(CloudFilesProvider.IsInSyncPlaceholder(open), stderr.WithMessage("open.bin in-sync"));
 
         static VaultEntry Entry(string name) => new(name, false, 1234, DateTimeOffset.UtcNow.AddDays(-1), "r2", "o2");
     }
@@ -692,7 +706,7 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [Fact]
     public async Task Cloud_files_a_large_kept_file_without_its_note_holding_the_vaults_bytes_is_bound_and_never_copied()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
         var syncRoot = SyncRootPath();
         var bytes = RandomNumberGenerator.GetBytes((2 << 20) + 5);
         var vault = new MemoryVault();
@@ -737,7 +751,8 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [Fact]
     public async Task Cloud_files_a_large_file_without_an_ancestor_holding_other_bytes_is_copied_once_after_its_background_check()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
+        using var stderr = new CapturedStderr();
         var syncRoot = SyncRootPath();
         var mine = RandomNumberGenerator.GetBytes((2 << 20) + 5);
         var vault = new MemoryVault();
@@ -750,7 +765,7 @@ public sealed class ConflictCopyLoopTests : IDisposable
             using var provider = Provider(syncRoot, vault, "vault-loop-other");
             provider.Start();
             await WaitUntilAsync(() => CloudFilesProvider.IsInSyncPlaceholder(path), () => provider.UploadWhenReadyAsync(path));
-            Assert.True(CloudFilesProvider.IsInSyncPlaceholder(path), "the file never gave way to the vault's version");
+            Assert.True(CloudFilesProvider.IsInSyncPlaceholder(path), stderr.WithMessage("the file never gave way to the vault's version"));
             var copy = Assert.Single(vault.Puts);
             Assert.StartsWith("video (", copy, StringComparison.Ordinal);
             Assert.EndsWith(").bin", copy, StringComparison.Ordinal);
@@ -764,9 +779,9 @@ public sealed class ConflictCopyLoopTests : IDisposable
             // Looked at again and again: nothing more is sent.
             for (var round = 0; round < 3; round++) await provider.UploadWhenReadyAsync(path);
             await Task.Delay(1500);
-            Assert.Equal([copy], vault.Puts.ToArray());
+            Assert.True(vault.Puts.ToArray().SequenceEqual([copy]), stderr.WithMessage($"unexpected puts: [{string.Join(", ", vault.Puts)}]"));
             await provider.ApplyRemoteEntryAsync("video.bin", entry);
-            Assert.False(provider.IsDirty(path));
+            Assert.False(provider.IsDirty(path), stderr.WithMessage("still dirty"));
         }
         finally { CleanUp(syncRoot); }
     }
@@ -781,7 +796,7 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [Fact]
     public async Task Cloud_files_an_out_of_sync_placeholder_with_its_data_and_no_ancestor_is_bound_without_a_send()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
         const string vaultId = "vault-not-in-sync";
         var syncRoot = SyncRootPath();
         var bytes = RandomNumberGenerator.GetBytes((2 << 20) + 5);
@@ -864,7 +879,7 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [Fact]
     public async Task Cloud_files_a_lock_before_a_kept_file_was_checked_keeps_it_the_vaults()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
         const string vaultId = "vault-note";
         var syncRoot = SyncRootPath();
         var bytes = RandomNumberGenerator.GetBytes((2 << 20) + 9);
@@ -921,16 +936,17 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [Fact]
     public void Cloud_files_a_pinned_or_read_only_file_takes_the_vaults_version_at_the_first_try()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
+        using var stderr = new CapturedStderr();
         using var syncRoot = new ConnectedSyncRoot("CryptDrive pinned test");
         var (pinned, pinnedSha) = syncRoot.Write("pinned.bin", (2 << 20) + 3);
         File.SetAttributes(pinned, File.GetAttributes(pinned) | Pinned);
         Assert.NotEqual(0, (int)(File.GetAttributes(pinned) & Pinned));
         Assert.Equal(0, (int)(File.GetAttributes(pinned) & FileAttributes.ReparsePoint));
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(pinned, Entry("pinned.bin"), new LocalEvidence(LocalKind.Content, pinnedSha, IdOf(pinned))));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"the update waited {watch.Elapsed} (its data fetched within it)");
-        Assert.True(CloudFilesProvider.IsInSyncPlaceholder(pinned));
+        Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(pinned, Entry("pinned.bin"), new LocalEvidence(LocalKind.Content, pinnedSha, IdOf(pinned))), stderr.WithMessage("pinned.bin"));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), stderr.WithMessage($"the update waited {watch.Elapsed} (its data fetched within it)"));
+        Assert.True(CloudFilesProvider.IsInSyncPlaceholder(pinned), stderr.WithMessage("pinned.bin in-sync"));
         Assert.NotEqual(0, (int)(File.GetAttributes(pinned) & Pinned));
         Assert.NotEqual(0, (int)(File.GetAttributes(pinned) & RecallOnDataAccess));
 
@@ -940,14 +956,14 @@ public sealed class ConflictCopyLoopTests : IDisposable
             var (readOnly, sha) = syncRoot.Write(name, 1 << 20);
             if (convertFirst) CloudFilesProvider.ConvertToPlaceholderOutOfSync(readOnly, name);
             File.SetAttributes(readOnly, File.GetAttributes(readOnly) | FileAttributes.ReadOnly);
-            Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(readOnly, Entry(name), new LocalEvidence(LocalKind.Content, sha, IdOf(readOnly))), name);
-            Assert.True(CloudFilesProvider.IsInSyncPlaceholder(readOnly), name);
+            Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(readOnly, Entry(name), new LocalEvidence(LocalKind.Content, sha, IdOf(readOnly))), stderr.WithMessage(name));
+            Assert.True(CloudFilesProvider.IsInSyncPlaceholder(readOnly), stderr.WithMessage(name));
             Assert.NotEqual(0, (int)(File.GetAttributes(readOnly) & RecallOnDataAccess));
             Assert.NotEqual(0, (int)(File.GetAttributes(readOnly) & FileAttributes.ReadOnly));
         }
         // A read-only placeholder in sync without its data takes a newer version too (Windows checks it is still in sync).
         var cloudOnly = Path.Combine(syncRoot.Root, "read-only.bin");
-        Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(cloudOnly, Entry("read-only.bin") with { PlaintextSize = 4321, Revision = "r3" }, new LocalEvidence(LocalKind.NoData, null, IdOf(cloudOnly))));
+        Assert.True(CloudFilesProvider.UpdatePlaceholderFromRemote(cloudOnly, Entry("read-only.bin") with { PlaintextSize = 4321, Revision = "r3" }, new LocalEvidence(LocalKind.NoData, null, IdOf(cloudOnly))), stderr.WithMessage("read-only.bin cloudOnly"));
         Assert.True(CloudFilesProvider.IsInSyncPlaceholder(cloudOnly));
         Assert.Equal(4321, new FileInfo(cloudOnly).Length);
         Assert.NotEqual(0, (int)(File.GetAttributes(cloudOnly) & FileAttributes.ReadOnly));
@@ -967,7 +983,7 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [InlineData(PlaceholderCompatibility.Expose)]
     public async Task Cloud_files_the_kept_files_are_noted_before_the_folder_is_disconnected(sbyte seen)
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
         var vaultId = "vault-h1-" + seen;
         var syncRoot = SyncRootPath();
         var bytes = RandomNumberGenerator.GetBytes((2 << 20) + 5);
@@ -1015,7 +1031,7 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [Fact]
     public async Task Cloud_files_placeholders_are_seen_as_they_are_once_the_folder_is_disconnected()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
         const string vaultId = "vault-expose";
         var syncRoot = SyncRootPath();
         var vault = new MemoryVault();
@@ -1052,7 +1068,8 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [InlineData(PlaceholderCompatibility.Expose)]
     public async Task Cloud_files_a_pinned_kept_file_changed_elsewhere_while_locked_is_never_sent_as_a_copy(sbyte seen)
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
+        using var stderr = new CapturedStderr();
         var vaultId = "vault-h2-" + seen;
         var syncRoot = SyncRootPath();
         var v1 = RandomNumberGenerator.GetBytes((2 << 20) + 5);
@@ -1068,7 +1085,7 @@ public sealed class ConflictCopyLoopTests : IDisposable
             {
                 provider.Start();
                 await WaitUntilAsync(() => CloudFilesProvider.IsInSyncPlaceholder(path));
-                Assert.True(CloudFilesProvider.IsInSyncPlaceholder(path), "the file was never sent and marked in sync");
+                Assert.True(CloudFilesProvider.IsInSyncPlaceholder(path), stderr.WithMessage("the file was never sent and marked in sync"));
                 provider.Pin("video.bin");
                 await Task.Delay(1000);
             }
@@ -1081,12 +1098,16 @@ public sealed class ConflictCopyLoopTests : IDisposable
             using (var provider = Provider(syncRoot, vault, vaultId))
             {
                 provider.Start();
-                await WaitUntilAsync(() => provider.SyncState.GetBaseline("video.bin")?.RemoteRevision == newer.Revision && CloudFilesProvider.IsInSyncPlaceholder(path)
-                    && (File.GetAttributes(path) & RecallOnDataAccess) == 0, timeout: TimeSpan.FromSeconds(60));
+                await WaitUntilAsync(
+                    () => provider.SyncState.GetBaseline("video.bin")?.RemoteRevision == newer.Revision
+                        && CloudFilesProvider.IsInSyncPlaceholder(path)
+                        && (File.GetAttributes(path) & RecallOnDataAccess) == 0,
+                    () => provider.RefreshDirectoryAsync(""),
+                    timeout: TimeSpan.FromSeconds(60));
                 await Task.Delay(1500);
-                Assert.Equal(sent, vault.Puts.Count);
-                Assert.Equal(newer.Revision, provider.SyncState.GetBaseline("video.bin")?.RemoteRevision);
-                Assert.True(CloudFilesProvider.IsInSyncPlaceholder(path));
+                Assert.True(sent == vault.Puts.Count, stderr.WithMessage($"expected {sent} puts, got {vault.Puts.Count} ([{string.Join(", ", vault.Puts)}])"));
+                Assert.True(newer.Revision == provider.SyncState.GetBaseline("video.bin")?.RemoteRevision, stderr.WithMessage($"expected rev {newer.Revision}, got {provider.SyncState.GetBaseline("video.bin")?.RemoteRevision}"));
+                Assert.True(CloudFilesProvider.IsInSyncPlaceholder(path), stderr.WithMessage("not in sync"));
                 Assert.Equal(v2.Length, new FileInfo(path).Length);
                 Assert.NotEqual(0, (int)(File.GetAttributes(path) & Pinned));
                 Assert.Equal(0, (int)(File.GetAttributes(path) & RecallOnDataAccess));
@@ -1108,7 +1129,7 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [Fact]
     public async Task Cloud_files_a_file_held_open_for_writing_is_sent_once()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
         foreach (var conflict in new[] { false, true })
         {
             var vaultId = conflict ? "vault-held-conflict" : "vault-held";
@@ -1150,7 +1171,7 @@ public sealed class ConflictCopyLoopTests : IDisposable
     [Fact]
     public void Cloud_files_only_a_placeholder_in_sync_on_its_own_handle_makes_a_deletion_receipt()
     {
-        if (!WithCloudFiles) return;
+        RequireCloudFiles();
         using var syncRoot = new ConnectedSyncRoot("CryptDrive deletion receipt test");
         var (file, sha) = syncRoot.Write("report.bin", 200_000);
         Assert.Equal(CloudFilesProvider.MarkOutcome.Marked, CloudFilesProvider.TryMarkInSync(file, "report.bin", 200_000, Convert.FromHexString(sha), null, convertToPlaceholder: true, out _));

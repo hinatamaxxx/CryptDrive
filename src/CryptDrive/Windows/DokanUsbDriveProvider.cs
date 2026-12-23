@@ -2533,6 +2533,13 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             or UnauthorizedAccessException
             or Google.DriveApiException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized };
 
+    private static bool IsRemoteMissingSaveError(Exception error) =>
+        error is StorageItemGoneException
+            or DirectoryNotFoundException
+            or FileNotFoundException
+            or DirectoryReplacedException
+            or Google.DriveApiException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone };
+
     private bool IsPendingTargetBusy(string vaultPath)
     {
         if (vaultPath.Length == 0) return false;
@@ -2684,9 +2691,9 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             return;
         }
 
-        if (error is StorageConflictException or StorageFileChangedException or StorageItemGoneException or DirectoryNotFoundException or DirectoryReplacedException)
+        if (error is StorageConflictException or StorageFileChangedException || IsRemoteMissingSaveError(error))
         {
-            var parentGone = error is StorageItemGoneException or DirectoryNotFoundException or DirectoryReplacedException;
+            var parentGone = IsRemoteMissingSaveError(error);
             if (!TryEnqueuePendingSave(vaultPath, plaintext, sha256, expectedEntry, modifiedUtc, conflictCopyOnly: parentGone, lastError: error, failureNotified: false, out _, expectedParentObjectId))
             {
                 CryptographicOperations.ZeroMemory(plaintext);
@@ -2739,6 +2746,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         var (parent, fileName) = SplitParent(pending.VaultPath);
         if (fileName.Length == 0) return false;
 
+        var fallbackToRoot = false;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             string? assignedPath;
@@ -2794,7 +2802,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                             existingAtAssigned = await _vault.CurrentFileAsync(assignedPath, ct).ConfigureAwait(false);
                         }
                     }
-                    catch (Exception missingErr) when (missingErr is DirectoryNotFoundException or StorageItemGoneException)
+                    catch (Exception missingErr) when (IsRemoteMissingSaveError(missingErr))
                     {
                         assignedParentGone = true;
                     }
@@ -2835,7 +2843,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             {
                 lock (_pendingSavesLock)
                     forceRootForReplacedParent = pending.LastError is DirectoryReplacedException;
-                var saveParent = forceRootForReplacedParent ? "" : parent;
+                var saveParent = forceRootForReplacedParent || fallbackToRoot ? "" : parent;
                 IReadOnlyList<VaultEntry> siblings;
                 try
                 {
@@ -2847,7 +2855,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         siblings = await _vault.ListChildrenNowAsync("", ct).ConfigureAwait(false);
                     }
                 }
-                catch (Exception ex) when (ex is DirectoryNotFoundException or FileNotFoundException or StorageItemGoneException)
+                catch (Exception ex) when (IsRemoteMissingSaveError(ex))
                 {
                     saveParent = "";
                     siblings = await _vault.ListChildrenNowAsync("", ct).ConfigureAwait(false);
@@ -2888,8 +2896,10 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     continue;
                 throw;
             }
-            catch (Exception goneEx) when (goneEx is StorageItemGoneException or DirectoryNotFoundException or DirectoryReplacedException)
+            catch (Exception goneEx) when (IsRemoteMissingSaveError(goneEx))
             {
+                if (SplitParent(conflictPath).Parent.Length > 0)
+                    fallbackToRoot = true;
                 lock (_pendingSavesLock)
                 {
                     if (goneEx is DirectoryReplacedException || pending.LastError is not DirectoryReplacedException)
@@ -3083,7 +3093,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                                     conflictOnly = true;
                                 }
                             }
-                            catch (Exception missingErr) when (missingErr is StorageItemGoneException or DirectoryNotFoundException or FileNotFoundException)
+                            catch (Exception missingErr) when (IsRemoteMissingSaveError(missingErr))
                             {
                                 conflictOnly = true;
                             }
@@ -3096,7 +3106,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                             {
                                 remote = await _vault.CurrentFileAsync(pending.VaultPath, ct).ConfigureAwait(false);
                             }
-                            catch (Exception missingErr) when (missingErr is StorageItemGoneException or DirectoryNotFoundException)
+                            catch (Exception missingErr) when (IsRemoteMissingSaveError(missingErr))
                             {
                                 conflictOnly = true;
                             }
@@ -3115,7 +3125,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                             // R3-117: Verify whether our edit already landed on the server (e.g. response lost in flight).
                             var matches = false;
                             try { matches = await RemoteMatchesSha256Async(remote, pending.Sha256, ct).ConfigureAwait(false); }
-                            catch (Exception readErr) when (readErr is StorageFileChangedException or StorageConflictException or StorageItemGoneException or DirectoryNotFoundException or FileNotFoundException) { matches = false; }
+                            catch (Exception readErr) when (readErr is StorageFileChangedException or StorageConflictException || IsRemoteMissingSaveError(readErr)) { matches = false; }
 
                             if (!StillPending(pending, ref conflictOnly)) continue;
 
@@ -3140,7 +3150,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                                     if (!await RemoteDirectoryExistsAsync(pendingParent, ct).ConfigureAwait(false))
                                         canOverwriteOriginal = false;
                                 }
-                                catch (Exception missingErr) when (missingErr is StorageItemGoneException or DirectoryNotFoundException or FileNotFoundException)
+                                catch (Exception missingErr) when (IsRemoteMissingSaveError(missingErr))
                                 {
                                     canOverwriteOriginal = false;
                                 }
@@ -3160,7 +3170,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                                         RetirePendingSave(pending);
                                         continue;
                                     }
-                                    catch (Exception conflictErr) when (conflictErr is StorageConflictException or StorageFileChangedException or StorageItemGoneException or DirectoryNotFoundException or DirectoryReplacedException)
+                                    catch (Exception conflictErr) when (conflictErr is StorageConflictException or StorageFileChangedException || IsRemoteMissingSaveError(conflictErr))
                                     {
                                         if (conflictErr is DirectoryReplacedException)
                                         {
@@ -3195,7 +3205,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         pending.LastError ??= error;
                     break;
                 }
-                catch (Exception error) when ((IsTransientSaveError(error, ct) || error is StorageConflictException or StorageFileChangedException or StorageItemGoneException or DirectoryNotFoundException or DirectoryReplacedException) && !Cancellation.IsRequested(error, _stop))
+                catch (Exception error) when ((IsTransientSaveError(error, ct) || error is StorageConflictException or StorageFileChangedException || IsRemoteMissingSaveError(error)) && !Cancellation.IsRequested(error, _stop))
                 {
                     // Transient error or conflict-copy name race persists: keep in RAM queue for the next retry cycle.
                     lock (_pendingSavesLock)

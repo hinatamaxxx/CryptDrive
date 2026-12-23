@@ -757,10 +757,11 @@ public sealed class LockedExplorerFolderTests : IDisposable
     [Fact]
     public async Task LockingAndUnlockingWithWindowsCloudFiles()
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
-            || !File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
-            || string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal))
-            return;
+        Assert.True(
+            OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+            && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+            && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal),
+            "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI lock/unlock tests.");
         var syncRoot = Path.Combine(Path.GetTempPath(), "CryptDriveLockTest-" + Guid.NewGuid().ToString("N")[..8], "Vault");
         LockedExplorerFolder.MarkFolderForTesting = Path.Combine(_root, "marks");
         var vault = new FakeVault();
@@ -2497,11 +2498,18 @@ public sealed class FinalAuditTests : IDisposable
         Assert.True(gate < script.IndexOf("git -C $work -c core.longpaths=true add -A", StringComparison.Ordinal));
         Assert.True(gate < script.IndexOf("git -C $work push origin main", StringComparison.Ordinal));
 
-        if (PrivateRepositoryText(".github", "workflows", "release.yml") is not { } workflow) return;
-        Assert.Contains("workflow_dispatch:", workflow);
-        Assert.DoesNotMatch(new Regex(@"^\s*push\s*:", RegexOptions.Multiline), workflow);
-        Assert.DoesNotMatch(new Regex(@"^\s*tags\s*:", RegexOptions.Multiline), workflow);
-        Assert.Contains("if: github.repository == 'hinatamaxxx/CryptDrive-dev'", workflow);
+        // The repository's .github/workflows must contain ONLY verify.yml (zero release workflows).
+        string? repoRoot = null;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "CryptDrive.slnx"))) { repoRoot = dir.FullName; break; }
+        Assert.NotNull(repoRoot);
+        var workflowsDir = Path.Combine(repoRoot!, ".github", "workflows");
+        Assert.True(Directory.Exists(workflowsDir), $".github/workflows missing at '{workflowsDir}'.");
+        var workflowNames = Directory.GetFiles(workflowsDir, "*", SearchOption.AllDirectories)
+            .Select(p => Path.GetFileName(p)!)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        Assert.Equal(["verify.yml"], workflowNames);
     }
 
     /// <summary>
@@ -9399,6 +9407,188 @@ public sealed class PerformanceHardeningRound2Tests : IDisposable
     }
 
     [Fact]
+    public async Task Opus_A2_pending_RAM_save_hitting_404_NotFound_salvages_bytes_as_conflict_copy_instead_of_discarding()
+    {
+        var (inner, _, _) = CreateLocalVault("opus-a2-404-salvage");
+        await using var backend = new InterceptingBackend(inner);
+        using (var seed = new MemoryStream("remote-v1"u8.ToArray()))
+            await inner.PutFileAsync("report.txt", seed);
+
+        var salvagedPayload = "user-unsaved-edit-must-survive-404"u8.ToArray();
+        var phase = 0; // 0: offline transient, 1: 404 on original PUT during FlushPendingSavesAsync, 2: conflict copy succeeds
+        backend.OnPutVersionEntryAsync = async (path, stream, expected, modified, ct) =>
+        {
+            if (phase == 0)
+                throw new HttpRequestException("Offline during initial Cleanup.");
+            if (phase == 1 && string.Equals(path, "report.txt", StringComparison.Ordinal))
+            {
+                phase = 2;
+                throw new Google.DriveApiException("Not Found", System.Net.HttpStatusCode.NotFound, "notFound");
+            }
+            return await inner.PutVersionEntryAsync(path, stream, expected, modified, ct);
+        };
+
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "OpusA2Salvage", cts.Token);
+
+        var h = new FakeFileInfo();
+        Assert.Equal(DokanResult.AlreadyExists, ops.CreateFile("\\report.txt", DokanFileAccess.GenericWrite, FileShare.None, FileMode.Create, FileOptions.None, FileAttributes.Normal, h));
+        Assert.Equal(DokanResult.Success, ops.WriteFile("\\report.txt", salvagedPayload, out _, 0, h));
+        ops.Cleanup("\\report.txt", h);
+        ops.CloseFile("\\report.txt", h);
+        Assert.Equal(1, ops.PendingSaveCount);
+
+        // FlushPendingSavesAsync hits HTTP 404 NotFound on the original file/revision -> must salvage as conflict copy!
+        phase = 1;
+        await ops.FlushPendingSavesAsync(cts.Token);
+        Assert.Equal(0, ops.PendingSaveCount);
+
+        var children = await inner.ListChildrenNowAsync("");
+        var salvaged = Assert.Single(children, c => c.Path.StartsWith("report (このPCで変更 ", StringComparison.Ordinal));
+        using var savedMs = new MemoryStream();
+        await inner.ReadFileAsync(salvaged.Path, savedMs);
+        Assert.Equal(salvagedPayload, savedMs.ToArray());
+
+        // Direct Cleanup hitting HTTP 404 NotFound also salvages immediately without discarding RAM bytes!
+        var directPayload = "direct-cleanup-404-salvage"u8.ToArray();
+        var direct404Once = true;
+        backend.OnPutVersionEntryAsync = async (path, stream, expected, modified, ct) =>
+        {
+            if (direct404Once && string.Equals(path, "direct.txt", StringComparison.Ordinal))
+            {
+                direct404Once = false;
+                throw new Google.DriveApiException("Upload session expired", System.Net.HttpStatusCode.NotFound, "notFound");
+            }
+            return await inner.PutVersionEntryAsync(path, stream, expected, modified, ct);
+        };
+        var h2 = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile("\\direct.txt", DokanFileAccess.GenericWrite, FileShare.None, FileMode.Create, FileOptions.None, FileAttributes.Normal, h2));
+        Assert.Equal(DokanResult.Success, ops.WriteFile("\\direct.txt", directPayload, out _, 0, h2));
+        ops.Cleanup("\\direct.txt", h2);
+        ops.CloseFile("\\direct.txt", h2);
+        Assert.Equal(0, ops.PendingSaveCount);
+        var directSalvaged = Assert.Single(await inner.ListChildrenNowAsync(""), c => c.Path.StartsWith("direct (このPCで変更 ", StringComparison.Ordinal));
+        using var directMs = new MemoryStream();
+        await inner.ReadFileAsync(directSalvaged.Path, directMs);
+        Assert.Equal(directPayload, directMs.ToArray());
+    }
+
+    [Fact]
+    public async Task Program_RunVaultBridgeAsync_unlock_lock_and_teardown_lifecycle_is_clean()
+    {
+        Assert.True(
+            OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+            && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+            && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal),
+            "Windows Cloud Files API (cldapi.dll) is required to verify RunVaultBridgeAsync.");
+
+        // Verify SyncRootManager WinRT contract constants, StartupRegistration read-only status, and TrayApplication bridge lifecycle predicates.
+        Assert.Equal((2, 4, 1, 0x100), (SyncRootManager.HydrationFull, SyncRootManager.HydrationAutoDehydrationAllowed, SyncRootManager.PopulationFull, SyncRootManager.InSyncFileLastWriteTime));
+        Assert.EndsWith("CryptDrive.lnk", StartupRegistration.LinkPath, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(StartupRegistration.Read(), await StartupRegistration.ReadAsync());
+        var created = CryptomatorVaultCreator.Create(Path.Combine(_root, "bridge-vault"), "password");
+        var key = VaultKeys.UnlockWithPassword(created.Folder, "password");
+        var syncRoot = Path.Combine(Path.GetTempPath(), "CryptDriveBridgeTest-" + Guid.NewGuid().ToString("N")[..8], "Vault");
+        var vault = new VaultProfile { Id = "bridge-" + Guid.NewGuid().ToString("N")[..8], Name = "BridgeTest", EncryptedFolder = created.Folder, ExplorerSync = true, SyncFolder = syncRoot };
+        Assert.False(TrayApplication.LeavesExplorerWhenStopped(vault, shownSinceHidden: false, virtualUsb: false));
+        Assert.True(TrayApplication.LeavesExplorerWhenStopped(vault, shownSinceHidden: true, virtualUsb: false));
+        Assert.False(TrayApplication.LeavesExplorerWhenStopped(vault, shownSinceHidden: true, virtualUsb: true));
+
+        var prevMarks = LockedExplorerFolder.MarkFolderForTesting;
+        LockedExplorerFolder.MarkFolderForTesting = Path.Combine(_root, "bridge-marks");
+        var runBridge = typeof(Program).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+            .Single(m => m.Name.Contains("RunVaultBridgeAsync", StringComparison.Ordinal));
+        var published = new TaskCompletionSource<CloudFilesProvider>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleared = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new CancellationTokenSource();
+        try
+        {
+            NativeUnlock.Unlock(vault, key, remember: false);
+            var bridgeTask = (Task)runBridge.Invoke(null, [vault, false, stop.Token, (Action<CloudFilesProvider?>)(p =>
+            {
+                if (p is not null) published.TrySetResult(p);
+                else if (published.Task.IsCompleted) cleared.TrySetResult(true);
+            })])!;
+
+            var liveProvider = await published.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.NotNull(liveProvider);
+            Assert.True(ShellSyncRootRegistration.IsRegistered(syncRoot));
+
+            // Locking the vault wakes RunVaultBridgeAsync, drains & disconnects CloudFilesProvider, hides sync root, and clears callback.
+            NativeUnlock.Lock(vault);
+            Assert.True(await cleared.Task.WaitAsync(TimeSpan.FromSeconds(20)));
+            var hideDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (ShellSyncRootRegistration.IsRegistered(syncRoot) && DateTime.UtcNow < hideDeadline) await Task.Delay(50);
+            Assert.False(ShellSyncRootRegistration.IsRegistered(syncRoot));
+
+            stop.Cancel();
+            await bridgeTask.WaitAsync(TimeSpan.FromSeconds(15));
+        }
+        finally
+        {
+            stop.Cancel();
+            NativeUnlock.Lock(vault);
+            LockedExplorerFolder.MarkFolderForTesting = prevMarks;
+            try { if (ShellSyncRootRegistration.IsRegistered(syncRoot)) ShellSyncRootRegistration.Unregister(syncRoot); } catch { }
+            try { var parent = Path.GetDirectoryName(syncRoot); if (parent is not null && Directory.Exists(parent)) Directory.Delete(parent, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task CloudFilesProvider_DehydrateFile_dehydrates_hydrated_in_sync_placeholder_to_RecallOnDataAccess()
+    {
+        const FileAttributes recallOnDataAccess = (FileAttributes)0x00400000;
+        Assert.True(
+            OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+            && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+            && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal),
+            "Windows Cloud Files API (cldapi.dll) is required to test DehydrateFile.");
+
+        var syncRoot = Path.Combine(Path.GetTempPath(), "CryptDriveDehydrate-" + Guid.NewGuid().ToString("N")[..8], "Vault");
+        var (backend, _, _) = CreateLocalVault("cfapi-dehydrate");
+        var payload = RandomNumberGenerator.GetBytes(128 * 1024);
+        using (var ms = new MemoryStream(payload))
+            await backend.PutFileAsync("dehydrate-me.bin", ms);
+        var filePath = Path.Combine(syncRoot, "dehydrate-me.bin");
+        try
+        {
+            using var provider = new CloudFilesProvider(syncRoot, backend)
+            {
+                DisplayName = "CryptDrive dehydrate test",
+                VaultId = "vault-dehydrate",
+                BaselineFile = Path.Combine(_root, "dehydrate.baseline")
+            };
+            provider.Start();
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+            while ((!File.Exists(filePath) || (File.GetAttributes(filePath) & recallOnDataAccess) == 0) && DateTime.UtcNow < deadline)
+                await Task.Delay(50);
+            Assert.True(File.Exists(filePath), "Cloud placeholder was not materialized.");
+            Assert.NotEqual(0, (int)(File.GetAttributes(filePath) & recallOnDataAccess));
+
+            // Hydrate placeholder -> local bytes present, RecallOnDataAccess cleared.
+            Assert.True(Wave3RootCauseTests.Hydrate(filePath).Succeeded);
+            var hydratedDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+            while ((File.GetAttributes(filePath) & recallOnDataAccess) != 0 && DateTime.UtcNow < hydratedDeadline)
+                await Task.Delay(50);
+            Assert.Equal(0, (int)(File.GetAttributes(filePath) & recallOnDataAccess));
+            Assert.True(CloudFilesProvider.IsInSyncPlaceholder(filePath));
+            Assert.Equal(payload, File.ReadAllBytes(filePath));
+
+            // "空き領域を増やす" (DehydrateFile) -> dehydrated back to RecallOnDataAccess while staying in-sync with exact logical length.
+            CloudFilesProvider.DehydrateFile(filePath, "dehydrate-me.bin");
+            Assert.NotEqual(0, (int)(File.GetAttributes(filePath) & recallOnDataAccess));
+            Assert.True(CloudFilesProvider.IsInSyncPlaceholder(filePath));
+            Assert.Equal(payload.Length, new FileInfo(filePath).Length);
+        }
+        finally
+        {
+            await backend.DisposeAsync();
+            try { if (ShellSyncRootRegistration.IsRegistered(syncRoot)) ShellSyncRootRegistration.Unregister(syncRoot); } catch { }
+            try { var parent = Path.GetDirectoryName(syncRoot); if (parent is not null && Directory.Exists(parent)) Directory.Delete(parent, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task B9_partial_refresh_round_exceeding_ChangesInterval_queues_out_of_queue_descendants_for_next_round()
     {
         var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "b9-partial-descendants")).FullName;
@@ -10703,7 +10893,7 @@ public sealed class Wave3RootCauseTests : IDisposable
 
         // 2. Real Windows CFAPI end-to-end check: moving an online-only placeholder file AND a non-empty folder containing
         // an online-only placeholder outside sync root hydrates all content and then deletes from vault without resurrection.
-        if (!WithCloudFiles) return;
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
         const string vaultId = "vault-high1-live";
         var syncRoot = SyncRootPath();
         var payload = RandomNumberGenerator.GetBytes(64 * 1024);
@@ -10796,7 +10986,7 @@ public sealed class Wave3RootCauseTests : IDisposable
             if (File.Exists(roFile)) File.SetAttributes(roFile, FileAttributes.Normal);
         }
 
-        if (!WithCloudFiles) return;
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
         const string vaultId = "vault-high2-live";
         var syncRoot = SyncRootPath();
         var liveVault = new Wave3Vault();
@@ -11223,7 +11413,7 @@ public sealed class Wave3RootCauseTests : IDisposable
     [Fact]
     public async Task Cloud_files_a_folder_never_opened_never_ends_the_note_after_a_disconnect()
     {
-        if (!WithCloudFiles) return;
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
         const string vaultId = "vault-w3-n3";
         var syncRoot = SyncRootPath();
         var vault = new Wave3Vault();
@@ -11283,7 +11473,7 @@ public sealed class Wave3RootCauseTests : IDisposable
     [Fact]
     public void Cloud_files_the_note_is_taken_after_the_provider_was_killed()
     {
-        if (!WithCloudFiles) return;
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
         const string vaultId = "vault-w3-kill";
         var syncRoot = SyncRootPath();
         var baselineFile = Path.Combine(_root, vaultId + ".baseline");
@@ -11316,7 +11506,7 @@ public sealed class Wave3RootCauseTests : IDisposable
     [Fact]
     public async Task Cloud_files_the_second_lock_reads_no_kept_file_and_the_deadline_never_holds_up_the_disconnect()
     {
-        if (!WithCloudFiles) return;
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
         const string vaultId = "vault-w3-n2";
         var syncRoot = SyncRootPath();
         var vault = new Wave3Vault();
@@ -11380,7 +11570,7 @@ public sealed class Wave3RootCauseTests : IDisposable
     [Fact]
     public async Task Cloud_files_a_large_kept_file_without_an_ancestor_is_bound_after_its_background_check()
     {
-        if (!WithCloudFiles) return;
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
         const string vaultId = "vault-w3-n1";
         var syncRoot = SyncRootPath();
         var bytes = RandomNumberGenerator.GetBytes((2 << 20) + 5);
@@ -11423,7 +11613,7 @@ public sealed class Wave3RootCauseTests : IDisposable
     [Fact]
     public async Task Cloud_files_a_kept_file_read_elsewhere_at_the_unlock_leaves_no_failure()
     {
-        if (!WithCloudFiles) return;
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
         const string vaultId = "vault-w3-n4";
         var syncRoot = SyncRootPath();
         var bytes = RandomNumberGenerator.GetBytes(1 << 20);
@@ -11461,7 +11651,7 @@ public sealed class Wave3RootCauseTests : IDisposable
     [Fact]
     public async Task Cloud_files_a_placeholder_is_never_filled_from_a_version_of_another_size()
     {
-        if (!WithCloudFiles) return;
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
         const string vaultId = "vault-w3-fetch";
         var syncRoot = SyncRootPath();
         var vault = new Wave3Vault();
@@ -11506,7 +11696,7 @@ public sealed class Wave3RootCauseTests : IDisposable
     [InlineData("inplace")]
     public async Task Cloud_files_a_document_saved_the_ways_programs_save(string how)
     {
-        if (!WithCloudFiles) return;
+        Assert.True(WithCloudFiles, "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
         var vaultId = "vault-w3-save-" + how;
         var syncRoot = SyncRootPath();
         var vault = new Wave3Vault();

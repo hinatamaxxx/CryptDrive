@@ -433,7 +433,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     {
         if (!DokanUsbDriveProvider.IsDriverInstalled)
         {
-            output.WriteLine("dokan2 driver is not installed on this machine; skipping live kernel mount smoke test.");
+            output.WriteLine("[DRIVER_ABSENT_ON_HOST] dokan2 kernel driver is not installed on this machine; skipping live kernel mount smoke test.");
             return;
         }
 

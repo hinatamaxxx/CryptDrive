@@ -38,20 +38,23 @@ public sealed class UiVisualParityFormalTests : IDisposable
         throw new InvalidOperationException("Repository root (CryptDrive.slnx) not found.");
     }
 
-    private static JsonObject? LoadGoldenRoot()
+    private static JsonObject LoadGoldenRoot()
     {
-        var isDevRepo = Directory.Exists(Path.Combine(FindRepoRoot(), "specs"));
-        string? path = Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS") is { Length: > 0 } envPath ? envPath : null;
-        if (path is null)
-            for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-                if (Directory.Exists(Path.Combine(dir.FullName, "ai-factory")))
-                { path = Path.Combine(dir.FullName, "ai-factory", "formal", "golden-vectors.json"); break; }
-        if (path is null)
+        var repoRoot = FindRepoRoot();
+        string path;
+        if (Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS") is { } envPath)
         {
-            if (isDevRepo) Assert.Fail("Dev monorepo (specs/ present) requires ai-factory/formal/golden-vectors.json (Fail-Closed).");
-            return null; // Standalone public snapshot clone without specs/ or ../ai-factory
+            Assert.True(!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath),
+                $"AIFACTORY_GOLDEN_VECTORS is set to '{envPath}', but the file does not exist.");
+            path = envPath;
         }
-        Assert.True(File.Exists(path), $"Lean golden-vectors.json must exist at '{path}'.");
+        else
+        {
+            var bundled = Path.Combine(repoRoot, "formal", "golden-vectors.json");
+            var sibling = Path.GetFullPath(Path.Combine(repoRoot, "..", "ai-factory", "formal", "golden-vectors.json"));
+            path = File.Exists(bundled) ? bundled : File.Exists(sibling) ? sibling : bundled;
+        }
+        Assert.True(File.Exists(path), $"Lean golden-vectors.json must exist at '{path}' (Fail-Closed).");
         var root = Assert.IsType<JsonObject>(JsonNode.Parse(File.ReadAllText(path)));
         Assert.NotNull(root["uiVisualParity"]);
         Assert.NotNull(root["explorerInteraction"]);
@@ -108,7 +111,7 @@ public sealed class UiVisualParityFormalTests : IDisposable
         Google.GoogleAccount.SignedInForTesting.Value = "parity@example.com";
         new AppSettings().Save();
 
-        if (LoadGoldenRoot() is { } root)
+        var root = LoadGoldenRoot();
         {
             var ui = Assert.IsType<JsonObject>(root["uiVisualParity"]);
             var shell = Assert.IsType<JsonObject>(ui["canonicalShell"]);
@@ -277,7 +280,7 @@ public sealed class UiVisualParityFormalTests : IDisposable
     [Fact]
     public void GoldenVectors_explorerInteraction_all_71_vectors_bound_to_real_VaultExplorerWindow_and_ExplorerPane()
     {
-        if (LoadGoldenRoot() is not { } root) return;
+        var root = LoadGoldenRoot();
         var ei = Assert.IsType<JsonObject>(root["explorerInteraction"]);
         Assert.Equal(2, ei["dragThresholdDip"]!.GetValue<int>());
         var stageVectors = Assert.IsType<JsonArray>(ei["bandStageTransitions"]);
@@ -664,6 +667,77 @@ public sealed class UiVisualParityFormalTests : IDisposable
             }
             finally { Dialogs.ShowForTesting = null; main.Close(); }
         });
+    }
+
+    [Fact]
+    public void Public_Lean_AST_Bindings_And_Formal_Mirror_Are_Exact()
+    {
+        var repoRoot = FindRepoRoot();
+        var formalDir = Path.Combine(repoRoot, "formal");
+        Assert.True(Directory.Exists(formalDir), $"Bundled formal/ directory missing at '{formalDir}'.");
+        string[] expectedLean =
+        [
+            "CryptomatorChunkArithmetic.lean", "DokanIntervalAndEpoch.lean", "DokanSafetyContract.lean",
+            "DriveNameCodecAndDeleteSafety.lean", "EmitGoldenVectors.lean", "LicenseAndSisterKeyContract.lean",
+            "ResumableUploadAndSessionSafety.lean", "SyncReplayAndDecisionQuotient.lean",
+            "UiStateQuotientAndAntiBloat.lean", "UiVisualParityAndLayoutContract.lean",
+            "VaultDeleteSafety.lean", "VerifyAll.lean", "VfsStateMinimization.lean"
+        ];
+        var actualLean = Directory.GetFiles(formalDir, "*.lean").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expectedLean, actualLean);
+        Assert.False(File.Exists(Path.Combine(formalDir, "bindings.json")), "Internal bindings.json must not be bundled into formal/.");
+
+        string[] allFormal = [.. expectedLean, "golden-vectors.json", "theorem-statements.json"];
+        foreach (var file in allFormal) Assert.True(File.Exists(Path.Combine(formalDir, file)), $"Missing formal/{file}");
+        var theorems = Assert.IsType<JsonObject>(JsonNode.Parse(File.ReadAllText(Path.Combine(formalDir, "theorem-statements.json"))));
+        Assert.True(Assert.IsType<JsonArray>(theorems["theorems"]).Count >= 200);
+
+        var monorepoFormal = Path.GetFullPath(Path.Combine(repoRoot, "..", "ai-factory", "formal"));
+        if (Directory.Exists(monorepoFormal))
+        {
+            static string Norm(string p) => File.ReadAllText(p).Replace("\r\n", "\n");
+            foreach (var file in allFormal)
+                Assert.Equal(Norm(Path.Combine(monorepoFormal, file)), Norm(Path.Combine(formalDir, file)));
+        }
+
+        // Reflection AST bindings: exact enum members & order, PathMark [Flags] 9 base bits, CryptomatorFormat constants
+        var allTypes = typeof(Crypto.CryptomatorFormat).Assembly.GetTypes();
+        Type FindEnum(string name) => Assert.Single(allTypes, t => t.IsEnum && t.Name == name);
+        (string Name, string[] Members)[] expectedEnums =
+        [
+            ("SaveStage", ["Queued", "Sending", "RetiredWhileSending", "Wiped"]),
+            ("GoogleAccountState", ["Unread", "Active", "NeedsReauth", "SigningOut", "Removed"]),
+            ("AuthFlowStage", ["Idle", "PickingJson", "VerifyingClient", "SigningIn", "SignInRetryable"]),
+            ("StoreUpdateStage", ["Idle", "Checking", "Installing"]),
+            ("SetupPromptStage", ["Eligible", "Shown", "DeferredToDemo"]),
+            ("DriveVaultsStage", ["Idle", "Searching", "Importing"]),
+            ("BandSelectionStage", ["Idle", "ClickPending", "Dragging"])
+        ];
+        foreach (var (name, members) in expectedEnums) Assert.Equal(members, Enum.GetNames(FindEnum(name)));
+
+        var pathMark = FindEnum("PathMark");
+        Assert.NotNull(pathMark.GetCustomAttribute<FlagsAttribute>());
+        var baseBits = Enum.GetValues(pathMark).Cast<object>().Select(Convert.ToUInt64).Where(v => v != 0 && (v & (v - 1)) == 0).Distinct().Count();
+        Assert.Equal(9, baseBits);
+
+        const BindingFlags staticAll = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        var cf = typeof(Crypto.CryptomatorFormat);
+        Assert.Equal(68, (int)cf.GetField("HeaderSize", staticAll)!.GetRawConstantValue()!);
+        Assert.Equal(32768, (int)cf.GetField("ChunkSize", staticAll)!.GetRawConstantValue()!);
+        Assert.Equal(28, (int)cf.GetField("NonceSize", staticAll)!.GetRawConstantValue()! + (int)cf.GetField("TagSize", staticAll)!.GetRawConstantValue()!);
+        Assert.Equal(32796, (int)cf.GetField("SealedChunkSize", staticAll)!.GetRawConstantValue()!);
+
+        // Deleted bloat symbols must never resurrect as fields/properties anywhere in src/CryptDrive
+        HashSet<string> banned =
+        [
+            "IsVaultDirectory", "_reorderBufferedBytes", "_ramWrittenEnd", "_bandAdditive", "_setupWizardOpen",
+            "_vaultSettingsBusy", "_deferredBackgroundRefresh", "_oldestForget", "_createAccountInitialized", "_createVaultNavigatingToAccount"
+        ];
+        const BindingFlags memberAll = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var resurrected = allTypes
+            .SelectMany(t => t.GetFields(memberAll).Select(f => (t.FullName, f.Name)).Concat(t.GetProperties(memberAll).Select(p => (t.FullName, p.Name))))
+            .Where(x => banned.Contains(x.Name)).Select(x => $"{x.FullName}.{x.Name}").ToList();
+        Assert.Empty(resurrected);
     }
 
     private static IEnumerable<DependencyObject> AllLogicalDescendants(DependencyObject root)

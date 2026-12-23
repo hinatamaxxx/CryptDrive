@@ -1468,10 +1468,13 @@ public sealed class ExplorerTests : IDisposable
             var window = NewWindow(vault.Id);
             try
             {
+                window.Width = VaultExplorerWindow.DefaultWidth;
+                window.FitToWidthForTesting(VaultExplorerWindow.DefaultWidth);
                 Wait(window.LoadForTesting());
                 foreach (var path in new[] { "", longName })
                 {
                     Wait(window.NavigateForTesting(new ExplorerLocation(vault.Id, path)));
+                    window.FitToWidthForTesting(VaultExplorerWindow.DefaultWidth);
                     Layout(window);
                     var (box, settings) = window.SearchBoxForTesting;
                     var content = (System.Windows.FrameworkElement)window.Content;

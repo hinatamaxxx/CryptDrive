@@ -1055,6 +1055,7 @@ public sealed class ReadPathTests : IDisposable
     {
         public long Requests, Bytes, Cancelled;
         public TimeSpan Delay;
+        public TaskCompletionSource? RequestEntered;
 
         public string Location => inner.Location;
         public bool IsRemote => true;
@@ -1074,6 +1075,7 @@ public sealed class ReadPathTests : IDisposable
             TestReadSessions.FolderFile(inner.Location, path, expectedRevision, async (offset, destination, token, now) =>
             {
                 Interlocked.Increment(ref Requests);
+                RequestEntered?.TrySetResult();
                 try { if (Delay > TimeSpan.Zero) await Task.Delay(Delay, token); }
                 catch (OperationCanceledException)
                 {
@@ -1336,11 +1338,18 @@ public sealed class ReadPathTests : IDisposable
         await Put(vault, "movie.bin", 16 * M, 40);
         var piece = new byte[M];
         await vault.ReadRangeAsync("movie.bin", 0, piece);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         storage.Delay = TimeSpan.FromSeconds(5);
-        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => vault.ReadRangeAsync("movie.bin", M, piece, cancel.Token));
+        storage.RequestEntered = entered;
+        using var cancel = new CancellationTokenSource();
+        var readTask = vault.ReadRangeAsync("movie.bin", M, piece, cancel.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => readTask);
         Assert.Equal((0, 0L), vault.ReadAheadState());
-        Assert.True(storage.Cancelled >= 1);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (Volatile.Read(ref storage.Cancelled) < 1 && DateTime.UtcNow < deadline) await Task.Delay(10);
+        Assert.True(Volatile.Read(ref storage.Cancelled) >= 1);
     }
 
     /// <summary>Round 9: a 4 KiB read fetched 10–20 MiB. Now it fetches its chunk (two when it straddles them).</summary>
