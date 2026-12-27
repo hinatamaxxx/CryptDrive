@@ -1282,17 +1282,32 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     Assert.False(Google.GoogleAccount.IsSignedIn);
                     var vaults = window.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
                     var texts = All<TextBlock>(vaults).Select(block => block.Text).ToList();
-                    Assert.Contains("クラウド アカウントにログインしていません", texts);
-                    Assert.Contains("保管庫を作成・解錠するには、「アカウント」ページで Google ドライブにログインしてください。", texts);
+                    Assert.Contains("Google ドライブの接続設定が必要です", texts);
+                    Assert.Contains("保管庫を作成・解錠するには、Google ドライブ接続用のキー（JSON・無料）を設定してログインしてください。", texts);
                     Assert.DoesNotContain("Google ドライブを接続", texts);
                     Assert.Empty(All<TextBox>(vaults));
                     Assert.Contains("Google ドライブ（未ログイン）", texts);
                     Assert.Equal("1 個の保管庫", ById<TextBlock>(vaults, "AccountGroupSummary").Text);
                     var open = ById<Button>(vaults, "OpenAccountSettings");
-                    Assert.Equal("アカウント設定を開く", Words(open));
-                    Press(open);
-                    Assert.Equal(CryptDriveWindow.Page.Account, window.CurrentPageForTesting);
-                    Assert.Contains(All<TextBlock>(vaults), block => block.Text == "Google ドライブを接続");
+                    Assert.Equal("接続設定ウィザードを開く…", Words(open));
+                    var prevShow = Dialogs.ShowForTesting;
+                    var openedChoiceView = false;
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        try
+                        {
+                            ById<Grid>(dlg, "GoogleSetupWizardChoiceView");
+                            openedChoiceView = true;
+                        }
+                        finally { dlg.Close(); }
+                    };
+                    try
+                    {
+                        Press(open);
+                    }
+                    finally { Dialogs.ShowForTesting = prevShow; }
+                    Assert.True(openedChoiceView);
+                    Assert.Equal(CryptDriveWindow.Page.Vaults, window.CurrentPageForTesting);
                     Assert.DoesNotContain(All<TextBlock>(vaults), block => System.Windows.Automation.AutomationProperties.GetAutomationId(block) == "ReturnAfterSignIn");
 
                     foreach (var (adder, title) in new[] { (CryptDriveWindow.Page.CreateVault, "新しい保管庫を作成"), (CryptDriveWindow.Page.AddVault, "既存の保管庫を取り込み") })

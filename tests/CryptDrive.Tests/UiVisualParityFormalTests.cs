@@ -645,6 +645,9 @@ public sealed class UiVisualParityFormalTests : IDisposable
                 Dialogs.ShowForTesting = d => AuditDialog(d, "あとで", "購入を復元", "製品版を購入");
                 main.PromptLicenseUpgradeDialog(owner: null, demoReadOnly: true);
 
+                Dialogs.ShowForTesting = d => AuditDialog(d, "キャンセル", "先に接続設定を試す（無料）", "理解して購入へ進む");
+                main.PromptUnconfiguredPurchaseChoice(owner: null);
+
                 Dialogs.ShowForTesting = d => AuditDialog(d, "あとで", "別のキーを設定", "有効にする");
                 main.PromptSisterClientStartupDialog(new Google.GoogleAuth.SisterClientInfo("PlainDrive", Path.Combine(_root, "sister.json"), "id", "secret", "demo-proj"));
 
@@ -663,7 +666,7 @@ public sealed class UiVisualParityFormalTests : IDisposable
                 Dialogs.ShowForTesting = d => AuditDialog(d, "戻って待機する", null, "未送信の変更を破棄してロックする", expectDestructive: true);
                 Dialogs.Confirm(null, "未送信の保存データがあります", "本文", "未送信の変更を破棄してロックする", cancelFirst: true, cancelText: "戻って待機する");
 
-                Assert.Equal(8, audited);
+                Assert.Equal(9, audited);
             }
             finally { Dialogs.ShowForTesting = null; main.Close(); }
         });

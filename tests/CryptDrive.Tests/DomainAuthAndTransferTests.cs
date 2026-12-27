@@ -1249,8 +1249,16 @@ public sealed class SisterClientSharingTests : IDisposable
                     }
                 };
 
+                // First launch opens the main window directly without auto-popping the sister prompt.
                 main.ShowInitialSetupOrMainWindow();
+                Assert.False(sawPrompt);
+                Assert.True(main.IsVisible);
 
+                // Explicit PromptSisterClientStartupDialog still renders cleanly, retries after error, and enables the client.
+                var sister = Assert.IsType<GoogleAuth.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                var outcome = main.PromptSisterClientStartupDialog(sister);
+
+                Assert.Equal(CryptDriveWindow.SisterClientPromptOutcome.Enabled, outcome);
                 Assert.True(sawPrompt);
                 Assert.True(blockedCloseWhileVerifying);
                 Assert.True(sawErrorDialog);
@@ -1322,7 +1330,10 @@ public sealed class SisterClientSharingTests : IDisposable
                     }
                 };
 
-                main.ShowInitialSetupOrMainWindow();
+                var sister = Assert.IsType<GoogleAuth.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                var outcome = main.PromptSisterClientStartupDialog(sister);
+                Assert.Equal(CryptDriveWindow.SisterClientPromptOutcome.ConfigureOther, outcome);
+                main.ShowGoogleSetupWizardDialog(standaloneFirstWindow: false);
 
                 Assert.Equal(["SisterPrompt", "SetupWizard"], sequence);
                 Assert.Equal("sister-other-id.apps.googleusercontent.com", AppSettings.Load().DismissedSisterClientId);
@@ -1407,9 +1418,17 @@ public sealed class SisterClientSharingTests : IDisposable
                     Assert.All(navButtons, b => Assert.True(b.IsEnabled, $"Nav button for {b.Tag} should be enabled"));
                 }
 
-                Assert.Equal(["SisterClientPromptDialog"], firstDialogs);
+                // First launch opens the main window directly with zero upfront popups and all 5 nav tabs unlocked.
+                Assert.Empty(firstDialogs);
                 Assert.True(first.IsVisible);
                 Assert.False(GoogleAuth.HasClient);
+                AssertAllNavButtonsEnabled(first);
+
+                // Explicitly dismissing SisterClientPromptDialog still remembers DismissedSisterClientId.
+                var sisterInfo = Assert.IsType<GoogleAuth.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                var deferOutcome = first.PromptSisterClientStartupDialog(sisterInfo);
+                Assert.Equal(CryptDriveWindow.SisterClientPromptOutcome.Deferred, deferOutcome);
+                Assert.Equal(["SisterClientPromptDialog"], firstDialogs);
                 Assert.Equal("sister-defer-id.apps.googleusercontent.com", AppSettings.Load().DismissedSisterClientId);
                 AssertAllNavButtonsEnabled(first);
 
@@ -1492,8 +1511,8 @@ public sealed class SisterClientSharingTests : IDisposable
                 AssertPageFitsWidth(CryptDriveWindow.Page.Account, 680, "ImportSisterGoogleClientButton", "OpenGoogleSetupWizardButton");
                 if (!isLicensed)
                 {
-                    AssertPageFitsWidth(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth, "OnboardingImportSisterClientButton", "OnboardingOpenSetupWizardButton");
-                    AssertPageFitsWidth(CryptDriveWindow.Page.Vaults, 680, "OnboardingImportSisterClientButton", "OnboardingOpenSetupWizardButton");
+                    AssertPageFitsWidth(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth, "PurchaseLicenseButton", "OnboardingImportSisterClientButton", "OnboardingOpenSetupWizardButton", "RefreshLicenseButton");
+                    AssertPageFitsWidth(CryptDriveWindow.Page.Vaults, 680, "PurchaseLicenseButton", "OnboardingImportSisterClientButton", "OnboardingOpenSetupWizardButton", "RefreshLicenseButton");
                 }
 
                 // 4) 1-click activation from Account page ("ImportSisterGoogleClientButton") or Onboarding bar.
@@ -1740,16 +1759,25 @@ public sealed class SisterClientSharingTests : IDisposable
                     }
                 };
 
-                // 1) Initial licensed launch with client-A -> defer ("あとで" or ×).
+                // 1) Initial licensed launch opens the main window directly with ZERO upfront popups and all 5 tabs enabled.
                 main.ShowInitialSetupOrMainWindow();
-                Assert.Equal(["SisterClientPromptDialog"], shownDialogs);
+                Assert.Empty(shownDialogs);
                 Assert.True(main.IsVisible);
+                Assert.False(main.NeedsInitialSetupFirst);
+                Assert.False(CheckShouldAutoShow(main));
+                AssertAllNavButtonsEnabled(main);
+
+                // Explicit sister prompt dismissal records client-A.
+                var sisterA = Assert.IsType<GoogleAuth.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                var outcomeA = main.PromptSisterClientStartupDialog(sisterA);
+                Assert.Equal(CryptDriveWindow.SisterClientPromptOutcome.Deferred, outcomeA);
+                Assert.Equal(["SisterClientPromptDialog"], shownDialogs);
                 Assert.True(main.IsSisterSetupDeferred);
                 Assert.False(main.NeedsInitialSetupFirst);
                 Assert.False(CheckShouldAutoShow(main));
                 AssertAllNavButtonsEnabled(main);
 
-                // 2) Close (hide) and reopen while sister key is still client-A -> stays deferred, all tabs enabled.
+                // 2) Close (hide) and reopen while sister key is still client-A -> no popup, stays deferred, all tabs enabled.
                 shownDialogs.Clear();
                 main.Close(); // AllowClose == false -> hides window
                 Assert.False(main.IsVisible);
@@ -1763,7 +1791,7 @@ public sealed class SisterClientSharingTests : IDisposable
                 Assert.False(CheckShouldAutoShow(main));
                 AssertAllNavButtonsEnabled(main);
 
-                // 3) Sister app switches to a new client-B -> close (hide) and reopen -> prompt & auto-wizard eligibility MUST recover!
+                // 3) Sister app switches to a new client-B -> IsSisterSetupDeferred clears, while startup still opens the main window directly without auto-popping.
                 WriteFile(
                     $@"{caseName}\PlainDrive\google-client.json",
                     DesktopClientJson("client-B.apps.googleusercontent.com", "secret-B", "plain-B"),
@@ -1772,18 +1800,13 @@ public sealed class SisterClientSharingTests : IDisposable
                 main.Close();
                 Assert.False(main.IsVisible);
                 Assert.False(main.IsSisterSetupDeferred);
-                Assert.True(main.NeedsInitialSetupFirst);
+                Assert.False(main.NeedsInitialSetupFirst);
 
-                // Showing main window directly must report ShouldAutoShowGoogleSetupWizard() == true (not stuck in DeferredToDemo).
-                main.Show();
-                Assert.True(CheckShouldAutoShow(main), "Licensed window must remain eligible for auto setup prompt after sister client changes.");
-
-                // Closing and invoking ShowInitialSetupOrMainWindow() re-prompts for client-B.
-                main.Close();
-                shownDialogs.Clear();
                 main.ShowInitialSetupOrMainWindow();
-                Assert.Equal(["SisterClientPromptDialog"], shownDialogs);
-                Assert.Equal("client-B.apps.googleusercontent.com", AppSettings.Load().DismissedSisterClientId);
+                Assert.Empty(shownDialogs);
+                Assert.True(main.IsVisible);
+                Assert.False(CheckShouldAutoShow(main));
+                AssertAllNavButtonsEnabled(main);
             }
             finally
             {

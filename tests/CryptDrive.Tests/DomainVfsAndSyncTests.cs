@@ -12064,6 +12064,9 @@ internal static class Wave3Child
                 if (DateTime.UtcNow > until) throw new Xunit.Sdk.XunitException("The provider's process was not ready in time.");
                 Thread.Sleep(50);
             }
+            // Populate the sync root from outside the provider process (as Explorer does before opening video.bin)
+            // so the root folder clears on-demand population while "sub" remains unopened, avoiding a race with Shell.
+            _ = Directory.GetFileSystemEntries(order.Path);
         }
         finally
         {

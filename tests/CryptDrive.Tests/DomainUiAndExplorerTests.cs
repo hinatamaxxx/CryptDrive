@@ -2805,9 +2805,30 @@ public sealed class ExplorerParityAndUxTests : IDisposable
                 GoogleAuth.ClientFileForTesting.Value = missingClientFile;
                 Assert.False(GoogleAuth.HasClient);
                 var vaultsWithoutKey = win.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                var promptWithoutKey = FindByAutomationId<Border>(vaultsWithoutKey, "SignedOutPrompt");
+                Assert.NotNull(promptWithoutKey);
+                Assert.Contains(Loc.T("Google ドライブの接続設定が必要です"), Texts(promptWithoutKey!));
                 var btnWithoutKey = FindByAutomationId<Button>(vaultsWithoutKey, "OpenAccountSettings");
                 Assert.NotNull(btnWithoutKey);
-                Assert.Contains(Loc.T("アカウント設定を開く"), Texts(btnWithoutKey!));
+                Assert.Contains(Loc.T("接続設定ウィザードを開く…"), Texts(btnWithoutKey!));
+                var prevShow = Dialogs.ShowForTesting;
+                var openedChoiceView = false;
+                Dialogs.ShowForTesting = dlg =>
+                {
+                    try
+                    {
+                        Assert.NotNull(FindByAutomationId<Grid>(dlg, "GoogleSetupWizardChoiceView"));
+                        openedChoiceView = true;
+                    }
+                    finally { dlg.Close(); }
+                };
+                try
+                {
+                    btnWithoutKey!.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                }
+                finally { Dialogs.ShowForTesting = prevShow; }
+                Assert.True(openedChoiceView);
+                Assert.Equal(CryptDriveWindow.Page.Vaults, win.CurrentPageForTesting);
             }
             finally { win.Close(); }
         });
