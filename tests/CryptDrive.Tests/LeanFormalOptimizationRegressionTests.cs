@@ -20,6 +20,7 @@ using DokanFileAccess = DokanNet.FileAccess;
 namespace CryptDrive.Tests;
 
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z1_MathAndCodec")]
 public sealed class LeanFormalOptimizationRegressionTests : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "lean-opt-" + Guid.NewGuid().ToString("N"));
@@ -593,29 +594,7 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
         }
     }
 
-    private static string FindGoldenVectorsPath()
-    {
-        var envPath = Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS");
-        if (envPath is not null)
-        {
-            Assert.True(!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath),
-                $"AIFACTORY_GOLDEN_VECTORS is set to '{envPath}', but the file does not exist.");
-            return envPath;
-        }
-
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "CryptDrive.slnx")))
-            {
-                var bundled = Path.Combine(dir.FullName, "formal", "golden-vectors.json");
-                if (File.Exists(bundled)) return bundled;
-                var sibling = Path.Combine(dir.FullName, "..", "ai-factory", "formal", "golden-vectors.json");
-                if (File.Exists(sibling)) return Path.GetFullPath(sibling);
-                return bundled;
-            }
-        }
-        return Path.Combine(AppContext.BaseDirectory, "formal", "golden-vectors.json");
-    }
+    private static string FindGoldenVectorsPath() => TestPaths.FindGoldenVectorsPath();
 
     [Fact]
     public void Differential_LeanGoldenVectorsJson_LiveConformance_AllSections()
@@ -896,7 +875,6 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
             var prevSettings = AppSettings.PathForTesting.Value;
             var prevAccounts = GoogleAccounts.ForTesting.Value;
             var prevLicensed = StoreLicense.LicensedForTesting.Value;
-            var prevSuppress = CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value;
             var prevDialogs = Dialogs.ShowForTesting;
             try
             {
@@ -904,7 +882,6 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
                 GoogleAuth.SisterClientCandidatesForTesting.Value = [sisterClientPath];
                 AppSettings.PathForTesting.Value = settingsPath;
                 GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
-                CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
                 Dialogs.ShowForTesting = null;
 
                 foreach (var node in sisterContract)
@@ -916,6 +893,7 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
                     int? sisterId = obj["sisterClient"]?.GetValue<int>();
                     int? dismissedId = obj["dismissedSisterClient"]?.GetValue<int>();
                     var expectedAutoPrompt = obj["shouldAutoPrompt"]!.GetValue<bool>();
+                    var expectedSisterOfferable = obj["sisterOfferable"]!.GetValue<bool>();
                     var expectedAllTabsOpen = obj["allTabsOpen"]!.GetValue<bool>();
                     var expectedLockedPages = Assert.IsType<JsonArray>(obj["lockedPages"])
                         .Select(p => p!.GetValue<string>())
@@ -958,13 +936,13 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
                         // and keeps all 5 left-navigation tabs unconditionally unlocked.
                         Assert.False(main.NeedsInitialSetupFirst, $"sisterKeyContract step '{step}': CryptDrive must not auto-block first launch");
                         Assert.False(main.ShouldAutoShowGoogleSetupWizard(), $"sisterKeyContract step '{step}': CryptDrive must not auto-pop wizard");
+                        Assert.Equal(expectedAutoPrompt, main.ShouldAutoShowGoogleSetupWizard());
 
                         // Sister client detection / deferral still matches the Lean sisterKeyContract state.
                         var actualSisterOfferable = !GoogleAuth.HasClient
                             && GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is not null
                             && !main.IsSisterSetupDeferred;
-                        Assert.True(expectedAutoPrompt == actualSisterOfferable,
-                            $"sisterKeyContract step '{step}': expected sisterOfferable={expectedAutoPrompt}, actual={actualSisterOfferable}");
+                        Assert.Equal(expectedSisterOfferable, actualSisterOfferable);
 
                         var navButtons = new List<Button>();
                         CollectNavButtons(main, navButtons);
@@ -974,9 +952,8 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
                             .Where(b => !b.IsEnabled)
                             .Select(b => ((CryptDriveWindow.Page)b.Tag).ToString())
                             .ToArray();
-                        Assert.Empty(actualLockedPages);
-                        _ = expectedAllTabsOpen;
-                        _ = expectedLockedPages;
+                        Assert.Equal(expectedAllTabsOpen, actualLockedPages.Length == 0);
+                        Assert.Equal(expectedLockedPages, actualLockedPages);
                     }
                     finally
                     {
@@ -993,7 +970,6 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
                 GoogleAccounts.ForTesting.Value = prevAccounts;
                 StoreLicense.LicensedForTesting.Value = prevLicensed;
                 StoreLicense.ResetForTesting();
-                CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = prevSuppress;
                 Dialogs.ShowForTesting = prevDialogs;
             }
         });
@@ -1153,7 +1129,7 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
             var remote = new RemoteEvidence(
                 Revision: remoteSame ? "rev-1" : "rev-2",
                 Sha256: remoteShaCase switch { 0 => null, 1 => localHash, _ => "HASH_REMOTE_OTHER" },
-                ObjectId: remoteSame ? "obj-1" : "obj-1");
+                ObjectId: remoteSame ? "obj-1" : "obj-2");
 
             var actual = SyncDecision.Decide(ancestor, local, remote);
             var expected = ReferenceDecide(kind, bound, sameFile, remoteSame, ancestorHasSha, localEqAnc, remoteShaCase);
@@ -1485,51 +1461,13 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
 
     // ---------------------------------------------------------------- Part 1 Red->Green Regression Tests
 
-    private sealed class MinimalDokanFileInfo : IDokanFileInfo
-    {
-        public object? Context { get; set; }
-        public bool DeletePending { get; set; }
-        public bool IsDirectory { get; set; }
-        public bool NoCache { get; set; }
-        public bool PagingIo { get; set; }
-        public int ProcessId => 1001;
-        public bool SynchronousIo { get; set; }
-        public bool WriteToEndOfFile { get; set; }
-        public System.Security.Principal.WindowsIdentity GetRequestor() => throw new NotSupportedException();
-        public bool TryResetTimeout(int milliseconds) => true;
-    }
-
-    private sealed class ToggleFailBackend(IVaultBackend inner) : IVaultBackend
+    private sealed class ToggleFailBackend(IVaultBackend inner) : ForwardingVaultBackend(inner)
     {
         public volatile bool FailWrites;
-        public VaultIndex Index => inner.Index;
-        public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken ct = default) => inner.ListChildrenAsync(directory, ct);
-        public Task<IReadOnlyList<VaultEntry>> ListChildrenNowAsync(string directory, CancellationToken ct = default) => inner.ListChildrenNowAsync(directory, ct);
-        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken ct = default) => inner.OpenReadAsync(vaultPath, expectedSize, ct);
-        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken ct = default) => inner.OpenReadAsync(vaultPath, expectedSize, expectedVersion, ct);
-        public Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken ct = default) => inner.ReadFileAsync(vaultPath, destination, ct);
-        public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken ct = default) => inner.ReadRangeAsync(vaultPath, offset, destination, ct);
-        public Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken ct = default) => inner.PutFileAsync(vaultPath, plaintext, ct);
-        public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, ct);
-        public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, modifiedUtc, ct);
-        public Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default) =>
+        public override Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default) =>
             FailWrites
                 ? Task.FromException<VaultEntry?>(new IOException("offline"))
-                : inner.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct);
-        public Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken ct = default) => inner.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, null, ct);
-        public Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion, string? expectedObjectId, CancellationToken ct = default) => inner.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, expectedObjectId, ct);
-        public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken ct = default) => inner.ReplaceAsync(source, target, expectedVersion, ct);
-        public Task AddDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.AddDirectoryAsync(vaultPath, ct);
-        public Task DeleteAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteAsync(vaultPath, ct);
-        public Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteEmptyDirectoryAsync(vaultPath, ct);
-        public Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken ct = default) => inner.DeleteVersionAsync(vaultPath, expectedVersion, ct);
-        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken ct = default) => inner.MoveAsync(oldPath, newPath, ct);
-        public Task<bool> CopyAsync(string sourcePath, string destinationPath, CancellationToken ct = default) => inner.CopyAsync(sourcePath, destinationPath, ct);
-        public Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken ct = default) => inner.CurrentFileAsync(vaultPath, ct);
-        public Task<bool> CanWriteAsync(CancellationToken ct = default) => inner.CanWriteAsync(ct);
-        public void DropIdleReadAhead() => inner.DropIdleReadAhead();
-        public Task<IReadOnlyCollection<string>?> ChangedDirectoriesAsync(CancellationToken ct = default) => inner.ChangedDirectoriesAsync(ct);
-        public ValueTask DisposeAsync() => inner.DisposeAsync();
+                : base.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct);
     }
 
     [Fact]
@@ -1559,7 +1497,7 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
 
         void WriteViaDokan(string winPath, byte[] bytes)
         {
-            var fi = new MinimalDokanFileInfo();
+            var fi = new GateFakeDokanFileInfo(1001);
             var st = ops.CreateFile(winPath, DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.Create, FileOptions.None, FileAttributes.Normal, fi);
             Assert.True(st is DokanResult.Success or DokanResult.AlreadyExists, $"CreateFile({winPath}) -> {st}");
             Assert.Equal(DokanResult.Success, ops.WriteFile(winPath, bytes, out var written, 0, fi));
@@ -1592,7 +1530,7 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
             await nativeVault.WriteAsync("Report.txt", new MemoryStream(oldUpper));
             await nativeVault.WriteAsync("report.txt", new MemoryStream(oldLower));
             // Refresh ops directory cache so HasCaseCollision & exact ObjectIds are known.
-            var dirInfo = new MinimalDokanFileInfo { IsDirectory = true };
+            var dirInfo = new GateFakeDokanFileInfo { IsDirectory = true };
             Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, dirInfo));
 
             var offlineBothSame = "offline-both-siblings-same-bytes"u8.ToArray();

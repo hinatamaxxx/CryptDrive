@@ -29,6 +29,7 @@ namespace CryptDrive.Tests;
 /// </list>
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z2_VfsAndCrashStorage")]
 public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
 {
     private static readonly Lazy<(string Folder, byte[] Key)> SharedTemplateVault = new(() =>
@@ -813,69 +814,30 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
     // Component 2: Full-Stack Integration DST + Target-Bound Obligation Oracle + ddmin
     // =========================================================================
 
-    private sealed class TestDokanInfo : IDokanFileInfo
-    {
-        public object? Context { get; set; }
-        public bool DeletePending { get; set; }
-        public bool IsDirectory { get; set; }
-        public bool NoCache { get; set; }
-        public bool PagingIo { get; set; }
-        public int ProcessId => 7001;
-        public bool SynchronousIo { get; set; }
-        public bool WriteToEndOfFile { get; set; }
-        public System.Security.Principal.WindowsIdentity GetRequestor() => throw new NotSupportedException();
-        public bool TryResetTimeout(int milliseconds) => true;
-    }
-
     private enum DstFaultMode { None, OfflineIo, RateLimit429, Quota403, ResponseLost }
 
-    private sealed class DstFaultBackend(IVaultBackend inner) : IVaultBackend
+    private sealed class DstFaultBackend(IVaultBackend inner) : ForwardingVaultBackend(inner)
     {
         public volatile DstFaultMode Mode = DstFaultMode.None;
-        public VaultIndex Index => inner.Index;
-        public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken ct = default) => inner.ListChildrenAsync(directory, ct);
-        public Task<IReadOnlyList<VaultEntry>> ListChildrenNowAsync(string directory, CancellationToken ct = default) => inner.ListChildrenNowAsync(directory, ct);
-        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken ct = default) => inner.OpenReadAsync(vaultPath, expectedSize, ct);
-        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken ct = default) => inner.OpenReadAsync(vaultPath, expectedSize, expectedVersion, ct);
-        public Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken ct = default) => inner.ReadFileAsync(vaultPath, destination, ct);
-        public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken ct = default) => inner.ReadRangeAsync(vaultPath, offset, destination, ct);
-        public Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken ct = default) => inner.PutFileAsync(vaultPath, plaintext, ct);
-        public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, ct);
-        public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, modifiedUtc, ct);
 
-        public async Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default)
+        public override async Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default)
         {
             return Mode switch
             {
-                DstFaultMode.None => await inner.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false),
+                DstFaultMode.None => await base.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false),
                 DstFaultMode.OfflineIo => throw new IOException("DST injected Offline IOException"),
                 DstFaultMode.RateLimit429 => throw new DriveApiException("DST injected 429", (HttpStatusCode)429, "rateLimitExceeded"),
                 DstFaultMode.Quota403 => throw new DriveLimitException("DST injected 403 storageQuotaExceeded", TimeSpan.FromMinutes(10), HttpStatusCode.Forbidden, "storageQuotaExceeded"),
                 DstFaultMode.ResponseLost => await CommitThenDropAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false),
-                _ => await inner.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false)
+                _ => await base.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false)
             };
         }
 
         private async Task<VaultEntry?> CommitThenDropAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct)
         {
-            await inner.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false);
+            await base.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false);
             throw new IOException("DST injected ResponseLost after server commit");
         }
-
-        public Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken ct = default) => inner.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, null, ct);
-        public Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion, string? expectedObjectId, CancellationToken ct = default) => inner.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, expectedObjectId, ct);
-        public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken ct = default) => inner.ReplaceAsync(source, target, expectedVersion, ct);
-        public Task AddDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.AddDirectoryAsync(vaultPath, ct);
-        public Task DeleteAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteAsync(vaultPath, ct);
-        public Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteEmptyDirectoryAsync(vaultPath, ct);
-        public Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken ct = default) => inner.DeleteVersionAsync(vaultPath, expectedVersion, ct);
-        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken ct = default) => inner.MoveAsync(oldPath, newPath, ct);
-        public Task<bool> CopyAsync(string sourcePath, string destinationPath, CancellationToken ct = default) => inner.CopyAsync(sourcePath, destinationPath, ct);
-        public Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken ct = default) => inner.CurrentFileAsync(vaultPath, ct);
-        public Task<bool> CanWriteAsync(CancellationToken ct = default) => inner.CanWriteAsync(ct);
-        public void DropIdleReadAhead() => inner.DropIdleReadAhead();
-        public Task<IReadOnlyCollection<string>?> ChangedDirectoriesAsync(CancellationToken ct = default) => inner.ChangedDirectoriesAsync(ct);
-        public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 
     private sealed record AcceptedGeneration(
@@ -1161,7 +1123,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
             provider.Start();
             var ops = provider.OperationsForTestingInternal;
             // Warm directory cache so HasCaseCollision is active
-            var initDir = new TestDokanInfo { IsDirectory = true };
+            var initDir = new GateFakeDokanFileInfo { IsDirectory = true };
             ops.FindFiles("\\", out _, initDir);
 
             int NotifyCount() { lock (notifications) return notifications.Count; }
@@ -1188,7 +1150,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
 
                         var nBefore = NotifyCount();
                         var aBefore = ActivityFailCount(slot);
-                        var h = new TestDokanInfo();
+                        var h = new GateFakeDokanFileInfo(7001);
                         var st = ops.CreateFile(winPath, DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.Create, FileOptions.None, FileAttributes.Normal, h);
                         if (st is not (DokanResult.Success or DokanResult.AlreadyExists)) break;
 
@@ -1223,7 +1185,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
 
                         var nBefore = NotifyCount();
                         var aBefore = ActivityFailCount(slot);
-                        var h = new TestDokanInfo();
+                        var h = new GateFakeDokanFileInfo(7001);
                         var st = ops.CreateFile(winPath, DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.Create, FileOptions.None, FileAttributes.Normal, h);
                         if (st is not (DokanResult.Success or DokanResult.AlreadyExists)) break;
 
@@ -1260,19 +1222,19 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
                         // Ensure target exists if testing replace=true/false
                         var targetExisted = false;
                         {
-                            var probe = new TestDokanInfo();
+                            var probe = new GateFakeDokanFileInfo(7001);
                             if (ops.GetFileInformation(dstPath, out _, probe) == DokanResult.Success)
                                 targetExisted = true;
                         }
 
-                        var hTmp = new TestDokanInfo();
+                        var hTmp = new GateFakeDokanFileInfo(7001);
                         var cr = ops.CreateFile(tmpPath, DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.Create, FileOptions.None, FileAttributes.Normal, hTmp);
                         if (cr is not (DokanResult.Success or DokanResult.AlreadyExists)) { faultBackend.Mode = prevMode; break; }
                         ops.WriteFile(tmpPath, newBytes, out _, 0, hTmp);
                         ops.Cleanup(tmpPath, hTmp);
                         ops.CloseFile(tmpPath, hTmp);
 
-                        var hMove = new TestDokanInfo();
+                        var hMove = new GateFakeDokanFileInfo(7001);
                         var openSt = ops.CreateFile(tmpPath, DokanFileAccess.Delete | DokanFileAccess.ReadAttributes, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, hMove);
                         if (openSt != DokanResult.Success) return $"Open a.tmp for MoveFile failed: {openSt}";
 
@@ -1285,7 +1247,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
                             if (mvSt != DokanResult.AlreadyExists)
                                 return $"MoveFile(replace=false) over existing a.txt expected AlreadyExists, got {mvSt}";
                             // Clean up leftover a.tmp
-                            var hDel = new TestDokanInfo();
+                            var hDel = new GateFakeDokanFileInfo(7001);
                             if (ops.CreateFile(tmpPath, DokanFileAccess.Delete, FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, hDel) == DokanResult.Success)
                             {
                                 hDel.DeletePending = true;
@@ -1344,7 +1306,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
                         oracle.RecordWriteAccepted(longName225, payload, NotifyCount(), ActivityFailCount(longName225), cleanCommitted: true);
 
                         // Read back via Dokan handle
-                        var hr = new TestDokanInfo();
+                        var hr = new GateFakeDokanFileInfo(7001);
                         var st = ops.CreateFile(winPath, DokanFileAccess.GenericRead, FileShare.ReadWrite, FileMode.Open, FileOptions.None, FileAttributes.Normal, hr);
                         if (st != DokanResult.Success) return $"Open long .c9s file failed: {st}";
                         var buf = new byte[payload.Length];
@@ -1373,9 +1335,9 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
                     case DstStepKind.TwoHandleConcurrentRead:
                     {
                         // Open 2 simultaneous handles (one read handle on Report.txt, one write/read on b.bin)
-                        var h1 = new TestDokanInfo();
+                        var h1 = new GateFakeDokanFileInfo(7001);
                         var st1 = ops.CreateFile("\\Report.txt", DokanFileAccess.GenericRead, FileShare.ReadWrite, FileMode.Open, FileOptions.None, FileAttributes.Normal, h1);
-                        var h2 = new TestDokanInfo();
+                        var h2 = new GateFakeDokanFileInfo(7001);
                         var st2 = ops.CreateFile("\\report.txt", DokanFileAccess.GenericRead, FileShare.ReadWrite, FileMode.Open, FileOptions.None, FileAttributes.Normal, h2);
                         try
                         {
@@ -1404,7 +1366,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
                         faultBackend.Mode = DstFaultMode.None;
                         var slot = "c.dat";
                         var winPath = "\\" + slot;
-                        var hd = new TestDokanInfo();
+                        var hd = new GateFakeDokanFileInfo(7001);
                         if (ops.CreateFile(winPath, DokanFileAccess.Delete, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, hd) == DokanResult.Success)
                         {
                             var ds = ops.DeleteFile(winPath, hd);
@@ -1422,7 +1384,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
 
                     case DstStepKind.FindFilesListing:
                     {
-                        var fd = new TestDokanInfo { IsDirectory = true };
+                        var fd = new GateFakeDokanFileInfo { IsDirectory = true };
                         var fs = ops.FindFiles("\\", out var listed, fd);
                         if (fs != DokanResult.Success || listed is null)
                             return $"FindFiles failed: {fs}";
@@ -1453,7 +1415,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
                         provider = new DokanUsbDriveProvider(faultBackend, vaultId, $"DstVault{seed}");
                         provider.Start();
                         ops = provider.OperationsForTestingInternal;
-                        var fd = new TestDokanInfo { IsDirectory = true };
+                        var fd = new GateFakeDokanFileInfo { IsDirectory = true };
                         ops.FindFiles("\\", out _, fd);
                         break;
                     }
@@ -1514,7 +1476,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
 
     private static void WriteSimple(VaultDokanOperations ops, string winPath, byte[] bytes)
     {
-        var fi = new TestDokanInfo();
+        var fi = new GateFakeDokanFileInfo(7001);
         var st = ops.CreateFile(winPath, DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.Create, FileOptions.None, FileAttributes.Normal, fi);
         Assert.True(st is DokanResult.Success or DokanResult.AlreadyExists, $"CreateFile({winPath}) -> {st}");
         Assert.Equal(DokanResult.Success, ops.WriteFile(winPath, bytes, out var w, 0, fi));
@@ -1527,7 +1489,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
     // Component 3: k-th I/O Boundary Cancellation & Hygiene + Independent Format 8 Mini-Decryptor
     // =========================================================================
 
-    private sealed class NthIoBoundaryStorage(IVaultStorage inner) : IVaultStorage
+    private sealed class NthIoBoundaryStorage(IVaultStorage inner) : ForwardingVaultStorage(inner)
     {
         private int _calls;
         public int TargetCall; // 1-based; 0 = disabled
@@ -1558,28 +1520,16 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
             }
         }
 
-        public string Location => inner.Location;
-        public bool IsRemote => inner.IsRemote;
-        public StorageEntry? Find(string path) => inner.Find(path);
-        public async Task<StorageEntry?> FindAsync(string path, CancellationToken ct = default) { HitBoundary(ct); return await inner.FindAsync(path, ct).ConfigureAwait(false); }
-        public IReadOnlyList<StorageEntry> List(string directory) => inner.List(directory);
-        public async Task<IReadOnlyList<StorageEntry>> ListAsync(string directory, CancellationToken ct = default) { HitBoundary(ct); return await inner.ListAsync(directory, ct).ConfigureAwait(false); }
-        public async Task<bool> DirectoryExistsAsync(string path, CancellationToken ct = default) { HitBoundary(ct); return await inner.DirectoryExistsAsync(path, ct).ConfigureAwait(false); }
-        public byte[] ReadAllBytes(string path) => inner.ReadAllBytes(path);
-        public async Task<byte[]> ReadAllBytesAsync(string path, CancellationToken ct = default) { HitBoundary(ct); return await inner.ReadAllBytesAsync(path, ct).ConfigureAwait(false); }
-        public async Task<IStorageReadSession> OpenReadSessionAsync(string path, string? expectedVersion, CancellationToken ct) { HitBoundary(ct); return await inner.OpenReadSessionAsync(path, expectedVersion, ct).ConfigureAwait(false); }
-        public async Task<MutationResult> MutateAsync(StorageTarget expected, StorageMutation change, CancellationToken ct) { HitBoundary(ct); return await inner.MutateAsync(expected, change, ct).ConfigureAwait(false); }
-        public void WriteAllBytes(string path, byte[] content) => inner.WriteAllBytes(path, content);
-        public async Task WriteAsync(string path, long length, DateTime? modifiedUtc, Func<Stream, Task> write, CancellationToken ct) { HitBoundary(ct); await inner.WriteAsync(path, length, modifiedUtc, write, ct).ConfigureAwait(false); }
-        public void CreateDirectory(string path) => inner.CreateDirectory(path);
-        public async Task CreateDirectoryAsync(string path, CancellationToken ct = default) { HitBoundary(ct); await inner.CreateDirectoryAsync(path, ct).ConfigureAwait(false); }
-        public void Forget(string path) => inner.Forget(path);
-        public void Delete(string path) => inner.Delete(path);
-        public async Task DeleteAsync(string path, CancellationToken ct = default) { HitBoundary(ct); await inner.DeleteAsync(path, ct).ConfigureAwait(false); }
-        public async Task<bool> DeleteEmptyDirectoryAsync(string path, string? allowedFile = null, CancellationToken ct = default) { HitBoundary(ct); return await inner.DeleteEmptyDirectoryAsync(path, allowedFile, ct).ConfigureAwait(false); }
-        public void Move(string oldPath, string newPath) => inner.Move(oldPath, newPath);
-        public Task<bool> CanWriteAsync(CancellationToken ct = default) => inner.CanWriteAsync(ct);
-        public void Dispose() => inner.Dispose();
+        public override async Task<StorageEntry?> FindAsync(string path, CancellationToken ct = default) { HitBoundary(ct); return await base.FindAsync(path, ct).ConfigureAwait(false); }
+        public override async Task<IReadOnlyList<StorageEntry>> ListAsync(string directory, CancellationToken ct = default) { HitBoundary(ct); return await base.ListAsync(directory, ct).ConfigureAwait(false); }
+        public override async Task<bool> DirectoryExistsAsync(string path, CancellationToken ct = default) { HitBoundary(ct); return await base.DirectoryExistsAsync(path, ct).ConfigureAwait(false); }
+        public override async Task<byte[]> ReadAllBytesAsync(string path, CancellationToken ct = default) { HitBoundary(ct); return await base.ReadAllBytesAsync(path, ct).ConfigureAwait(false); }
+        public override async Task<IStorageReadSession> OpenReadSessionAsync(string path, string? expectedVersion, CancellationToken ct) { HitBoundary(ct); return await base.OpenReadSessionAsync(path, expectedVersion, ct).ConfigureAwait(false); }
+        public override async Task<MutationResult> MutateAsync(StorageTarget expected, StorageMutation change, CancellationToken ct) { HitBoundary(ct); return await base.MutateAsync(expected, change, ct).ConfigureAwait(false); }
+        public override async Task WriteAsync(string path, long length, DateTime? modifiedUtc, Func<Stream, Task> write, CancellationToken ct) { HitBoundary(ct); await base.WriteAsync(path, length, modifiedUtc, write, ct).ConfigureAwait(false); }
+        public override async Task CreateDirectoryAsync(string path, CancellationToken ct = default) { HitBoundary(ct); await base.CreateDirectoryAsync(path, ct).ConfigureAwait(false); }
+        public override async Task DeleteAsync(string path, CancellationToken ct = default) { HitBoundary(ct); await base.DeleteAsync(path, ct).ConfigureAwait(false); }
+        public override async Task<bool> DeleteEmptyDirectoryAsync(string path, string? allowedFile = null, CancellationToken ct = default) { HitBoundary(ct); return await base.DeleteEmptyDirectoryAsync(path, allowedFile, ct).ConfigureAwait(false); }
     }
 
     [Fact]
@@ -1692,7 +1642,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
             if (opName == "Upload")
             {
                 var p = $"\\up-{tag}.bin";
-                var fi = new TestDokanInfo();
+                var fi = new GateFakeDokanFileInfo(7001);
                 var st = ops.CreateFile(p, DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.Create, FileOptions.None, FileAttributes.Normal, fi);
                 if (st is DokanResult.Success or DokanResult.AlreadyExists)
                 {
@@ -1703,7 +1653,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
             }
             else if (opName == "Read")
             {
-                var fi = new TestDokanInfo();
+                var fi = new GateFakeDokanFileInfo(7001);
                 var st = ops.CreateFile("\\readable.bin", DokanFileAccess.GenericRead, FileShare.ReadWrite, FileMode.Open, FileOptions.None, FileAttributes.Normal, fi);
                 if (st == DokanResult.Success)
                 {
@@ -1715,7 +1665,7 @@ public sealed class ZeroGapModelCheckingAndDstTests : IDisposable
             }
             else
             {
-                var fi = new TestDokanInfo();
+                var fi = new GateFakeDokanFileInfo(7001);
                 var st = ops.CreateFile("\\movable.bin", DokanFileAccess.Delete | DokanFileAccess.ReadAttributes, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, fi);
                 if (st == DokanResult.Success)
                 {

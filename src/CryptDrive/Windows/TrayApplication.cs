@@ -841,9 +841,15 @@ public sealed class TrayApplication : IDisposable
     /// when its Google account transitions to <see cref="CryptDrive.Google.GoogleAccountState.NeedsReauth"/> (token
     /// expired/revoked remotely, not explicit sign-out or vault lock), so re-signing in flushes the edits without loss.
     /// </summary>
-    internal static bool ShouldRetainUsbOnNeedsReauth(VaultProfile vault, CryptDrive.Google.GoogleAccountSession? session) =>
+    internal static bool ShouldRetainUsbOnNeedsReauth(
+        VaultProfile vault,
+        CryptDrive.Google.GoogleAccountSession? session,
+        IReadOnlyList<CryptDrive.Google.GoogleAccountSession>? sessions = null) =>
         session is { State: CryptDrive.Google.GoogleAccountState.NeedsReauth }
-        && DokanUsbDriveProvider.PendingSaveCountFor(vault.Id) > 0;
+        && !NativeUnlock.IsLockedThisSession(vault)
+        && DokanUsbDriveProvider.IsVaultTransferring(vault.Id)
+        && VaultAccounts.Resolve(VaultAccounts.Live(vault), sessions ?? CryptDrive.Google.GoogleAccounts.Current.Sessions) is VaultAccount.Waiting waiting
+        && ReferenceEquals(waiting.Session, session);
 
     internal static void SuspendLostAccount(CryptDrive.Google.GoogleAccountChange change, IReadOnlyList<VaultProfile> vaults,
         IReadOnlyList<CryptDrive.Google.GoogleAccountSession> sessions)
@@ -853,7 +859,7 @@ public sealed class TrayApplication : IDisposable
                                         && (VaultAccounts.Resolve(vault, sessions) is VaultAccount.Waiting waiting && waiting.Session.Key == change.Key
                                             || VaultAccounts.Recorded(vault) is { } recorded && change.Identity is { } previous && VaultAccounts.SameRecordedAccount(recorded, previous)))
             .Where(vault => VaultAccounts.Resolve(vault, sessions) is not VaultAccount.Bound bound || bound.Session.Key == change.Key)
-            .Where(vault => !(change.State == CryptDrive.Google.GoogleAccountState.NeedsReauth && DokanUsbDriveProvider.PendingSaveCountFor(vault.Id) > 0))
+            .Where(vault => !(change.State == CryptDrive.Google.GoogleAccountState.NeedsReauth && DokanUsbDriveProvider.IsVaultTransferring(vault.Id)))
             .ToList();
         NativeUnlock.SuspendForAccount(own, change.Key);
     }
@@ -1681,20 +1687,14 @@ public sealed class TrayApplication : IDisposable
         if (IsExitingOrDisposed) return;
         if (ask)
         {
-            var unlocked = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
-            if (await Task.Run(() => VaultFilesInUse.FindInAnyVault(unlocked)) is var (_, open))
-            {
-                Dialogs.Message(_window.IsVisible ? _window : null, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(open));
-                return;
-            }
             if (DokanUsbDriveProvider.TotalPendingSaveCount > 0)
             {
-                try
+                using (var flushCts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
                 {
-                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                    await DokanUsbDriveProvider.FlushPendingSavesForAsync(null, cts.Token);
+                    try { await DokanUsbDriveProvider.FlushPendingSavesForAsync(null, flushCts.Token); }
+                    catch (OperationCanceledException) when (flushCts.IsCancellationRequested) { }
+                    catch (Exception error) { Console.Error.WriteLine($"Pending save flush before exit failed: {AppLog.Describe(error)}"); }
                 }
-                catch (Exception) { }
                 var pendingCount = DokanUsbDriveProvider.TotalPendingSaveCount;
                 if (pendingCount > 0 && !Dialogs.Confirm(
                         _window.IsVisible ? _window : null,
@@ -1704,6 +1704,12 @@ public sealed class TrayApplication : IDisposable
                         cancelFirst: true,
                         cancelText: Loc.T("戻って待機する")))
                     return;
+            }
+            var unlocked = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
+            if (await Task.Run(() => VaultFilesInUse.FindInAnyVault(unlocked)) is var (_, open))
+            {
+                Dialogs.Message(_window.IsVisible ? _window : null, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(open));
+                return;
             }
             if (!Dialogs.Confirm(_window.IsVisible ? _window : null, Loc.T("CryptDrive を終了しますか？"),
                     Loc.F("終了すると、エクスプローラーの左側に表示されている保管庫を開けなくなります。{0}\n\nもう一度使うときはスタートメニューから CryptDrive を起動してください。{1}", (_window.Busy ? Loc.T("実行中の転送も中止されます（送信済みのファイルは Google ドライブに残ります）。") : ""), (StartupRegistration.IsEnabled ? Loc.T("次回 Windows にサインインしたときは自動で起動します。") : "")), Loc.T("終了する"), cancelFirst: true, cancelText: Loc.T("しない"))) return;

@@ -1,11 +1,13 @@
 #pragma warning disable WPF0001 // (WPF's Windows 11 theme, as the app uses it, is marked experimental)
 using System.Runtime.ExceptionServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CryptDrive.Crypto;
+using CryptDrive.Explorer;
 using CryptDrive.Localization;
 using CryptDrive.Upload;
 using CryptDrive.Vault;
@@ -1436,7 +1438,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     window.OpenLocation(vault.Id, "写真");
                     PumpUntil(() => window.RowsForTesting.Count == 1 && window.RowsForTesting[0].Name == "2026");
                     Assert.Equal("写真 - CryptDrive", window.Title);
-                    Assert.Equal(2, window.TabCountForTesting);
+                    Assert.Equal(2, window.PanesForTesting.Count);
                 }
                 finally
                 {
@@ -1508,7 +1510,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     Assert.Empty(All<TextBox>(document));
                     var texts = All<TextBlock>(document).Select(block => block.Text).ToList();
                     Assert.StartsWith("CryptDrive 本体は商用ソフトウェアであり、オープンソース（MIT ライセンス）ではありません。", texts.First(text => text.Length > 2));
-                    foreach (var name in new[] { ".NET Runtime / WPF / Windows Forms", "Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole, Vanara.Core, Vanara.PInvoke.Cryptography, Vanara.PInvoke.Rpc, Vanara.PInvoke.Security)", "GitHub Primer Octicons (mark-github-16)", "DokanNet (.NET wrapper for Dokan user-mode file system)", "LTRData.Extensions / LTRData.Extensions.Native", "Copyright (c) 2011-2025 Olof Lagerkvist, LTR Data", "Google Drive API v3" })
+                    foreach (var name in new[] { ".NET Runtime / WPF / Windows Forms & .NET Libraries", "Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole, Vanara.Core, Vanara.PInvoke.Cryptography, Vanara.PInvoke.Rpc, Vanara.PInvoke.Security)", "GitHub Primer Octicons (mark-github-16)", "DokanNet (.NET wrapper for Dokan user-mode file system)", "LTRData.Extensions / LTRData.Extensions.Native", "Copyright (c) 2011-2025 Olof Lagerkvist, LTR Data", "Google Drive API v3" })
                         Assert.Contains(name, texts);
                     Assert.DoesNotContain(texts, text => text.Contains("Velopack", StringComparison.OrdinalIgnoreCase));
                     Assert.DoesNotContain(texts, text => text.Contains("T3 Code", StringComparison.OrdinalIgnoreCase));
@@ -1516,7 +1518,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                     Assert.Contains("外部コンポーネント（.NET / Vanara / GitHub Octicons / DokanNet / LTRData.Extensions）の MIT License 原文を表示", texts);
                     // ① the libraries, ② the specifications, ③ the public references consulted (no code copied), in that order,
                     // each library and reference with its web pages as links.
-                    var first = texts.IndexOf("内部で利用している外部コンポーネント（MIT License）");
+                    var first = texts.IndexOf("内部で利用している外部コンポーネント・同梱ランタイム");
                     var second = texts.IndexOf("準拠している公開仕様");
                     var third = texts.IndexOf("設計・OS連携検証・UI・アイコン制作で参考にした公開資料（コード非転載）");
                     Assert.True(first >= 0 && second > first && third > second, $"{first} {second} {third}");
@@ -4197,6 +4199,98 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
         AppSettings.PathForTesting.Value = null;
         Google.GoogleAccount.SignedInForTesting.Value = null;
         DriveSpace.SetForTesting(null);
+    }
+
+    internal static VaultExplorerWindow NewGateExplorer(ExplorerHost? host = null, ThemeMode? theme = null, string? vaultId = null)
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        host ??= new ExplorerHost
+        {
+            Queue = new TransferQueue(Dispatcher.CurrentDispatcher),
+            ShowTransfer = (_, _) => { },
+            ProviderFor = _ => null,
+            OpenSettings = _ => { }
+        };
+        return new VaultExplorerWindow(host, vaultId) { ThemeMode = theme ?? ThemeMode.Light, ShowActivated = false };
+    }
+
+    internal static void LayoutElement(FrameworkElement root, double width, double height)
+    {
+        root.Measure(new Size(width, height));
+        root.Arrange(new Rect(0, 0, width, height));
+        root.UpdateLayout();
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => frame.Continue = false);
+        Dispatcher.PushFrame(frame);
+    }
+
+    internal static void LayoutWindow(VaultExplorerWindow window) =>
+        LayoutElement((FrameworkElement)window.Content, VaultExplorerWindow.DefaultWidth, VaultExplorerWindow.DefaultHeight);
+
+    internal static void PumpUntil(Func<bool> condition, TimeSpan timeout)
+    {
+        if (condition()) return;
+        var frame = new DispatcherFrame();
+        var check = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Background, (_, _) =>
+        {
+            if (condition()) frame.Continue = false;
+        }, Dispatcher.CurrentDispatcher);
+        var limit = new DispatcherTimer(timeout, DispatcherPriority.Normal, (_, _) => frame.Continue = false, Dispatcher.CurrentDispatcher);
+        Dispatcher.PushFrame(frame);
+        check.Stop();
+        limit.Stop();
+    }
+
+    internal static Rect InsetItemRect(ListView list, ExplorerRow row, double inset = 4)
+    {
+        var item = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(row));
+        var bounds = item.TransformToVisual(list).TransformBounds(new Rect(0, 0, item.ActualWidth, item.ActualHeight));
+        return new Rect(bounds.X + inset, bounds.Y + inset, Math.Max(4, bounds.Width - inset * 2), Math.Max(4, bounds.Height - inset * 2));
+    }
+
+    internal static IReadOnlyList<string> SelectedNames(ListView list) =>
+        list.SelectedItems.Cast<ExplorerRow>().Select(row => row.Name).Order(StringComparer.Ordinal).ToList();
+
+    internal static T? FindByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject
+    {
+        if (root is T match && AutomationProperties.GetAutomationId(root) == id) return match;
+        if (root is Visual or System.Windows.Media.Media3D.Visual3D)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+                if (FindByAutomationId<T>(VisualTreeHelper.GetChild(root, i), id) is { } found) return found;
+        }
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            if (FindByAutomationId<T>(child, id) is { } found) return found;
+        return null;
+    }
+
+    internal static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) return match;
+            if (FindVisualChild<T>(child) is { } deeper) return deeper;
+        }
+        return null;
+    }
+
+    internal static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
+    {
+        if (root is not (Visual or System.Windows.Media.Media3D.Visual3D)) yield break;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var d in VisualDescendants(child)) yield return d;
+        }
+    }
+
+    internal static IEnumerable<DependencyObject> AllLogicalDescendants(DependencyObject root)
+    {
+        yield return root;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            foreach (var inner in AllLogicalDescendants(child)) yield return inner;
     }
 
     public void Dispose()

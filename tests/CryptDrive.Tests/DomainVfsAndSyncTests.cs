@@ -1311,9 +1311,9 @@ public sealed partial class ContractVerificationTests
                 var here = window.LocationForTesting;
                 window.ShowAttentionForTesting(here, "a notice of the test");
                 Wait(window.LoadForTesting());
-                Assert.Contains("a notice of the test", window.StatusTextForTesting);
+                Assert.Contains("a notice of the test", window.NoticeForTesting.Status);
                 Wait(window.NavigateForTesting(new ExplorerLocation(vault.Id, "Docs")));
-                Assert.DoesNotContain("a notice of the test", window.StatusTextForTesting);
+                Assert.DoesNotContain("a notice of the test", window.NoticeForTesting.Status);
             }
             finally
             {
@@ -1968,7 +1968,7 @@ public sealed class AuditFixesTests : IDisposable
                 Dispatcher.PushFrame(frame);
 
                 Assert.Equal(["A renamed"], window.VaultsForTesting.Select(vault => vault.Name));
-                Assert.Equal(["va"], window.TabVaultsForTesting);
+                Assert.Equal(["va"], window.PanesForTesting.Select(tab => tab.FsId).ToList());
                 Assert.Null(window.ClipboardForTesting.Cut);
             }
             finally { window.Close(); }
@@ -2598,6 +2598,7 @@ public sealed class FinalAuditTests : IDisposable
     /// the current price (including any active limited-time launch sale).
     /// </summary>
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SourceTextCoupling, replacedBy: "DocsCodeTruthInvariantTests", reason: "Scans src/*.cs as raw text outside Z5 static suite")]
     public void T0_7_no_fixed_price_is_left_in_the_app_its_translations_or_its_public_pages()
     {
         var repository = Repository().FullName;
@@ -8711,7 +8712,7 @@ public sealed class PerformanceHardeningRound2Tests : IDisposable
         var oldBackingArray = oldSegment.Array!;
         Assert.Contains(oldBackingArray, b => b != 0);
 
-        using var grown = VaultDokanOperations.EnsureRamCapacityZeroingOldForTesting(ms, 8192);
+        using var grown = VaultDokanOperations.EnsureRamCapacityZeroingOld(ms, 8192);
         Assert.True(grown.Capacity >= 8192);
         Assert.Equal(secret, grown.ToArray());
         // Old backing array must be completely wiped to 0x00!
@@ -9623,7 +9624,7 @@ public sealed class PerformanceHardeningRound2Tests : IDisposable
             VaultId = "v-b9-partial",
             BaselineFile = Path.Combine(_root, "b9-partial.sync"),
             SyncStateFlushDelay = TimeSpan.Zero,
-            ChangesInterval = TimeSpan.FromMilliseconds(10),
+            ChangesInterval = TimeSpan.FromMinutes(1),
             ChangedDirectories = _ =>
             {
                 var call = Interlocked.Increment(ref feedCalls);
@@ -9637,11 +9638,12 @@ public sealed class PerformanceHardeningRound2Tests : IDisposable
             }
         };
 
-        // Round 1: initial full look.
+        // Round 1: initial full look (keep normal ChangesInterval so Round 1 never steals Round 2's scripted mid-round feed calls under cold JIT).
         Assert.True(await provider.FirstRefreshAsync());
         Assert.NotNull(provider.LastFullLookUtcForTesting);
 
         // Round 2: partial refresh (everything == false) exceeds ChangesInterval; mid-round change arrives for "A".
+        provider.ChangesInterval = TimeSpan.FromMilliseconds(10);
         currentRound = 2;
         Assert.True(await provider.RefreshRoundAsync());
 
@@ -11074,8 +11076,16 @@ public sealed class Wave3RootCauseTests : IDisposable
             // Verify NeedsReauth retention predicate keeps virtual USB mounted when pending saves > 0.
             var reg = new Google.GoogleAccountRegistry(null, null);
             var session = reg.AddForTesting("h3@example.com", sub: "sub-h3", state: Google.GoogleAccountState.NeedsReauth);
-            var profile = new VaultProfile { Id = "v-h3", Name = "H3", EncryptedFolder = "gdrive:/H3", UsbDriveMount = true };
-            Assert.True(TrayApplication.ShouldRetainUsbOnNeedsReauth(profile, session));
+            var profile = new VaultProfile
+            {
+                Id = "v-h3",
+                Name = "H3",
+                EncryptedFolder = "googledrive:H3",
+                AccountEmail = "h3@example.com",
+                AccountSub = "sub-h3",
+                UsbDriveMount = true
+            };
+            Assert.True(TrayApplication.ShouldRetainUsbOnNeedsReauth(profile, session, reg.Sessions));
 
             // Replace Sub directory remotely with a brand-new folder of the same name (new Cryptomator DirectoryId)!
             await nv.DeleteEmptyDirectoryAsync("Sub");

@@ -179,13 +179,13 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     private bool Admitted() =>
         Session is not { } owner || _operation.Value is { } current && owner.TryAdmit(current.Admission, () => true, out _);
 
-    internal static bool IsUploadEndpoint(Uri? uri) =>
-        uri is not null && uri.AbsoluteUri.StartsWith(UploadBase, StringComparison.Ordinal);
+    private static bool IsUploadEndpoint(Uri? uri) =>
+        uri is not null && uri.AbsoluteUri.StartsWith(UploadBase, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Dispatches a request only while the operation is admitted (the check and the dispatch as one).</summary>
-    private Task<HttpResponseMessage> SendAdmittedAsync(HttpRequestMessage request, CancellationToken token)
+    private Task<HttpResponseMessage> SendAdmittedAsync(HttpRequestMessage request, CancellationToken token, bool forceHttp11 = false)
     {
-        if (IsUploadEndpoint(request.RequestUri))
+        if (forceHttp11 || IsUploadEndpoint(request.RequestUri))
         {
             request.Version = HttpVersion.Version11;
             request.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
@@ -320,6 +320,8 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
         "uploadLimitExceeded" => new DriveLimitException(Loc.T("Google ドライブの1日のアップロード上限（750GB）に達しました。24時間ほど待つと再びアップロードできます。送信済みのファイルはそのまま残ります。"), TimeSpan.FromHours(1), status, "uploadLimitExceeded"),
         "storageQuotaExceeded" => new DriveLimitException(Loc.T("Google ドライブの容量がいっぱいです。Google ドライブで空きを作るか容量を増やしてから、もう一度アップロードしてください。"), TimeSpan.FromMinutes(10), status, "storageQuotaExceeded"),
         "dailyLimitExceeded" => new DriveLimitException(Loc.T("Google Cloud プロジェクトの1日の利用上限に達しました。明日になると再び使えます。"), TimeSpan.FromHours(1), status, "dailyLimitExceeded"),
+        "downloadQuotaExceeded" => new DriveLimitException(Loc.T("Google ドライブのダウンロード上限（短時間の転送制限）に達しました。しばらく時間を置いてからもう一度お試しください。"), TimeSpan.FromMinutes(30), status, "downloadQuotaExceeded"),
+        "cannotDownloadAbusiveFile" => new DriveApiException(Loc.T("Google ドライブのセキュリティ警告によりダウンロードが制限されました。必要な場合はブラウザー版 Google ドライブで警告内容を確認のうえ取得してください。"), status, "cannotDownloadAbusiveFile"),
         var reason => new DriveApiException(Loc.F("{0}（{1}）：{2}", what, (int)status, Message(body)), status, reason)
     };
 
@@ -581,15 +583,17 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
 
     /// <summary>
     /// Makes a folder. The caller has just asked that nothing has the name (see DriveVaultStorage's Asked): when the
-    /// answer to the making is lost, a folder of the name found there is the one made.
+    /// answer to the making is lost, a newly created non-trashed folder of the name found there (excluding any
+    /// <paramref name="preExistingIds"/> already present before our create call) is the one made.
     /// </summary>
-    public Task<DriveItem> CreateFolderAsync(string parentId, string name, CancellationToken token)
+    public Task<DriveItem> CreateFolderAsync(string parentId, string name, CancellationToken token, IReadOnlySet<string>? preExistingIds = null)
     {
         var body = new JsonObject { ["name"] = name, ["mimeType"] = FolderType, ["parents"] = new JsonArray(parentId) }.ToJsonString();
         return CreateOnceAsync(() => new HttpRequestMessage(HttpMethod.Post, $"{Base}/files?fields={ItemFields}&supportsAllDrives=true")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json")
-        }, async look => NewestOf((await ListAsync(parentId, look, name).ConfigureAwait(false)).Where(item => item.IsFolder)), token);
+        }, async look => NewestOf((await ListAsync(parentId, look, name).ConfigureAwait(false))
+            .Where(item => !item.Trashed && item.IsFolder && (preExistingIds is null || !preExistingIds.Contains(item.Id)))), token);
     }
 
     /// <summary>
@@ -743,7 +747,7 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, _operation.Value?.Admission.Ended ?? CancellationToken.None);
             using var request = new HttpRequestMessage(HttpMethod.Delete, session);
-            using var response = await SendAdmittedAsync(request, linked.Token).ConfigureAwait(false);
+            using var response = await SendAdmittedAsync(request, linked.Token, forceHttp11: true).ConfigureAwait(false);
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or GoogleSessionChangedException)
         {
@@ -818,7 +822,7 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
                     ? new ContentRangeHeaderValue(offset, offset + chunk.Length - 1)
                     : chunk.Length == 0 ? new ContentRangeHeaderValue(total) : new ContentRangeHeaderValue(offset, offset + chunk.Length - 1, total);
                 using var request = new HttpRequestMessage(HttpMethod.Put, session) { Content = content };
-                response = await SendAdmittedAsync(request, token).ConfigureAwait(false);
+                response = await SendAdmittedAsync(request, token, forceHttp11: true).ConfigureAwait(false);
             }
             catch (Exception error) when (attempt < 6 && Transient(error, token))
             {
@@ -894,7 +898,7 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             {
                 using var request = new HttpRequestMessage(HttpMethod.Put, session) { Content = new ByteArrayContent([]) };
                 request.Content.Headers.ContentRange = total < 0 ? ContentRangeHeaderValue.Parse("bytes */*") : new ContentRangeHeaderValue(total);
-                response = await SendAdmittedAsync(request, token).ConfigureAwait(false);
+                response = await SendAdmittedAsync(request, token, forceHttp11: true).ConfigureAwait(false);
             }
             catch (Exception error) when (attempt < 6 && Transient(error, token)) { await Backoff(attempt, token).ConfigureAwait(false); continue; }
             catch (OperationCanceledException error) when (Cancellation.IsTimeout(error, token)) { throw Cancellation.AsFailure(error); }

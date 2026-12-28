@@ -20,6 +20,7 @@ namespace CryptDrive.Tests;
 /// (e.g. <c>1000</c>) to scale deterministically.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z2_VfsAndCrashStorage")]
 public sealed class DeterministicStateMachineFuzzTests : IDisposable
 {
     private const int DefaultSeedCount = 100;
@@ -91,42 +92,19 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private sealed class FakeFileInfo : IDokanFileInfo
-    {
-        public object? Context { get; set; }
-        public bool DeletePending { get; set; }
-        public bool IsDirectory { get; set; }
-        public bool NoCache { get; set; }
-        public bool PagingIo { get; set; }
-        public int ProcessId => 4242;
-        public bool SynchronousIo { get; set; }
-        public bool WriteToEndOfFile { get; set; }
-        public System.Security.Principal.WindowsIdentity GetRequestor() => throw new NotSupportedException();
-        public bool TryResetTimeout(int milliseconds) => true;
-    }
-
-    private sealed class FaultInjectingBackend(IVaultBackend inner) : IVaultBackend
+    private sealed class FaultInjectingBackend(IVaultBackend inner) : ForwardingVaultBackend(inner)
     {
         public volatile FaultMode Mode = FaultMode.None;
         public Func<string, Stream, VaultEntry?, DateTime?, CancellationToken, Task<VaultEntry?>>? OnPutVersionEntryAsync;
         public Func<string, CancellationToken, Task<VaultEntry?>>? OnCurrentFileAsync;
         public Func<string, long, string?, CancellationToken, Task<VaultReadHandle>>? OnOpenReadAsync;
 
-        public VaultIndex Index => inner.Index;
-        public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken ct = default) => inner.ListChildrenAsync(directory, ct);
-        public Task<IReadOnlyList<VaultEntry>> ListChildrenNowAsync(string directory, CancellationToken ct = default) => inner.ListChildrenNowAsync(directory, ct);
-        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken ct = default) => inner.OpenReadAsync(vaultPath, expectedSize, ct);
-        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken ct = default) =>
+        public override Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken ct = default) =>
             OnOpenReadAsync is not null
                 ? OnOpenReadAsync(vaultPath, expectedSize, expectedVersion, ct)
-                : inner.OpenReadAsync(vaultPath, expectedSize, expectedVersion, ct);
-        public Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken ct = default) => inner.ReadFileAsync(vaultPath, destination, ct);
-        public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken ct = default) => inner.ReadRangeAsync(vaultPath, offset, destination, ct);
-        public Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken ct = default) => inner.PutFileAsync(vaultPath, plaintext, ct);
-        public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, ct);
-        public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, modifiedUtc, ct);
+                : base.OpenReadAsync(vaultPath, expectedSize, expectedVersion, ct);
 
-        public async Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default)
+        public override async Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default)
         {
             if (OnPutVersionEntryAsync is not null)
                 return await OnPutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false);
@@ -134,7 +112,7 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
             switch (Mode)
             {
                 case FaultMode.None:
-                    return await inner.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false);
+                    return await base.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false);
                 case FaultMode.TransientIo:
                     throw new IOException("Fuzz injected TransientIo (503/network drop).");
                 case FaultMode.RateLimit403:
@@ -144,72 +122,35 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
                 case FaultMode.Permission403:
                     throw new UnauthorizedAccessException("Fuzz injected 403 permission denied.");
                 case FaultMode.DropResponseAfterServerCommit:
-                    await inner.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false);
+                    await base.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false);
                     throw new IOException("Fuzz injected DropResponseAfterServerCommit (R3-117).");
                 default:
-                    return await inner.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false);
+                    return await base.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct).ConfigureAwait(false);
             }
         }
 
-        public Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken ct = default) =>
-            inner.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, null, ct);
-
-        public Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion, string? expectedObjectId, CancellationToken ct = default)
+        public override Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion, string? expectedObjectId, CancellationToken ct = default)
         {
             if (Mode == FaultMode.TransientIo)
                 throw new IOException("Fuzz injected TransientIo during SetModifiedTimeAsync.");
-            return inner.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, expectedObjectId, ct);
+            return base.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, expectedObjectId, ct);
         }
 
-        public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken ct = default) => inner.ReplaceAsync(source, target, expectedVersion, ct);
-        public Task AddDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.AddDirectoryAsync(vaultPath, ct);
-        public Task DeleteAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteAsync(vaultPath, ct);
-        public Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteEmptyDirectoryAsync(vaultPath, ct);
-        public Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken ct = default) => inner.DeleteVersionAsync(vaultPath, expectedVersion, ct);
-        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken ct = default) => inner.MoveAsync(oldPath, newPath, ct);
-        public Task<bool> CopyAsync(string sourcePath, string destinationPath, CancellationToken ct = default) => inner.CopyAsync(sourcePath, destinationPath, ct);
-
-        public Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken ct = default) =>
+        public override Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken ct = default) =>
             OnCurrentFileAsync is not null
                 ? OnCurrentFileAsync(vaultPath, ct)
-                : inner.CurrentFileAsync(vaultPath, ct);
-
-        public Task<bool> CanWriteAsync(CancellationToken ct = default) => inner.CanWriteAsync(ct);
-        public void DropIdleReadAhead() => inner.DropIdleReadAhead();
-        public Task<IReadOnlyCollection<string>?> ChangedDirectoriesAsync(CancellationToken ct = default) => inner.ChangedDirectoriesAsync(ct);
-        public ValueTask DisposeAsync() => inner.DisposeAsync();
+                : base.CurrentFileAsync(vaultPath, ct);
     }
 
-    private sealed class HookedVaultStorage(IVaultStorage inner) : IVaultStorage
+    private sealed class HookedVaultStorage(IVaultStorage inner) : ForwardingVaultStorage(inner)
     {
         public Func<string, Task>? BeforeDeleteAsync;
 
-        public string Location => inner.Location;
-        public bool IsRemote => inner.IsRemote;
-        public StorageEntry? Find(string path) => inner.Find(path);
-        public Task<StorageEntry?> FindAsync(string path, CancellationToken ct = default) => inner.FindAsync(path, ct);
-        public IReadOnlyList<StorageEntry> List(string directory) => inner.List(directory);
-        public Task<IReadOnlyList<StorageEntry>> ListAsync(string directory, CancellationToken ct = default) => inner.ListAsync(directory, ct);
-        public Task<bool> DirectoryExistsAsync(string path, CancellationToken ct = default) => inner.DirectoryExistsAsync(path, ct);
-        public byte[] ReadAllBytes(string path) => inner.ReadAllBytes(path);
-        public Task<byte[]> ReadAllBytesAsync(string path, CancellationToken ct = default) => inner.ReadAllBytesAsync(path, ct);
-        public Task<IStorageReadSession> OpenReadSessionAsync(string path, string? expectedVersion, CancellationToken ct) => inner.OpenReadSessionAsync(path, expectedVersion, ct);
-        public Task<MutationResult> MutateAsync(StorageTarget expected, StorageMutation change, CancellationToken ct) => inner.MutateAsync(expected, change, ct);
-        public void WriteAllBytes(string path, byte[] content) => inner.WriteAllBytes(path, content);
-        public Task WriteAsync(string path, long length, DateTime? modifiedUtc, Func<Stream, Task> write, CancellationToken ct) => inner.WriteAsync(path, length, modifiedUtc, write, ct);
-        public void CreateDirectory(string path) => inner.CreateDirectory(path);
-        public Task CreateDirectoryAsync(string path, CancellationToken ct = default) => inner.CreateDirectoryAsync(path, ct);
-        public void Forget(string path) => inner.Forget(path);
-        public void Delete(string path) => inner.Delete(path);
-        public async Task DeleteAsync(string path, CancellationToken ct = default)
+        public override async Task DeleteAsync(string path, CancellationToken ct = default)
         {
             if (BeforeDeleteAsync is { } hook) await hook(path).ConfigureAwait(false);
-            await inner.DeleteAsync(path, ct).ConfigureAwait(false);
+            await base.DeleteAsync(path, ct).ConfigureAwait(false);
         }
-        public Task<bool> DeleteEmptyDirectoryAsync(string path, string? allowedFile = null, CancellationToken ct = default) => inner.DeleteEmptyDirectoryAsync(path, allowedFile, ct);
-        public void Move(string oldPath, string newPath) => inner.Move(oldPath, newPath);
-        public Task<bool> CanWriteAsync(CancellationToken ct = default) => inner.CanWriteAsync(ct);
-        public void Dispose() => inner.Dispose();
     }
 
     // ================================================================= Public Tests
@@ -314,7 +255,7 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
 
         var provider = new DokanUsbDriveProvider(faultBackend, vaultId, $"FuzzVault{seed}");
         var slotStates = FileSlots.ToDictionary(s => s, _ => new SlotOracleState(), StringComparer.OrdinalIgnoreCase);
-        var idleHandles = new Dictionary<string, FakeFileInfo>(StringComparer.OrdinalIgnoreCase);
+        var idleHandles = new Dictionary<string, GateFakeDokanFileInfo>(StringComparer.OrdinalIgnoreCase);
 
         try
         {
@@ -640,7 +581,7 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
             }
 
             // Step 1: Queue initial pending save A.
-            var h1 = new FakeFileInfo();
+            var h1 = new GateFakeDokanFileInfo(4242);
             AssertTrue(
                 ops.CreateFile(winPath, DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.Create, FileOptions.None, FileAttributes.Normal, h1) is DokanResult.Success or DokanResult.AlreadyExists,
                 seed, 1, trace, "CreateFile failed for initial pending save.");
@@ -711,7 +652,7 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
                     faultBackend.OnPutVersionEntryAsync = failTransient
                         ? (_, _, _, _, _) => throw new IOException("Concurrent transient write failure")
                         : null;
-                    var h = new FakeFileInfo();
+                    var h = new GateFakeDokanFileInfo(4242);
                     var st = ops.CreateFile(winPath, DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.Create, FileOptions.None, FileAttributes.Normal, h);
                     AssertTrue(st is DokanResult.Success or DokanResult.AlreadyExists, seed, 3, trace, $"Concurrent CreateFile returned {st}");
                     AssertTrue(ops.WriteFile(winPath, p.Bytes, out var written, 0, h) == DokanResult.Success && written == p.Bytes.Length,
@@ -851,7 +792,7 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
         lock (notifications) notifyBefore = notifications.Count;
         var activityFailBefore = CountCapturedFailedActivity(capturedFailedActivities, slot);
 
-        var info = new FakeFileInfo();
+        var info = new GateFakeDokanFileInfo(4242);
         var createStatus = ops.CreateFile(
             winPath,
             DokanFileAccess.GenericWrite,
@@ -1013,7 +954,7 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
     private static void ToggleIdleWriteOpenHandle(
         VaultDokanOperations ops,
         string slot,
-        Dictionary<string, FakeFileInfo> idleHandles,
+        Dictionary<string, GateFakeDokanFileInfo> idleHandles,
         int step,
         List<string> trace)
     {
@@ -1026,7 +967,7 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
             return;
         }
 
-        var info = new FakeFileInfo();
+        var info = new GateFakeDokanFileInfo(4242);
         var status = ops.CreateFile(
             winPath,
             DokanFileAccess.GenericWrite,
@@ -1049,7 +990,7 @@ public sealed class DeterministicStateMachineFuzzTests : IDisposable
 
     private static void CloseAllIdleHandles(
         VaultDokanOperations ops,
-        Dictionary<string, FakeFileInfo> idleHandles,
+        Dictionary<string, GateFakeDokanFileInfo> idleHandles,
         int step,
         List<string> trace)
     {

@@ -532,6 +532,40 @@ public static class VaultStorage
     public static string Name(string path) => path[(path.LastIndexOf('/') + 1)..];
 
     public static string Combine(string folder, string name) => folder.Length == 0 ? name : folder + "/" + name;
+
+    /// <summary>Earliest UTC timestamp representable by Windows FILETIME (<c>1601-01-01 00:00:00 UTC</c>).</summary>
+    internal static readonly DateTime MinWindowsFileTimeUtc = new(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Latest safe UTC timestamp representable by Windows FILETIME (<c>9999-12-31 23:59:59 UTC</c>).</summary>
+    internal static readonly DateTime MaxWindowsFileTimeUtc = new(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Converts <paramref name="timestamp"/> to UTC and returns it only when it lies inside the Windows FILETIME
+    /// range (<c>1601-01-01 UTC</c>..<c>9999-12-31 23:59:59 UTC</c>); otherwise returns <c>null</c>.
+    /// </summary>
+    internal static DateTime? TryNormalizeFileTimeUtc(DateTime timestamp)
+    {
+        var utc = timestamp.Kind == DateTimeKind.Local
+            ? timestamp.ToUniversalTime()
+            : DateTime.SpecifyKind(timestamp, DateTimeKind.Utc);
+        return utc >= MinWindowsFileTimeUtc && utc <= MaxWindowsFileTimeUtc ? utc : null;
+    }
+
+    /// <summary>Best-effort guarded <see cref="File.SetLastWriteTimeUtc(string, DateTime)"/> that ignores pre-1601 or out-of-range timestamps.</summary>
+    internal static void TrySetLastWriteTimeUtc(string path, DateTime timestamp)
+    {
+        if (TryNormalizeFileTimeUtc(timestamp) is not { } utc) return;
+        try { File.SetLastWriteTimeUtc(path, utc); }
+        catch (ArgumentOutOfRangeException) { }
+    }
+
+    /// <summary>Best-effort guarded <see cref="File.SetLastWriteTimeUtc(Microsoft.Win32.SafeHandles.SafeFileHandle, DateTime)"/> that ignores pre-1601 or out-of-range timestamps.</summary>
+    internal static void TrySetLastWriteTimeUtc(Microsoft.Win32.SafeHandles.SafeFileHandle handle, DateTime timestamp)
+    {
+        if (TryNormalizeFileTimeUtc(timestamp) is not { } utc) return;
+        try { File.SetLastWriteTimeUtc(handle, utc); }
+        catch (ArgumentOutOfRangeException) { }
+    }
 }
 
 /// <summary>

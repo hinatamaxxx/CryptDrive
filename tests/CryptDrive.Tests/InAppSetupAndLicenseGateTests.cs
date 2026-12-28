@@ -588,14 +588,12 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
         GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
 
         var prevMode = Environment.GetEnvironmentVariable(StoreLicense.ModeVariable);
-        var prevAllowStub = CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value;
         var prevShow = Dialogs.ShowForTesting;
         try
         {
             Environment.SetEnvironmentVariable(StoreLicense.ModeVariable, "unlicensed");
             StoreLicense.LicensedForTesting.Value = null;
             StoreLicense.ResetForTesting();
-            CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value = true;
 
             WindowPagesTests.OnSta(() =>
             {
@@ -740,7 +738,6 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
         finally
         {
             Dialogs.ShowForTesting = prevShow;
-            CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value = prevAllowStub;
             Environment.SetEnvironmentVariable(StoreLicense.ModeVariable, prevMode);
             StoreLicense.LicensedForTesting.Value = null;
             StoreLicense.ResetForTesting();
@@ -1025,6 +1022,7 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
     }
 
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SourceTextCoupling, replacedBy: "FullStackGuiAndGlueVerificationTests", reason: "Legacy combined demo-vault & source-text test kept active as non-destructive archive")]
     public void DemoVault_streams_remote_http_vault_blocks_all_mutations_and_transitions_cloud_state_on_open()
     {
         var clientJson = Path.Combine(_root, "google-client.json");
@@ -3382,5 +3380,120 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
                 main.Close();
             }
         });
+    }
+
+    [Fact]
+    [MeaningfulVerification(VerificationTier.DomainRegression, zone: "Z3_AuthNetworkAndTransfer")]
+    public void DeepAudit_TryFindSisterClient_detects_rotated_client_secret_and_Wizard_A3_A5_A6_regressions()
+    {
+        var ownClient = Path.Combine(_root, "own-client.json");
+        var sisterClient = Path.Combine(_root, "sister-client.json");
+        var settingsPath = Path.Combine(_root, "wizard-audit-settings.json");
+
+        var prevClient = GoogleAuth.ClientFileForTesting.Value;
+        var prevSister = GoogleAuth.SisterClientCandidatesForTesting.Value;
+        var prevSettings = AppSettings.PathForTesting.Value;
+        var prevAccounts = GoogleAccounts.ForTesting.Value;
+        var prevLicensed = StoreLicense.LicensedForTesting.Value;
+        var prevVerify = GoogleAuth.VerifyClientForTesting.Value;
+        var prevPick = CryptDriveWindow.PickClientJsonForTesting;
+        var prevDialogs = Dialogs.ShowForTesting;
+        try
+        {
+            GoogleAuth.ClientFileForTesting.Value = ownClient;
+            GoogleAuth.SisterClientCandidatesForTesting.Value = [sisterClient];
+            AppSettings.PathForTesting.Value = settingsPath;
+            GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
+            new AppSettings().Save();
+
+            // 1. Sister-app OAuth client_secret rotation: same ClientId + different ClientSecret MUST be discovered!
+            File.WriteAllText(ownClient, """{"installed":{"client_id":"same-id.apps.googleusercontent.com","client_secret":"old-secret","project_id":"proj-1"}}""");
+            File.WriteAllText(sisterClient, """{"installed":{"client_id":"same-id.apps.googleusercontent.com","client_secret":"old-secret","project_id":"proj-1"}}""");
+            Assert.Null(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+
+            File.WriteAllText(sisterClient, """{"installed":{"client_id":"same-id.apps.googleusercontent.com","client_secret":"rotated-secret-v2","project_id":"proj-1"}}""");
+            var rotated = GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true);
+            Assert.NotNull(rotated);
+            Assert.Equal("rotated-secret-v2", rotated!.Secret);
+
+            // 2. Wizard A-5 (WizardChoiceImportSisterJson stays visible across Page 1 AND Muse steps 1..5),
+            //    A-3 (unlicensed verification after license drops during file pick does NOT show DoneView when ActiveSessions == 0),
+            //    and A-6 (copiedPromptLanguage resets copy feedback when language changes).
+            File.Delete(ownClient);
+            StoreLicense.LicensedForTesting.Value = true;
+            GoogleAuth.VerifyClientForTesting.Value = (_, _, _) => Task.CompletedTask;
+            var pickedJson = Path.Combine(_root, "picked-client.json");
+            File.WriteAllText(pickedJson, """{"installed":{"client_id":"picked-id.apps.googleusercontent.com","client_secret":"picked-secret","project_id":"proj-picked"}}""");
+
+            WindowPagesTests.OnSta(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                Loc.SetForTesting(Loc.Source);
+                var main = new CryptDriveWindow(_ => null, () => []) { ShowActivated = false, ShowInTaskbar = false };
+                try
+                {
+                    static void PumpLocal(Dispatcher d)
+                    {
+                        var frame = new DispatcherFrame();
+                        d.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                        Dispatcher.PushFrame(frame);
+                    }
+
+                    // Drop license while file picker is open (A-3): RegisterGoogleClientFromJsonAsync runs unlicensed verification and returns true,
+                    // yet ActiveSessions.Count == 0 so Wizard MUST NOT jump to GoogleSetupWizardDoneView!
+                    CryptDriveWindow.PickClientJsonForTesting = _ =>
+                    {
+                        StoreLicense.LicensedForTesting.Value = false;
+                        return pickedJson;
+                    };
+
+                    var sawSisterOnChoice = false;
+                    var sawSisterOnMuse1 = false;
+                    var sawDoneView = false;
+
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        if (dlg.Title == Loc.T("Google ドライブの接続設定"))
+                        {
+                            sawSisterOnChoice = All<Button>(dlg).Any(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "WizardChoiceImportSisterJson");
+                            Press(ById<Button>(dlg, "WizardChoiceCreateApiKey"));
+                            PumpLocal(dlg.Dispatcher);
+                            sawSisterOnMuse1 = All<Button>(dlg).Any(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "WizardChoiceImportSisterJson");
+
+                            // A-3 check: invoke SelectJson while licensed -> picker flips license to false -> must NOT show GoogleSetupWizardDoneView
+                            Press(ById<Button>(dlg, "WizardChoiceSelectJson"));
+                            PumpLocal(dlg.Dispatcher);
+                            sawDoneView = All<FrameworkElement>(dlg).Any(e => System.Windows.Automation.AutomationProperties.GetAutomationId(e) == "GoogleSetupWizardDoneView");
+                            dlg.Close();
+                        }
+                        else
+                        {
+                            dlg.Close();
+                        }
+                    };
+
+                    main.ShowGoogleSetupWizardDialog(standaloneFirstWindow: false);
+                    Assert.True(sawSisterOnChoice, "A-5: Sister import button must be present on Page 1.");
+                    Assert.True(sawSisterOnMuse1, "A-5: Sister import button must remain visible on Muse step 1.");
+                    Assert.False(sawDoneView, "A-3: Must NOT show Google connection-complete DoneView when ActiveSessions.Count == 0.");
+                }
+                finally
+                {
+                    main.AllowClose = true;
+                    main.Close();
+                }
+            });
+        }
+        finally
+        {
+            GoogleAuth.ClientFileForTesting.Value = prevClient;
+            GoogleAuth.SisterClientCandidatesForTesting.Value = prevSister;
+            AppSettings.PathForTesting.Value = prevSettings;
+            GoogleAccounts.ForTesting.Value = prevAccounts;
+            StoreLicense.LicensedForTesting.Value = prevLicensed;
+            GoogleAuth.VerifyClientForTesting.Value = prevVerify;
+            CryptDriveWindow.PickClientJsonForTesting = prevPick;
+            Dialogs.ShowForTesting = prevDialogs;
+        }
     }
 }

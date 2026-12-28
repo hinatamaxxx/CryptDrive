@@ -107,7 +107,7 @@ public sealed class DokanUsbDriveProvider : IDisposable
     internal static readonly AsyncLocal<MemoryPool<byte>?> PipeBackingPoolForTesting = new();
 
     internal static bool IsRetryableMountStatus(DokanStatus status) =>
-        status is DokanStatus.DriveLetterError or DokanStatus.MountError or DokanStatus.MountPointError;
+        status is DokanStatus.DriveLetterError or DokanStatus.MountError or DokanStatus.MountPointError or DokanStatus.StartError;
 
     /// <summary>Raised whenever a virtual USB drive mounts or unmounts so the UI updates reactively.</summary>
     public static event Action? MountedDrivesChanged;
@@ -333,8 +333,13 @@ public sealed class DokanUsbDriveProvider : IDisposable
     public static bool AnyActivelyMovingData => ActiveProviders.Values.Any(static provider => provider.IsActivelyMovingData);
 
     /// <summary>Whether the mounted virtual USB drive for <paramref name="vaultId"/> has active writes or queued pending RAM saves.</summary>
-    public static bool IsVaultTransferring(string vaultId) =>
-        ActiveProviders.TryGetValue(vaultId, out var provider) && provider.IsTransferring;
+    public static bool IsVaultTransferring(string vaultId)
+    {
+        foreach (var (id, ops, _) in ActiveOperationsSnapshot())
+            if (string.Equals(id, vaultId, StringComparison.Ordinal))
+                return ops.HasActiveWrites || ops.HasPendingSaves;
+        return false;
+    }
 
     /// <summary>Whether any mounted virtual USB drive has active writes or queued pending RAM saves.</summary>
     public static bool AnyTransferring => ActiveProviders.Values.Any(static provider => provider.IsTransferring);
@@ -632,16 +637,26 @@ public sealed class DokanUsbDriveProvider : IDisposable
         if (Volatile.Read(ref _stopped) != 0)
             throw new ObjectDisposedException(nameof(DokanUsbDriveProvider));
 
-        if (!_writeProtected && !ProbeCanWrite())
-            _writeProtected = true;
+        EnsureWriteProtectionProbed();
 
         var triedMask = 0u;
+        DokanException? lastContentionError = null;
+        DokanStatus? lastTestContentionStatus = null;
         while (true)
         {
             char letter;
             lock (MountGate)
             {
-                letter = PickFreeDriveLetter(_preferredDriveLetter, CurrentOccupiedDriveMaskUnlocked() | triedMask);
+                try
+                {
+                    letter = PickFreeDriveLetter(_preferredDriveLetter, CurrentOccupiedDriveMaskUnlocked() | triedMask);
+                }
+                catch (IOException) when (lastContentionError is not null || lastTestContentionStatus is not null)
+                {
+                    if (lastContentionError is not null)
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(lastContentionError).Throw();
+                    throw new IOException($"Dokan mount failed ({lastTestContentionStatus}).");
+                }
                 ReservedLetters.Add(letter);
             }
 
@@ -657,6 +672,7 @@ public sealed class DokanUsbDriveProvider : IDisposable
                     {
                         if (IsRetryableMountStatus(status))
                         {
+                            lastTestContentionStatus = status;
                             lock (MountGate) ReservedLetters.Remove(letter);
                             triedMask |= 1u << (letter - 'A');
                             continue;
@@ -706,6 +722,7 @@ public sealed class DokanUsbDriveProvider : IDisposable
             }
             catch (DokanException error) when (!mounted && IsRetryableMountStatus(error.ErrorStatus))
             {
+                lastContentionError = error;
                 lock (MountGate) ReservedLetters.Remove(letter);
                 triedMask |= 1u << (letter - 'A');
                 try { _instance?.Dispose(); } catch (Exception) { }
@@ -755,17 +772,24 @@ public sealed class DokanUsbDriveProvider : IDisposable
         return mask;
     }
 
-    private bool ProbeCanWrite()
+    internal void EnsureWriteProtectionProbed()
+    {
+        if (!_writeProtected && ProbeIsReadOnly())
+            _writeProtected = true;
+    }
+
+    internal bool ProbeIsReadOnly()
     {
         try
         {
             using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
             probeCts.CancelAfter(TimeSpan.FromSeconds(5));
             var task = Task.Run(() => _vault.CanWriteAsync(probeCts.Token), probeCts.Token);
-            return task.GetAwaiter().GetResult();
+            return !task.GetAwaiter().GetResult();
         }
-        catch (OperationCanceledException error) when (Cancellation.IsRequested(error, _stop.Token)) { return true; }
-        catch (Exception) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
+        catch (OperationCanceledException error) when (Cancellation.IsRequested(error, _stop.Token)) { return false; }
+        catch (Exception) { return false; }
     }
 
     private const int IndividualNotifyThreshold = 16;
@@ -1231,17 +1255,62 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         return new FileInUseInfo(fullPath, LeafName(matchedPath), AppName: null);
     }
 
-    /// <summary>For unit tests: invokes <see cref="WriteSession.ZeroAndDisposeMemoryStream"/> directly.</summary>
-    internal static void ZeroAndDisposeMemoryStreamForTesting(MemoryStream? stream) =>
-        WriteSession.ZeroAndDisposeMemoryStream(stream);
+    /// <summary>
+    /// D1 (R3-37): Grows a plaintext <see cref="MemoryStream"/> explicitly so the old backing array is copied into
+    /// the new buffer and zeroed with <see cref="CryptographicOperations.ZeroMemory"/> before disposal instead of
+    /// leaving plaintext in an orphaned array during <see cref="MemoryStream"/> reallocation.
+    /// </summary>
+    internal static MemoryStream EnsureRamCapacityZeroingOld(MemoryStream stream, long requiredLength)
+    {
+        if (requiredLength <= stream.Capacity) return stream;
+        var required = checked((int)requiredLength);
+        long doubled = Math.Max(4096L, (long)stream.Capacity * 2L);
+        if (required <= RamBufferThreshold && doubled > RamBufferThreshold)
+            doubled = RamBufferThreshold;
+        var nextCapacity = checked((int)Math.Max(required, doubled));
+        var next = new MemoryStream(nextCapacity);
+        var existingLength = checked((int)stream.Length);
+        var prevPos = stream.Position;
+        if (existingLength > 0)
+        {
+            if (stream.TryGetBuffer(out var seg) && seg.Array is not null)
+            {
+                next.Write(seg.Array, seg.Offset, existingLength);
+            }
+            else
+            {
+                stream.Position = 0;
+                stream.CopyTo(next);
+            }
+        }
+        next.Position = Math.Min(prevPos, next.Length);
+        ZeroAndDisposeMemoryStream(stream);
+        return next;
+    }
 
-    /// <summary>For unit tests: invokes <see cref="WriteSession.SetMemoryStreamLengthZeroingTail"/> directly.</summary>
-    internal static void SetMemoryStreamLengthZeroingTailForTesting(MemoryStream stream, long newLength) =>
-        WriteSession.SetMemoryStreamLengthZeroingTail(stream, newLength);
+    internal static void SetMemoryStreamLengthZeroingTail(MemoryStream stream, long newLength)
+    {
+        if (newLength < stream.Length && stream.TryGetBuffer(out var segment) && segment.Array is not null)
+        {
+            var start = checked((int)newLength);
+            var end = Math.Min(stream.Capacity, segment.Array.Length - segment.Offset);
+            if (end > start)
+                CryptographicOperations.ZeroMemory(segment.Array.AsSpan(segment.Offset + start, end - start));
+        }
+        stream.SetLength(newLength);
+    }
 
-    /// <summary>For unit tests: invokes <see cref="WriteSession.EnsureRamCapacityZeroingOld"/> directly.</summary>
-    internal static MemoryStream EnsureRamCapacityZeroingOldForTesting(MemoryStream stream, long requiredLength) =>
-        WriteSession.EnsureRamCapacityZeroingOld(stream, requiredLength);
+    internal static void ZeroAndDisposeMemoryStream(MemoryStream? stream)
+    {
+        if (stream is null) return;
+        if (stream.TryGetBuffer(out var segment) && segment.Array is not null)
+        {
+            var wipeLen = Math.Min(stream.Capacity, segment.Array.Length - segment.Offset);
+            if (wipeLen > 0)
+                CryptographicOperations.ZeroMemory(segment.Array.AsSpan(segment.Offset, wipeLen));
+        }
+        stream.Dispose();
+    }
 
     /// <summary>Number of backend directory list calls executed (for verifying cache hit / fast-reject behavior in tests).</summary>
     internal int DirectoryListCalls => Volatile.Read(ref _directoryListCalls);
@@ -3258,6 +3327,16 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         handle.Dispose();
     }
 
+    private static FileInformation MakeFileInfo(string name, bool isDirectory, long length, DateTime modifiedUtc) => new()
+    {
+        FileName = name,
+        Attributes = isDirectory ? FileAttributes.Directory : FileAttributes.Normal,
+        CreationTime = modifiedUtc,
+        LastAccessTime = modifiedUtc,
+        LastWriteTime = modifiedUtc,
+        Length = isDirectory ? 0 : length
+    };
+
     public NtStatus GetFileInformation(string fileName, out FileInformation fileInfo, IDokanFileInfo info)
     {
         fileInfo = default;
@@ -3269,57 +3348,20 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             var handlePath = handle.VaultPath;
             if (handle.IsDirectory)
             {
-                if (handlePath.Length == 0)
-                {
-                    fileInfo = new FileInformation
-                    {
-                        FileName = fileName,
-                        Attributes = FileAttributes.Directory,
-                        CreationTime = _mountedUtc,
-                        LastAccessTime = _mountedUtc,
-                        LastWriteTime = _mountedUtc,
-                        Length = 0
-                    };
-                    return DokanResult.Success;
-                }
-                var dirModified = handle.ModifiedUtc;
-                fileInfo = new FileInformation
-                {
-                    FileName = LeafName(handlePath),
-                    Attributes = FileAttributes.Directory,
-                    CreationTime = dirModified,
-                    LastAccessTime = dirModified,
-                    LastWriteTime = dirModified,
-                    Length = 0
-                };
+                fileInfo = handlePath.Length == 0
+                    ? MakeFileInfo(fileName, isDirectory: true, 0, _mountedUtc)
+                    : MakeFileInfo(LeafName(handlePath), isDirectory: true, 0, handle.ModifiedUtc);
                 return DokanResult.Success;
             }
             if (handle.WriteSession is { } session && (session.IsDirty || session.IsStreaming || _activeWrites.ContainsKey(handlePath)))
             {
-                var modified = session.EffectiveLastWriteUtc;
-                fileInfo = new FileInformation
-                {
-                    FileName = LeafName(handlePath),
-                    Attributes = FileAttributes.Normal,
-                    CreationTime = modified,
-                    LastAccessTime = modified,
-                    LastWriteTime = modified,
-                    Length = session.CurrentLength
-                };
+                fileInfo = MakeFileInfo(LeafName(handlePath), isDirectory: false, session.CurrentLength, session.EffectiveLastWriteUtc);
                 return DokanResult.Success;
             }
             if (handle.ExistedInVault)
             {
                 var (snapPath, snapSize, snapModified) = handle.SnapshotInfo();
-                fileInfo = new FileInformation
-                {
-                    FileName = LeafName(snapPath),
-                    Attributes = FileAttributes.Normal,
-                    CreationTime = snapModified,
-                    LastAccessTime = snapModified,
-                    LastWriteTime = snapModified,
-                    Length = snapSize
-                };
+                fileInfo = MakeFileInfo(LeafName(snapPath), isDirectory: false, snapSize, snapModified);
                 return DokanResult.Success;
             }
         }
@@ -3327,15 +3369,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         var vaultPath = info.Context is FileHandle ctxHandle ? ctxHandle.VaultPath : ToVaultPath(fileName);
         if (vaultPath.Length == 0)
         {
-            fileInfo = new FileInformation
-            {
-                FileName = fileName,
-                Attributes = FileAttributes.Directory,
-                CreationTime = _mountedUtc,
-                LastAccessTime = _mountedUtc,
-                LastWriteTime = _mountedUtc,
-                Length = 0
-            };
+            fileInfo = MakeFileInfo(fileName, isDirectory: true, 0, _mountedUtc);
             return DokanResult.Success;
         }
 
@@ -3343,16 +3377,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         {
             var (entry, _) = Sync(ct => LookupEntryAsync(vaultPath, ct));
             if (entry is null) return DokanResult.FileNotFound;
-            var ts = entry.ModifiedUtc.UtcDateTime;
-            fileInfo = new FileInformation
-            {
-                FileName = LeafName(entry.Path),
-                Attributes = entry.IsDirectory ? FileAttributes.Directory : FileAttributes.Normal,
-                CreationTime = ts,
-                LastAccessTime = ts,
-                LastWriteTime = ts,
-                Length = entry.IsDirectory ? 0 : entry.PlaintextSize
-            };
+            fileInfo = MakeFileInfo(LeafName(entry.Path), entry.IsDirectory, entry.PlaintextSize, entry.ModifiedUtc.UtcDateTime);
             return DokanResult.Success;
         }
         catch (Exception error)
@@ -3396,16 +3421,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 if (!parent.Equals(dirPath, StringComparison.Ordinal)) continue;
                 if (!DokanHelper.DokanIsNameInExpression(searchPattern, name, ignoreCase: true)) continue;
                 seen.Add(name);
-                var ts = session.EffectiveLastWriteUtc;
-                list.Add(new FileInformation
-                {
-                    FileName = name,
-                    Attributes = FileAttributes.Normal,
-                    CreationTime = ts,
-                    LastAccessTime = ts,
-                    LastWriteTime = ts,
-                    Length = session.CurrentLength
-                });
+                list.Add(MakeFileInfo(name, isDirectory: false, session.CurrentLength, session.EffectiveLastWriteUtc));
             }
 
             foreach (var (name, entry) in dir.ByName)
@@ -3414,16 +3430,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 var displayName = leaf.Length > 0 ? leaf : name;
                 if (!seen.Add(displayName)) continue;
                 if (!DokanHelper.DokanIsNameInExpression(searchPattern, displayName, ignoreCase: true)) continue;
-                var ts = entry.ModifiedUtc.UtcDateTime;
-                list.Add(new FileInformation
-                {
-                    FileName = displayName,
-                    Attributes = entry.IsDirectory ? FileAttributes.Directory : FileAttributes.Normal,
-                    CreationTime = ts,
-                    LastAccessTime = ts,
-                    LastWriteTime = ts,
-                    Length = entry.IsDirectory ? 0 : entry.PlaintextSize
-                });
+                list.Add(MakeFileInfo(displayName, entry.IsDirectory, entry.PlaintextSize, entry.ModifiedUtc.UtcDateTime));
             }
 
             files = list;
@@ -3751,14 +3758,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     {
                         moved = await _vault.ReplaceAsync(source.Path, newPath, targetVersion, ct).ConfigureAwait(false);
                         if (!moved)
-                        {
-                            // NativeVaultBackend implements ReplaceAsync; false means remote conflict or missing entry (never delete!).
-                            if (_vault is NativeVaultBackend)
-                                return DokanResult.SharingViolation;
-
-                            await _vault.DeleteAsync(dest.Path, ct).ConfigureAwait(false);
-                            moved = await _vault.MoveAsync(source.Path, newPath, ct).ConfigureAwait(false);
-                        }
+                            return DokanResult.SharingViolation;
                     }
                     else
                     {
@@ -4203,10 +4203,13 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
     {
         var handles = _openHandles.Values.ToArray();
         var pendingUploads = new List<Task>(handles.Length);
+        List<(string VaultPath, Exception Error)>? abortedDirty = null;
         foreach (var handle in handles)
         {
             if (handle.WriteSession is { } session)
             {
+                if (session.IsDirty && !session.IsFaulted)
+                    (abortedDirty ??= []).Add((session.CurrentVaultPath, new IOException(Loc.T("Google ドライブへのアップロードに失敗しました"))));
                 session.Abort();
                 var upload = session.WaitForUploadAsync();
                 if (!upload.IsCompleted) pendingUploads.Add(upload);
@@ -4216,6 +4219,11 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         {
             try { await Task.WhenAll(pendingUploads).ConfigureAwait(false); }
             catch (Exception) { }
+        }
+        if (abortedDirty is not null)
+        {
+            foreach (var (path, err) in abortedDirty)
+                RecordSaveFailureAndNotify(path, err);
         }
         foreach (var handle in handles)
             handle.Dispose();
@@ -4310,8 +4318,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         private readonly IVaultBackend _vault;
         private readonly SemaphoreSlim _openGate = new(1, 1);
         private readonly object _handleLock = new();
-        private readonly object _sessionLock = new();
         private RefCountedReadHandle? _readHandle;
+        private WriteSession? _writeSession;
         private string _vaultPath;
         private string? _expectedParentObjectId;
         private bool _existedInVault;
@@ -4335,7 +4343,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             _expectedEntry = expectedEntry;
             _fileSize = fileSize;
             _modifiedUtc = modifiedUtc;
-            WriteSession = writeSession;
+            _writeSession = writeSession;
             HasDataOrDeleteAccess = hasDataOrDeleteAccess;
         }
 
@@ -4350,17 +4358,19 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         public VaultEntry? ExpectedEntry { get { lock (_handleLock) return _expectedEntry; } }
         public long CurrentFileSize { get { lock (_handleLock) return _fileSize; } }
         public DateTime? PendingTimestampSyncUtc { get { lock (_handleLock) return _pendingTimestampSyncUtc; } }
-        public WriteSession? WriteSession { get; private set; }
+        public WriteSession? WriteSession { get { lock (_handleLock) return _writeSession; } }
         public bool IsCleanedUp => Volatile.Read(ref _cleanedUp) != 0;
 
         public void UpdatePath(string newPath, string? expectedParentObjectId = null)
         {
+            WriteSession? session;
             lock (_handleLock)
             {
                 _vaultPath = newPath;
                 _expectedParentObjectId = expectedParentObjectId;
+                session = _writeSession;
             }
-            WriteSession?.UpdatePath(newPath, expectedParentObjectId);
+            session?.UpdatePath(newPath, expectedParentObjectId);
         }
 
         public void UpdateExpectedEntry(VaultEntry? entry)
@@ -4370,12 +4380,14 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
         public void SetModifiedUtc(DateTime utc)
         {
+            WriteSession? session;
             lock (_handleLock)
             {
                 _modifiedUtc = utc;
                 _pendingTimestampSyncUtc = utc;
+                session = _writeSession;
             }
-            WriteSession?.SetLastWriteUtc(utc);
+            session?.SetLastWriteUtc(utc);
         }
 
         public (string VaultPath, long FileSize, DateTime ModifiedUtc) SnapshotInfo()
@@ -4439,28 +4451,17 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
         public WriteSession EnsureWriteSession(StreamingControl streaming, CancellationToken stop)
         {
-            if (WriteSession is { } existing) return existing;
-            lock (_sessionLock)
+            WriteSession session;
+            DateTime? pendingUtc;
+            lock (_handleLock)
             {
-                if (WriteSession is { } created) return created;
-                bool existed;
-                long size;
-                VaultEntry? expected;
-                DateTime? pendingUtc;
-                string? expectedParentObjectId;
-                lock (_handleLock)
-                {
-                    existed = _existedInVault;
-                    size = _fileSize;
-                    expected = _expectedEntry;
-                    pendingUtc = _pendingTimestampSyncUtc;
-                    expectedParentObjectId = _expectedParentObjectId;
-                }
-                var session = new WriteSession(_vault, VaultPath, existed, size, dirty: false, expected, streaming, stop, expectedParentObjectId);
-                if (pendingUtc is { } ts) session.SetLastWriteUtc(ts);
-                WriteSession = session;
-                return session;
+                if (_writeSession is { } existing) return existing;
+                pendingUtc = _pendingTimestampSyncUtc;
+                session = new WriteSession(_vault, _vaultPath, _existedInVault, _fileSize, dirty: false, _expectedEntry, streaming, stop, _expectedParentObjectId);
+                _writeSession = session;
             }
+            if (pendingUtc is { } ts) session.SetLastWriteUtc(ts);
+            return session;
         }
 
         private async Task<RefCountedReadHandle?> AcquireReadHandleAsync(CancellationToken ct)
@@ -4974,11 +4975,11 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         /// <summary>Gives the RAM buffer <paramref name="length"/> bytes; what was never written of them is remembered as still to come.</summary>
         private void ResizeRam(long length)
         {
-            _ram = EnsureRamCapacityZeroingOld(_ram ?? new MemoryStream(), length);
-            SetMemoryStreamLengthZeroingTail(_ram, length);
-            Volatile.Write(ref _ramLength, length);
             lock (_stateLock)
             {
+                _ram = EnsureRamCapacityZeroingOld(_ram ?? new MemoryStream(), length);
+                SetMemoryStreamLengthZeroingTail(_ram, length);
+                Volatile.Write(ref _ramLength, length);
                 Change(add: State.Preloaded);
                 ClipRamWrittenRangesLocked(length);
                 _declaredEndOfFile = length > 0 && RamWrittenEnd < length ? length : null;
@@ -5021,7 +5022,9 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             if (length <= RamBufferThreshold)
             {
                 // (no buffer though preloaded: its content was handed over as the handle closed)
-                if (_ram is null && Is(State.Preloaded)) return DokanResult.Success;
+                bool ramGone;
+                lock (_stateLock) ramGone = _ram is null;
+                if (ramGone && Is(State.Preloaded)) return DokanResult.Success;
                 ResizeRam(length);
             }
             else
@@ -5045,13 +5048,16 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     return (true, DokanResult.NotImplemented, 0);
                 if (!Is(State.Preloaded) && !IsDirty)
                     return (false, DokanResult.Success, 0);
-                if (_ram is null)
-                    return (true, DokanResult.NotImplemented, 0);
-                if (offset >= _ram.Length)
-                    return (true, DokanResult.Success, 0);
-                _ram.Position = offset;
-                var read = _ram.Read(destination, 0, destination.Length);
-                return (true, DokanResult.Success, read);
+                lock (_stateLock)
+                {
+                    if (_ram is null)
+                        return (true, DokanResult.NotImplemented, 0);
+                    if (offset >= _ram.Length)
+                        return (true, DokanResult.Success, 0);
+                    _ram.Position = offset;
+                    var read = _ram.Read(destination, 0, destination.Length);
+                    return (true, DokanResult.Success, read);
+                }
             }
             finally
             {
@@ -5123,13 +5129,14 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
                     long? declaredEof;
                     long? preallocHint;
+                    long ramLen;
                     lock (_stateLock)
                     {
                         declaredEof = _declaredEndOfFile;
                         preallocHint = _preallocatedHint;
+                        ramLen = _ram!.Length;
                     }
 
-                    var ramLen = _ram!.Length;
                     var currentEof = declaredEof is { } d && d > ramLen ? d : ramLen;
                     var targetOffset = offset < 0 ? currentEof : offset;
                     var endOffset = targetOffset + data.Length;
@@ -5141,13 +5148,15 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         && (targetOffset == 0 || (targetOffset > 0 && endOffset <= MaxReorderBytes));
                     if (!startStreamingEarly && endOffset <= RamBufferThreshold)
                     {
-                        _ram = EnsureRamCapacityZeroingOld(_ram, endOffset);
-                        _ram.Position = targetOffset;
-                        _ram.Write(data.Span);
-                        Volatile.Write(ref _ramLength, _ram.Length);
                         long ramWrittenEnd;
+                        long updatedRamLen;
                         lock (_stateLock)
                         {
+                            _ram = EnsureRamCapacityZeroingOld(_ram!, endOffset);
+                            _ram.Position = targetOffset;
+                            _ram.Write(data.Span);
+                            updatedRamLen = _ram.Length;
+                            Volatile.Write(ref _ramLength, updatedRamLen);
                             if (data.Length > 0)
                                 RecordRamWrittenRangeLocked(targetOffset, endOffset);
                             ramWrittenEnd = RamWrittenEnd;
@@ -5156,7 +5165,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         var readyRam = !isPagingIo
                             && declaredEof is { } exactRam && exactRam > 0
                             && ramWrittenEnd == exactRam
-                            && _ram.Length == exactRam;
+                            && updatedRamLen == exactRam;
                         return (DokanResult.Success, data.Length, readyRam);
                     }
 
@@ -5363,12 +5372,9 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 if (IsDirty) Poison();
                 return DokanResult.NotImplemented;
             }
-            _ram ??= new MemoryStream();
             if (existed)
             {
-                SetMemoryStreamLengthZeroingTail(_ram, 0);
-                if (existingSize > 0)
-                    _ram = EnsureRamCapacityZeroingOld(_ram, existingSize);
+                var loaded = existingSize > 0 ? new MemoryStream(checked((int)existingSize)) : new MemoryStream();
                 var buf = ArrayPool<byte>.Shared.Rent(PipeDrainChunkSize);
                 try
                 {
@@ -5388,20 +5394,28 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                             var n = await readHandle.ReadAsync(offset, buf.AsMemory(0, toRead), ct).ConfigureAwait(false);
                             if (n == 0)
                                 throw new StorageFileChangedException(path);
-                            _ram.Write(buf, 0, n);
+                            loaded.Write(buf, 0, n);
                             offset += n;
                         }
                     }
                 }
                 catch (Exception ex) when (ex is StorageFileChangedException or StorageConflictException)
                 {
-                    SetMemoryStreamLengthZeroingTail(_ram, 0);
+                    ZeroAndDisposeMemoryStream(loaded);
+                    lock (_stateLock)
+                    {
+                        if (_ram is not null) SetMemoryStreamLengthZeroingTail(_ram, 0);
+                    }
                     if (IsDirty) Poison();
                     return DokanResult.SharingViolation;
                 }
                 catch
                 {
-                    SetMemoryStreamLengthZeroingTail(_ram, 0);
+                    ZeroAndDisposeMemoryStream(loaded);
+                    lock (_stateLock)
+                    {
+                        if (_ram is not null) SetMemoryStreamLengthZeroingTail(_ram, 0);
+                    }
                     throw;
                 }
                 finally
@@ -5409,12 +5423,23 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     CryptographicOperations.ZeroMemory(buf);
                     ArrayPool<byte>.Shared.Return(buf);
                 }
-                Volatile.Write(ref _ramLength, _ram.Length);
-                lock (_stateLock) ResetRamWrittenRangesLocked(_ram.Length);
+                MemoryStream? oldRam;
+                lock (_stateLock)
+                {
+                    oldRam = _ram;
+                    _ram = loaded;
+                    Volatile.Write(ref _ramLength, loaded.Length);
+                    ResetRamWrittenRangesLocked(loaded.Length);
+                }
+                ZeroAndDisposeMemoryStream(oldRam);
             }
             else
             {
-                lock (_stateLock) ResetRamWrittenRangesLocked(0);
+                lock (_stateLock)
+                {
+                    _ram ??= new MemoryStream();
+                    ResetRamWrittenRangesLocked(0);
+                }
             }
             Change(add: State.Preloaded);
             return DokanResult.Success;
@@ -5598,8 +5623,12 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 if (!streaming)
                 {
                     long? declaredEof;
-                    lock (_stateLock) declaredEof = _declaredEndOfFile;
-                    var ram = _ram!;
+                    MemoryStream ram;
+                    lock (_stateLock)
+                    {
+                        declaredEof = _declaredEndOfFile;
+                        ram = _ram!;
+                    }
                     // Never zero-fill multi-GB pre-sized files when source crashed or cancelled before writing data.
                     if (declaredEof is { } targetLen && targetLen > RamBufferThreshold && ram.Length < targetLen)
                     {
@@ -5722,63 +5751,6 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 try { pipe.Reader.Complete(new OperationCanceledException("Write aborted.")); }
                 catch (Exception) { }
             }
-        }
-
-        /// <summary>
-        /// D1 (R3-37): Grows a plaintext <see cref="MemoryStream"/> explicitly so the old backing array is copied into
-        /// the new buffer and zeroed with <see cref="CryptographicOperations.ZeroMemory"/> before disposal instead of
-        /// leaving plaintext in an orphaned array during <see cref="MemoryStream"/> reallocation.
-        /// </summary>
-        internal static MemoryStream EnsureRamCapacityZeroingOld(MemoryStream stream, long requiredLength)
-        {
-            if (requiredLength <= stream.Capacity) return stream;
-            var required = checked((int)requiredLength);
-            long doubled = Math.Max(4096L, (long)stream.Capacity * 2L);
-            if (required <= RamBufferThreshold && doubled > RamBufferThreshold)
-                doubled = RamBufferThreshold;
-            var nextCapacity = checked((int)Math.Max(required, doubled));
-            var next = new MemoryStream(nextCapacity);
-            var existingLength = checked((int)stream.Length);
-            var prevPos = stream.Position;
-            if (existingLength > 0)
-            {
-                if (stream.TryGetBuffer(out var seg) && seg.Array is not null)
-                {
-                    next.Write(seg.Array, seg.Offset, existingLength);
-                }
-                else
-                {
-                    stream.Position = 0;
-                    stream.CopyTo(next);
-                }
-            }
-            next.Position = Math.Min(prevPos, next.Length);
-            ZeroAndDisposeMemoryStream(stream);
-            return next;
-        }
-
-        internal static void SetMemoryStreamLengthZeroingTail(MemoryStream stream, long newLength)
-        {
-            if (newLength < stream.Length && stream.TryGetBuffer(out var segment) && segment.Array is not null)
-            {
-                var start = checked((int)newLength);
-                var end = Math.Min(stream.Capacity, segment.Array.Length - segment.Offset);
-                if (end > start)
-                    CryptographicOperations.ZeroMemory(segment.Array.AsSpan(segment.Offset + start, end - start));
-            }
-            stream.SetLength(newLength);
-        }
-
-        internal static void ZeroAndDisposeMemoryStream(MemoryStream? stream)
-        {
-            if (stream is null) return;
-            if (stream.TryGetBuffer(out var segment) && segment.Array is not null)
-            {
-                var wipeLen = Math.Min(stream.Capacity, segment.Array.Length - segment.Offset);
-                if (wipeLen > 0)
-                    CryptographicOperations.ZeroMemory(segment.Array.AsSpan(segment.Offset, wipeLen));
-            }
-            stream.Dispose();
         }
 
         public void Dispose()

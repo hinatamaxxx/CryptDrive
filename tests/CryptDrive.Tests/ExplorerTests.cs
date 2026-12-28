@@ -383,7 +383,7 @@ public sealed class ExplorerTests : IDisposable
             {
                 // (the first one turns the empty tab to the vault; each other opens a tab)
                 for (var index = 0; index < 15; index++) window.OpenLocation("v", "folder " + index);
-                Assert.Equal(15, window.TabCountForTesting);
+                Assert.Equal(15, window.PanesForTesting.Count);
                 Assert.All(window.TabHeadersForTesting, header => Assert.True(header.Width >= VaultExplorerWindow.MinTabWidth));
             }
             finally { window.Close(); }
@@ -1008,7 +1008,7 @@ public sealed class ExplorerTests : IDisposable
                 Assert.Equal([new ExplorerLocation(vault.Id, "Other")], opened);
                 Assert.Equal(season, window.LocationForTesting);
                 menu.Items.OfType<System.Windows.Controls.MenuItem>().First().RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
-                Assert.Equal(2, window.TabCountForTesting);
+                Assert.Equal(2, window.PanesForTesting.Count);
 
                 // The list's menu on a folder has "新しいウィンドウで開く" right under "新しいタブで開く".
                 window.ShowItemsForTesting([new VaultFsItem("Season 01/x", "x", true, 0, DateTime.UtcNow)]);
@@ -1212,14 +1212,14 @@ public sealed class ExplorerTests : IDisposable
                 window.OpenLocation("v", "a");
                 window.OpenLocation("v", "b");
                 window.OpenLocation("v", "c");
-                Assert.Equal(3, window.TabCountForTesting);
+                Assert.Equal(3, window.PanesForTesting.Count);
                 var (width, _, _) = VaultExplorerWindow.TabLayout(VaultExplorerWindow.DefaultWidth, 3);
                 Assert.Equal(3, window.TabHeadersForTesting.Count);
                 Assert.All(window.TabHeadersForTesting, header => Assert.Equal(width, header.Width));
                 Assert.All(window.TabHeadersForTesting, header => Assert.False(header.HasAnimatedProperties));
                 window.SetTabForTesting(1);
                 window.CloseTabForTesting(1);
-                Assert.Equal(2, window.TabCountForTesting);
+                Assert.Equal(2, window.PanesForTesting.Count);
                 Assert.Equal(2, window.TabHeadersForTesting.Count);
                 Assert.Empty(window.ClosingTabsForTesting);
 
@@ -1227,7 +1227,7 @@ public sealed class ExplorerTests : IDisposable
                 window.AnimateTabsForTesting = true;
                 Layout(window);
                 window.CloseTabForTesting(0);
-                Assert.Equal(1, window.TabCountForTesting);
+                Assert.Single(window.PanesForTesting);
                 Assert.Single(window.TabHeadersForTesting);
                 var closing = Assert.Single(window.ClosingTabsForTesting);
                 Assert.False(closing.IsHitTestVisible);
@@ -1250,7 +1250,7 @@ public sealed class ExplorerTests : IDisposable
                 Assert.Single(window.ClosingTabsForTesting);
                 window.OpenLocation("v", "e");
                 Assert.Empty(window.ClosingTabsForTesting);
-                Assert.Equal(window.TabCountForTesting, window.TabHeadersForTesting.Count);
+                Assert.Equal(window.PanesForTesting.Count, window.TabHeadersForTesting.Count);
             }
             finally { window.Close(); }
         });

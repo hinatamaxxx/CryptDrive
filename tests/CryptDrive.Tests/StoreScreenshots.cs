@@ -24,6 +24,7 @@ namespace CryptDrive.Tests;
 /// is drawn. As the other window tests: a settings file and a vault of the test's own, a pretended Google account.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[LegacyArchiveVerification(TestAntiPattern.AP2_MediaGeneratorInTests, replacedBy: "UiVisualParityFormalTests", reason: "Store PNG asset generator gated by env var")]
 public sealed class StoreScreenshots : IDisposable
 {
     private const string FolderVariable = "CRYPTDRIVE_STORE_SCREENSHOTS";

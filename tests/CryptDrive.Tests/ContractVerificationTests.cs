@@ -1071,6 +1071,7 @@ public sealed partial class ContractVerificationTests : IDisposable
 
     /// <summary>E: a folder turned into a junction after the check leads elsewhere: the file there (same name and bytes) is never removed.</summary>
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SourceTextCoupling, replacedBy: "ZeroGapModelCheckingAndDstTests", reason: "Legacy temp-dir 'src' literal matched by src-text-read audit; kept active as non-destructive archive")]
     public void E_a_folder_swapped_for_a_junction_is_not_followed()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_root, "src")).FullName;
@@ -1474,7 +1475,7 @@ public sealed partial class ContractVerificationTests : IDisposable
                 // A tab of the locked vault: the keys, pressed on the window, are taken and do nothing; the tab keys stay.
                 var locked = windows[1];
                 Wait(locked.NavigateForTesting(new ExplorerLocation(first.Id, "")));
-                var tabs = locked.TabCountForTesting;
+                var tabs = locked.PanesForTesting.Count;
                 Assert.True(Press(locked, System.Windows.Input.Key.L, System.Windows.Input.ModifierKeys.Control));
                 Assert.False(locked.AddressTypedForTesting.Editing);
                 Assert.True(Press(locked, System.Windows.Input.Key.Left, System.Windows.Input.ModifierKeys.Alt));
@@ -1484,7 +1485,7 @@ public sealed partial class ContractVerificationTests : IDisposable
                 Assert.True(locked.KeyIsHeldBackForTesting(System.Windows.Input.Key.F, ctrl: true));
                 Assert.False(locked.KeyIsHeldBackForTesting(System.Windows.Input.Key.F5));
                 Assert.True(Press(locked, System.Windows.Input.Key.T, System.Windows.Input.ModifierKeys.Control));
-                Assert.Equal(tabs + 1, locked.TabCountForTesting);
+                Assert.Equal(tabs + 1, locked.PanesForTesting.Count);
             }
             finally
             {

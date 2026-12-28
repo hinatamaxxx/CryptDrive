@@ -5168,14 +5168,14 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         ms.Write(new byte[] { 1, 2, 3, 4 });
 
         // Shrinking via SetMemoryStreamLengthZeroingTail zeros the discarded tail immediately.
-        VaultDokanOperations.SetMemoryStreamLengthZeroingTailForTesting(ms, 2);
+        VaultDokanOperations.SetMemoryStreamLengthZeroingTail(ms, 2);
         Assert.Equal(2, ms.Length);
         Assert.True(backing.AsSpan(2).ToArray().All(static b => b == 0));
 
         // Even when Length == 0, ZeroAndDisposeMemoryStream wipes the entire Capacity slice.
         Array.Fill(backing, (byte)0xCD);
         ms.SetLength(0);
-        VaultDokanOperations.ZeroAndDisposeMemoryStreamForTesting(ms);
+        VaultDokanOperations.ZeroAndDisposeMemoryStream(ms);
         Assert.True(backing.All(static b => b == 0));
     }
 
@@ -5283,6 +5283,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     }
 
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SourceTextCoupling, replacedBy: "DocsCodeTruthInvariantTests", reason: "Reads repository license and script text directly outside Z5 static suite")]
     public void C5_C8_Legal_Privacy_DiagUrl_and_SyncScript_hardening_invariants()
     {
         Assert.EndsWith("&diag=1", CryptDriveWindow.LocalizedContactUrlWithDiagnostic, StringComparison.Ordinal);
@@ -5402,6 +5403,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     }
 
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SourceTextCoupling, replacedBy: "ArchitectureInvariantTests", reason: "Reads Program.cs as raw text outside Z5 static suite")]
     public async Task Round2_D1_D5_Deferred_usb_bridge_auto_transitions_after_unsent_files_clear_with_single_authority()
     {
         var repo = new DirectoryInfo(AppContext.BaseDirectory);
@@ -6420,15 +6422,16 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
                     }
                 }
 
-                // 2. Non-contention status (DriverInstallError / VersionError / StartError / Error) must NOT retry across all letters and must NOT clobber PlainDrive's key.
+                // 2. Non-contention status (DriverInstallError / VersionError / Error) must NOT retry across all letters and must NOT clobber PlainDrive's key.
+                //    DokanStatus.StartError IS retryable because real Dokany v2.3.1.1000 returns DOKAN_START_FAILED on simultaneous Z: mount collision.
                 Assert.False(DokanUsbDriveProvider.IsRetryableMountStatus(DokanStatus.DriverInstallError));
                 Assert.False(DokanUsbDriveProvider.IsRetryableMountStatus(DokanStatus.VersionError));
-                Assert.False(DokanUsbDriveProvider.IsRetryableMountStatus(DokanStatus.StartError));
+                Assert.True(DokanUsbDriveProvider.IsRetryableMountStatus(DokanStatus.StartError));
                 Assert.False(DokanUsbDriveProvider.IsRetryableMountStatus(DokanStatus.Error));
                 Assert.True(DokanUsbDriveProvider.IsRetryableMountStatus(DokanStatus.MountError));
                 Assert.True(DokanUsbDriveProvider.IsRetryableMountStatus(DokanStatus.DriveLetterError));
                 Assert.True(DokanUsbDriveProvider.IsRetryableMountStatus(DokanStatus.MountPointError));
-                foreach (var fatalStatus in new[] { DokanStatus.DriverInstallError, DokanStatus.StartError })
+                foreach (var fatalStatus in new[] { DokanStatus.DriverInstallError, DokanStatus.VersionError })
                 {
                     var fatalAttempts = 0;
                     DokanUsbDriveProvider.MountDriveForTesting.Value = _ =>
@@ -8007,9 +8010,9 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
                         open.Delete("Alpha/Sub");
                     WaitTask(window.RefreshForTesting(), "refresh after delete");
                     PumpUntil(() => window.LocationForTesting == alpha, "moves up to parent Alpha after delete");
-                    Assert.Contains(Loc.T("このフォルダーが見つかりません。移動または削除された可能性があります。"), window.StatusTextForTesting);
-                    Assert.DoesNotContain("「Sub」", window.StatusTextForTesting);
-                    Assert.DoesNotContain("別のフォルダーに置き換わったため", window.StatusTextForTesting);
+                    Assert.Contains(Loc.T("このフォルダーが見つかりません。移動または削除された可能性があります。"), window.NoticeForTesting.Status);
+                    Assert.DoesNotContain("「Sub」", window.NoticeForTesting.Status);
+                    Assert.DoesNotContain("別のフォルダーに置き換わったため", window.NoticeForTesting.Status);
                 }
                 finally
                 {
@@ -8040,13 +8043,17 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     {
         var tempRoot = Path.Combine(_root, "clean-prune-temp");
         var staleDir = Path.Combine(tempRoot, "cryptdrive-clean-test-20261201-000000-000");
+        var unmarkedStaleDir = Path.Combine(tempRoot, "cryptdrive-clean-test-20261201-000000-002");
         var freshDir = Path.Combine(tempRoot, "cryptdrive-clean-test-20261217-235959-999");
         var unrelatedDir = Path.Combine(tempRoot, "unrelated-folder");
         var externalTarget = Path.Combine(_root, "external-junction-target");
         Directory.CreateDirectory(staleDir);
+        Directory.CreateDirectory(unmarkedStaleDir);
         Directory.CreateDirectory(freshDir);
         Directory.CreateDirectory(unrelatedDir);
         Directory.CreateDirectory(externalTarget);
+        File.WriteAllText(Path.Combine(staleDir, Program.CleanTestOwnershipMarkerFile), "CryptDrive --dev-clean sandbox");
+        File.WriteAllText(Path.Combine(freshDir, Program.CleanTestOwnershipMarkerFile), "CryptDrive --dev-clean sandbox");
         var sentinelFile = Path.Combine(externalTarget, "do-not-delete.txt");
         File.WriteAllText(sentinelFile, "keep-me");
 
@@ -8061,6 +8068,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         // so deleting the reparse stub itself fails; PruneStaleCleanTestFolders must NEVER traverse into externalTarget.
         var junctionStaleDir = Path.Combine(tempRoot, "cryptdrive-clean-test-20261201-000000-001");
         Directory.CreateDirectory(junctionStaleDir);
+        File.WriteAllText(Path.Combine(junctionStaleDir, Program.CleanTestOwnershipMarkerFile), "CryptDrive --dev-clean sandbox");
         var junctionPath = Path.Combine(junctionStaleDir, "link-to-outside");
         using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         {
@@ -8076,6 +8084,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         Assert.True((File.GetAttributes(junctionPath) & FileAttributes.ReparsePoint) != 0);
 
         Directory.SetLastWriteTimeUtc(staleDir, DateTime.UtcNow.AddHours(-3));
+        Directory.SetLastWriteTimeUtc(unmarkedStaleDir, DateTime.UtcNow.AddHours(-3));
         Directory.SetLastWriteTimeUtc(junctionStaleDir, DateTime.UtcNow.AddHours(-3));
         Directory.SetLastWriteTimeUtc(unrelatedDir, DateTime.UtcNow.AddHours(-5));
         Directory.SetLastWriteTimeUtc(freshDir, DateTime.UtcNow.AddMinutes(-10));
@@ -8083,10 +8092,11 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         // 1. When any sandbox is active, pruning skips everything.
         Program.PruneStaleCleanTestFolders(tempRoot, TimeSpan.FromHours(2), hasActiveSandbox: () => true);
         Assert.True(Directory.Exists(staleDir));
+        Assert.True(Directory.Exists(unmarkedStaleDir));
         Assert.True(Directory.Exists(junctionStaleDir));
 
-        // 2. When no sandbox is active, staleDir (including deep > 260-char read-only file) is deleted, while a locked
-        //    junction stub that fails Directory.Delete(recursive: false) NEVER causes traversal into externalTarget.
+        // 2. When no sandbox is active, staleDir (including deep > 260-char read-only file) is deleted, while an unmarked
+        //    directory is never touched and a locked junction stub NEVER causes traversal into externalTarget.
         const uint FILE_READ_ATTRIBUTES = 0x80;
         const uint FILE_SHARE_READ_WRITE = 0x1 | 0x2; // omit FILE_SHARE_DELETE so Directory.Delete on the stub fails
         const uint OPEN_EXISTING = 3;
@@ -8105,6 +8115,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         }
 
         Assert.False(Directory.Exists(staleDir));
+        Assert.True(Directory.Exists(unmarkedStaleDir));
         Assert.True(Directory.Exists(freshDir));
         Assert.True(Directory.Exists(unrelatedDir));
         Assert.True(File.Exists(sentinelFile), "PruneStaleCleanTestFolders must never traverse into a reparse point even when deleting the reparse stub fails.");
@@ -9243,6 +9254,257 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
 
         ops.Cleanup("\\Report.txt", staleAttrInfo);
         ops.CloseFile("\\Report.txt", staleAttrInfo);
+    }
+
+    [Fact]
+    [MeaningfulVerification(VerificationTier.DomainRegression, zone: "Z2_VfsAndCrashStorage")]
+    public async Task DeepAudit_dirty_WriteSession_notifies_on_drain_and_NeedsReauth_retains_USB_while_dirty()
+    {
+        var (backend, _) = CreateTestBackend();
+        var vaultId = "dirty-drain-" + Guid.NewGuid().ToString("N")[..8];
+        var vault = new VaultProfile
+        {
+            Id = vaultId,
+            Name = "DirtyDrainVault",
+            EncryptedFolder = "googledrive:folder-dirty-drain",
+            AccountEmail = "dirty@example.com",
+            AccountSub = "sub-dirty-1",
+            UsbDriveMount = true
+        };
+        var authDir = Path.Combine(_root, "dirty-auth");
+        Directory.CreateDirectory(authDir);
+        var clientFile = Path.Combine(authDir, "google-client.json");
+        var prevClient = GoogleAuth.ClientFileForTesting.Value;
+        var prevToken = GoogleAuth.TokenFileForTesting.Value;
+        var prevAccounts = GoogleAccounts.ForTesting.Value;
+        var prevOps = DokanUsbDriveProvider.OperationsForTesting.Value;
+        var prevNotify = DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value;
+        var prevSettings = AppSettings.PathForTesting.Value;
+        try
+        {
+            GoogleAuth.ClientFileForTesting.Value = clientFile;
+            GoogleAuth.TokenFileForTesting.Value = Path.Combine(authDir, "google-token.bin");
+            AppSettings.PathForTesting.Value = Path.Combine(_root, "dirty-settings.json");
+            var registry = new GoogleAccountRegistry(Path.Combine(authDir, "accounts"), null)
+            {
+                DriveCheckForTesting = (_, _) => Task.CompletedTask
+            };
+            GoogleAccounts.ForTesting.Value = registry;
+            GoogleAuth.RegisterClient("client-dirty-1", "secret-1", "proj-1");
+            var session = (await registry.CommitSignInAsync(new GoogleSignInRequest(),
+                new GoogleSignInCandidate("dirty@example.com", "sub-dirty-1", "client-dirty-1", "access-1", "refresh-1", 3600), CancellationToken.None)).Session;
+            // Register a different client so the real production path transitions the session to NeedsReauth.
+            GoogleAuth.RegisterClient("client-dirty-2", "secret-2", "proj-2");
+            Assert.Equal(GoogleAccountState.NeedsReauth, session.State);
+
+            new AppSettings { Vaults = [vault] }.Save();
+
+            var notifications = new List<(string Title, string Message)>();
+            DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value = (t, m) => notifications.Add((t, m));
+
+            using var cts = new CancellationTokenSource();
+            await using (backend)
+            {
+                using var ops = new VaultDokanOperations(backend, "DirtyDrainVault", cts.Token, vaultId);
+                DokanUsbDriveProvider.OperationsForTesting.Value = new Dictionary<string, VaultDokanOperations> { [vaultId] = ops };
+
+                // CreateFile -> WriteFile (uncommitted dirty RAM session, never closed via Cleanup)
+                var info = new FakeFileInfo();
+                Assert.Equal(DokanResult.Success, ops.CreateFile("\\draft.txt", DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.CreateNew, FileOptions.None, FileAttributes.Normal, info));
+                var bytes = Encoding.UTF8.GetBytes("unsaved-in-ram");
+                Assert.Equal(DokanResult.Success, ops.WriteFile("\\draft.txt", bytes, out var written, 0, info));
+                Assert.Equal(bytes.Length, written);
+                Assert.True(DokanUsbDriveProvider.IsVaultTransferring(vaultId));
+                Assert.Equal(0, DokanUsbDriveProvider.PendingSaveCountFor(vaultId));
+
+                // NeedsReauth must retain the Virtual USB mount while an uncommitted dirty WriteSession exists!
+                Assert.True(TrayApplication.ShouldRetainUsbOnNeedsReauth(vault, session, registry.Sessions));
+                Assert.True(Program.ShouldKeepBridgeMounted(vault, session, admitted: false, hasUsbProvider: true, registry.Sessions));
+
+                // Forced drain/unmount must notify via SaveFailedNotification instead of silently discarding dirty RAM edits!
+                await ops.DrainAndDisposeAsync();
+                Assert.NotEmpty(notifications);
+            }
+        }
+        finally
+        {
+            GoogleAuth.ClientFileForTesting.Value = prevClient;
+            GoogleAuth.TokenFileForTesting.Value = prevToken;
+            GoogleAccounts.ForTesting.Value = prevAccounts;
+            DokanUsbDriveProvider.OperationsForTesting.Value = prevOps;
+            DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value = prevNotify;
+            AppSettings.PathForTesting.Value = prevSettings;
+        }
+    }
+
+    [Fact]
+    [MeaningfulVerification(VerificationTier.DomainRegression, zone: "Z2_VfsAndCrashStorage")]
+    public async Task DeepAudit_DokanStatus_StartError_retries_next_letter_and_transient_probe_error_keeps_drive_writable()
+    {
+        var (inner, _) = CreateTestBackend();
+        await using var backend = new ThrowingCanWriteBackend(inner, () => new TaskCanceledException("Transient 5s timeout during mount"));
+
+        var prevMount = DokanUsbDriveProvider.MountDriveForTesting.Value;
+        var prevSkip = DokanUsbDriveProvider.SkipDriveIconRegistryForTesting.Value;
+        var prevDos = DokanUsbDriveProvider.IsDosDeviceOccupiedForTesting.Value;
+        try
+        {
+            DokanUsbDriveProvider.SkipDriveIconRegistryForTesting.Value = true;
+            DokanUsbDriveProvider.IsDosDeviceOccupiedForTesting.Value = _ => false;
+
+            var attempted = new List<char>();
+            DokanUsbDriveProvider.MountDriveForTesting.Value = letter =>
+            {
+                attempted.Add(letter);
+                return attempted.Count == 1 ? DokanStatus.StartError : DokanStatus.Success;
+            };
+
+            using var provider = new DokanUsbDriveProvider(backend, "v-start-err-" + Guid.NewGuid().ToString("N")[..8], "StartErrVault", preferredDriveLetter: "Z");
+            provider.Start();
+            try
+            {
+                // Transient network timeout during mount probe MUST NOT freeze the virtual USB drive Read-Only!
+                Assert.Equal((DokanOptions)0, provider.EffectiveMountOptions & DokanOptions.WriteProtection);
+                // First letter hit DokanStatus.StartError (simultaneous sister-app Z: collision) and retried next free letter cleanly.
+                Assert.Equal(2, attempted.Count);
+                Assert.NotEqual(attempted[0], attempted[1]);
+                Assert.Equal(attempted[1], provider.MountedLetter);
+            }
+            finally
+            {
+                await provider.StopAsync();
+            }
+        }
+        finally
+        {
+            DokanUsbDriveProvider.MountDriveForTesting.Value = prevMount;
+            DokanUsbDriveProvider.SkipDriveIconRegistryForTesting.Value = prevSkip;
+            DokanUsbDriveProvider.IsDosDeviceOccupiedForTesting.Value = prevDos;
+        }
+    }
+
+    private sealed class ThrowingCanWriteBackend(IVaultBackend inner, Func<Exception> throwOnProbe) : IVaultBackend
+    {
+        public VaultIndex Index => inner.Index;
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken cancellationToken = default) => inner.ListChildrenAsync(directory, cancellationToken);
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenNowAsync(string directory, CancellationToken cancellationToken = default) => inner.ListChildrenNowAsync(directory, cancellationToken);
+        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken cancellationToken = default) => inner.OpenReadAsync(vaultPath, expectedSize, cancellationToken);
+        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken cancellationToken = default) => inner.OpenReadAsync(vaultPath, expectedSize, expectedVersion, cancellationToken);
+        public Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken cancellationToken = default) => inner.ReadFileAsync(vaultPath, destination, cancellationToken);
+        public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken cancellationToken = default) => inner.ReadRangeAsync(vaultPath, offset, destination, cancellationToken);
+        public Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default) => inner.PutFileAsync(vaultPath, plaintext, cancellationToken);
+        public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken cancellationToken = default) => inner.ReplaceAsync(source, target, expectedVersion, cancellationToken);
+        public Task AddDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) => inner.AddDirectoryAsync(vaultPath, cancellationToken);
+        public Task DeleteAsync(string vaultPath, CancellationToken cancellationToken = default) => inner.DeleteAsync(vaultPath, cancellationToken);
+        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default) => inner.MoveAsync(oldPath, newPath, cancellationToken);
+        public Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken cancellationToken = default) => inner.CurrentFileAsync(vaultPath, cancellationToken);
+        public Task<bool> CanWriteAsync(CancellationToken cancellationToken = default) => Task.FromException<bool>(throwOnProbe());
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
+
+    [Fact]
+    [MeaningfulVerification(VerificationTier.DomainRegression, zone: "Z3_AuthNetworkAndTransfer")]
+    public async Task DeepAudit_TransferQueue_deleteSources_preserves_locally_modified_source_file_during_upload()
+    {
+        var (backend, vaultDir) = CreateTestBackend();
+        await using (backend)
+        {
+            var srcDir = Directory.CreateDirectory(Path.Combine(_root, "cut-mod-src")).FullName;
+            var srcFile = Path.Combine(srcDir, "notes.txt");
+            await File.WriteAllTextAsync(srcFile, "initial-v1");
+
+            var key = VaultKeys.UnlockWithPassword(vaultDir, "test-pass");
+            using var vault = new NativeVault(vaultDir, key);
+            CryptographicOperations.ZeroMemory(key);
+            await using var fs = new NativeVaultFileSystem("cut-mod-" + Guid.NewGuid().ToString("N")[..8], "CutMod", vault);
+
+            TransferJob? completed = null;
+            WindowPagesTests.OnSta(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                var queue = new TransferQueue(Dispatcher.CurrentDispatcher);
+                var mutatedDuringUpload = false;
+                var job = queue.Upload(
+                    fs,
+                    [new MutatingLocalSource(srcFile, () =>
+                    {
+                        if (mutatedDuringUpload) return;
+                        mutatedDuringUpload = true;
+                        File.WriteAllText(srcFile, "modified-concurrently-during-upload-v2");
+                    })],
+                    "",
+                    ExistingFilePolicy.Overwrite,
+                    conflictingNames: null,
+                    deleteSources: true);
+                var deadline = DateTime.UtcNow.AddSeconds(15);
+                while (job.IsActive && DateTime.UtcNow < deadline)
+                {
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    Thread.Sleep(20);
+                }
+                completed = job;
+            });
+
+            Assert.NotNull(completed);
+            Assert.Equal(TransferState.Completed, completed!.State);
+            Assert.True(completed.KeptSources >= 1, "Locally modified source file must be counted as kept and NOT recycled.");
+            Assert.True(File.Exists(srcFile), "Source file modified concurrently during upload must NOT be deleted.");
+            Assert.Equal("modified-concurrently-during-upload-v2", await File.ReadAllTextAsync(srcFile));
+        }
+    }
+
+    private sealed class MutatingLocalSource(string path, Action onReadComplete) : ITransferSource
+    {
+        private readonly FileInfo _info = new(path);
+        public string Name => _info.Name;
+        public bool IsDirectory => false;
+        public long Length => _info.Length;
+        public DateTime? ModifiedUtc => _info.LastWriteTimeUtc;
+        public string? LocalPath => path;
+        public OpenedSource? Opened { get; private set; }
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken)
+        {
+            var stream = new FileStream(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var fileId = FileHandles.TryIdentity(stream.SafeFileHandle);
+            var folderId = FileHandles.IdentityOf(Path.GetDirectoryName(path)!, directory: true);
+            if (fileId is { } fId && folderId is { } dId)
+                Opened = new OpenedSource(path, fId, dId);
+            return Task.FromResult<Stream>(new CallbackOnDisposeStream(stream, onReadComplete));
+        }
+
+        public Task<IReadOnlyList<ITransferSource>> ChildrenAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ITransferSource>>([]);
+
+        private sealed class CallbackOnDisposeStream(Stream inner, Action onDispose) : Stream
+        {
+            public override bool CanRead => inner.CanRead;
+            public override bool CanSeek => inner.CanSeek;
+            public override bool CanWrite => false;
+            public override long Length => inner.Length;
+            public override long Position { get => inner.Position; set => inner.Position = value; }
+            public override void Flush() => inner.Flush();
+            public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+            public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    inner.Dispose();
+                    onDispose();
+                }
+                base.Dispose(disposing);
+            }
+            public override async ValueTask DisposeAsync()
+            {
+                await inner.DisposeAsync();
+                onDispose();
+                await base.DisposeAsync();
+            }
+        }
     }
 
     public void Dispose()

@@ -15,6 +15,7 @@ namespace CryptDrive.Tests;
 /// WPF UI control strings, JSON-LD blocks, and relative asset paths against all public docs
 /// so AI-authored or edited prose cannot drift from actual C# behavior.
 /// </summary>
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z5_StaticArchPackagingAndLegal")]
 public sealed class DocsCodeTruthInvariantTests
 {
     private static readonly string RepoRoot = FindRepoRoot();

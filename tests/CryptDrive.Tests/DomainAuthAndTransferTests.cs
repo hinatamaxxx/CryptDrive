@@ -933,8 +933,6 @@ public sealed class SisterClientSharingTests : IDisposable
         GoogleAuth.ClientFileForTesting.Value = null;
         GoogleAuth.VerifyClientForTesting.Value = null;
         GoogleAuth.SisterClientCandidatesForTesting.Value = null;
-        CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value = false;
-        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
         CryptDriveWindow.PickClientJsonForTesting = null;
         Dialogs.ShowForTesting = null;
         NativeUnlock.ForgetSessionForTesting(DemoVault.Profile);
@@ -1144,7 +1142,6 @@ public sealed class SisterClientSharingTests : IDisposable
         GoogleAuth.SisterClientCandidatesForTesting.Value = [sisterPath];
         GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
         StoreLicense.LicensedForTesting.Value = false;
-        CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value = true;
 
         WindowPagesTests.OnSta(() =>
         {
@@ -1293,7 +1290,6 @@ public sealed class SisterClientSharingTests : IDisposable
         GoogleAuth.SisterClientCandidatesForTesting.Value = [sisterPath];
         GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
         StoreLicense.LicensedForTesting.Value = false;
-        CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value = true;
 
         WindowPagesTests.OnSta(() =>
         {
@@ -1371,7 +1367,6 @@ public sealed class SisterClientSharingTests : IDisposable
         GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
         StoreLicense.LicensedForTesting.Value = isLicensed;
         GoogleAuth.VerifyClientForTesting.Value = (_, _, _) => Task.CompletedTask;
-        CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value = true;
 
         WindowPagesTests.OnSta(() =>
         {
@@ -1459,13 +1454,11 @@ public sealed class SisterClientSharingTests : IDisposable
 
                 // Production NeedsInitialSetupFirst check (no dialog stub, no test bypass).
                 Dialogs.ShowForTesting = null;
-                CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value = false;
                 Assert.True(restarted.IsSisterSetupDeferred);
                 Assert.False(restarted.NeedsInitialSetupFirst);
 
                 var restartDialogCount = 0;
-                CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value = true;
-                Dialogs.ShowForTesting = dlg =>
+                        Dialogs.ShowForTesting = dlg =>
                 {
                     restartDialogCount++;
                     dlg.Close();
@@ -1705,7 +1698,6 @@ public sealed class SisterClientSharingTests : IDisposable
         GoogleAuth.SisterClientCandidatesForTesting.Value = [sisterPath];
         GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
         StoreLicense.LicensedForTesting.Value = true;
-        CryptDriveWindow.AllowInitialSetupWithDialogStubForTesting.Value = true;
 
         WindowPagesTests.OnSta(() =>
         {
@@ -3848,7 +3840,7 @@ public sealed class TransferWindowTests
             {
                 Assert.Null(settingsWindow.TaskbarItemInfo);
                 Assert.NotNull(explorer.TaskbarItemInfo);
-                Assert.Equal((TaskbarItemProgressState.None, 0d), explorer.TaskbarProgressForTesting);
+                Assert.Equal((TaskbarItemProgressState.None, 0d), (explorer.TaskbarItemInfo!.ProgressState, explorer.TaskbarItemInfo.ProgressValue));
 
                 var job = queue.Enqueue(new TransferJob("b.txt をアップロード", "文書", (_, _) => finish.Task, "vault"));
                 PumpUntil(() => job.State == TransferState.Running);

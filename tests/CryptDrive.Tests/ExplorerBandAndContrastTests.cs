@@ -15,6 +15,7 @@ namespace CryptDrive.Tests;
 /// and the Fluent 2 dark/light color hierarchy &amp; contrast resources of <see cref="VaultExplorerWindow"/>.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z4_GuiVisualAndInteractiveGlue")]
 public sealed class ExplorerBandAndContrastTests : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "explorer-band-contrast-" + Guid.NewGuid().ToString("N"));
@@ -32,39 +33,14 @@ public sealed class ExplorerBandAndContrastTests : IDisposable
         settings.Save();
     }
 
-    private static VaultExplorerWindow NewWindow(ThemeMode? themeMode = null)
-    {
-        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
-        var host = new ExplorerHost
-        {
-            Queue = new TransferQueue(Dispatcher.CurrentDispatcher),
-            ShowTransfer = (_, _) => { },
-            ProviderFor = _ => null,
-            OpenSettings = _ => { }
-        };
-        return new VaultExplorerWindow(host) { ThemeMode = themeMode ?? ThemeMode.Light, ShowActivated = false };
-    }
+    private static VaultExplorerWindow NewWindow(ThemeMode? themeMode = null) =>
+        WindowPagesTests.NewGateExplorer(theme: themeMode);
 
-    private static void Layout(VaultExplorerWindow window)
-    {
-        var content = (FrameworkElement)window.Content;
-        content.Measure(new Size(VaultExplorerWindow.DefaultWidth, VaultExplorerWindow.DefaultHeight));
-        content.Arrange(new Rect(0, 0, VaultExplorerWindow.DefaultWidth, VaultExplorerWindow.DefaultHeight));
-        content.UpdateLayout();
-        var frame = new DispatcherFrame();
-        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => frame.Continue = false);
-        Dispatcher.PushFrame(frame);
-    }
+    private static void Layout(VaultExplorerWindow window) => WindowPagesTests.LayoutWindow(window);
 
-    private static Rect InsetItemRect(ListView list, ExplorerRow row)
-    {
-        var item = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(row));
-        var bounds = item.TransformToVisual(list).TransformBounds(new Rect(0, 0, item.ActualWidth, item.ActualHeight));
-        return new Rect(bounds.X + 4, bounds.Y + 4, Math.Max(4, bounds.Width - 8), Math.Max(4, bounds.Height - 8));
-    }
+    private static Rect InsetItemRect(ListView list, ExplorerRow row) => WindowPagesTests.InsetItemRect(list, row, 4);
 
-    private static IReadOnlyList<string> SelectedNames(ListView list) =>
-        list.SelectedItems.Cast<ExplorerRow>().Select(row => row.Name).Order(StringComparer.Ordinal).ToList();
+    private static IReadOnlyList<string> SelectedNames(ListView list) => WindowPagesTests.SelectedNames(list);
 
     [Fact]
     public void Band_selection_is_additive_with_item_check_boxes_and_replaces_when_off()

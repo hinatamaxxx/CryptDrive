@@ -98,7 +98,7 @@ public sealed partial class VaultExplorerWindow : Window
     private readonly string _windowId = Guid.NewGuid().ToString("N");
     private readonly DispatcherTimer _feedTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private DateTime _feedRead = DateTime.MinValue;
-    private bool _readingFeed;
+    private readonly SemaphoreSlim _readingFeed = new(1, 1);
 
     /// <summary>
     /// A folder of a vault was renamed or moved in an explorer window (its vault, where it was, where it is now): every
@@ -393,9 +393,8 @@ public sealed partial class VaultExplorerWindow : Window
         };
     }
 
-    /// <summary>For the tests: the rows of the tab shown, and how many tabs there are.</summary>
+    /// <summary>For the tests: the rows of the tab shown.</summary>
     internal IReadOnlyList<ExplorerRow> RowsForTesting => _pane.Rows;
-    internal int TabCountForTesting => _tabs.Count;
 
     /// <summary>For the tests: the tabs, and the one shown.</summary>
     internal IReadOnlyList<ExplorerPane> PanesForTesting => _tabs;
@@ -2293,8 +2292,7 @@ public sealed partial class VaultExplorerWindow : Window
     /// </summary>
     private async Task ReadChangesAsync()
     {
-        if (_closed || _readingFeed || DateTime.UtcNow - _feedRead < TimeSpan.FromSeconds(30)) return;
-        _readingFeed = true;
+        if (_closed || DateTime.UtcNow - _feedRead < TimeSpan.FromSeconds(30) || !_readingFeed.Wait(0)) return;
         try
         {
             foreach (var (fsId, fileSystem) in _fileSystems.ToArray())
@@ -2309,7 +2307,7 @@ public sealed partial class VaultExplorerWindow : Window
             }
             _feedRead = DateTime.UtcNow;
         }
-        finally { _readingFeed = false; }
+        finally { _readingFeed.Release(); }
     }
 
     /// <summary>
@@ -2358,9 +2356,6 @@ public sealed partial class VaultExplorerWindow : Window
 
     /// <summary>For the tests: the vaults this window knows (its tabs and tree are built from them).</summary>
     internal IReadOnlyList<VaultProfile> VaultsForTesting => _settings.Vaults;
-
-    /// <summary>For the tests: the vault each tab shows.</summary>
-    internal IReadOnlyList<string> TabVaultsForTesting => _tabs.Select(tab => tab.FsId).ToList();
 
     /// <summary>
     /// The vaults were changed in CryptDrive's window (added, removed, renamed, another account's): the vaults opened here
@@ -3242,9 +3237,6 @@ public sealed partial class VaultExplorerWindow : Window
         return null;
     }
 
-    /// <summary>For the tests: the status bar's words as read.</summary>
-    internal string StatusTextForTesting => StatusText();
-
     /// <summary>For the tests: a notice put in the status bar for a folder (as a replaced folder or a stopped replacing puts it).</summary>
     internal void ShowAttentionForTesting(ExplorerLocation at, string text) => ShowAttention(at, text);
 
@@ -3657,7 +3649,7 @@ public sealed partial class VaultExplorerWindow : Window
         };
         // (the press of the right button never marks the node nor goes there: the folder shown stays as it is)
         _tree.PreviewMouseRightButtonDown += (_, e) => e.Handled = FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject) is not null;
-        _tree.PreviewKeyDown += (_, _) => _treeKeySelection = _tree.SelectedItem;
+        _tree.PreviewKeyDown += (_, e) => { if (!e.IsRepeat) _treeKeySelection = _tree.SelectedItem; };
         _tree.KeyUp += (_, e) =>
         {
             if (e.Key != Key.Enter && ReferenceEquals(_tree.SelectedItem, _treeKeySelection)) return;
@@ -4755,16 +4747,6 @@ public sealed partial class VaultExplorerWindow : Window
         if (taskbar.ProgressValue != value) taskbar.ProgressValue = value;
         if (going.Count > 0) _taskbarTimer.Start();
         else _taskbarTimer.Stop();
-    }
-
-    /// <summary>For the tests: what the window's taskbar button shows now (read again first).</summary>
-    internal (TaskbarItemProgressState State, double Value) TaskbarProgressForTesting
-    {
-        get
-        {
-            UpdateTaskbarProgress();
-            return TaskbarItemInfo is { } taskbar ? (taskbar.ProgressState, taskbar.ProgressValue) : (TaskbarItemProgressState.None, 0);
-        }
     }
 
     /// <summary>The items uploads are making in the pane's folder that the listing does not have yet, with their progress.</summary>

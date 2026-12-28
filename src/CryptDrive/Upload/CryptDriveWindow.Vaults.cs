@@ -3223,7 +3223,6 @@ public sealed partial class CryptDriveWindow
                             e.Cancel = true;
                             return;
                         case StandaloneSetupCloseChoice.TryDemoVault:
-                            _setupPromptStage = SetupPromptStage.DeferredToDemo;
                             Dispatcher.BeginInvoke(() =>
                             {
                                 if (!IsVisible) ShowAndActivate();
@@ -3578,7 +3577,7 @@ public sealed partial class CryptDriveWindow
             return layout;
         }
 
-        var promptCopied = false;
+        string? copiedPromptLanguage = null;
         var greenAccentBrush = (Brush)new BrushConverter().ConvertFromString("#16A34A")!;
         greenAccentBrush.Freeze();
 
@@ -3588,7 +3587,7 @@ public sealed partial class CryptDriveWindow
         Action<string, Action, Func<(string Id, string Secret, string? Project)>, string?>? showVerifyView = null;
         Action? showDoneView = null;
 
-        UIElement BuildMuseTopActionBand(UIElement? extraAction = null)
+        UIElement BuildMuseTopActionBand()
         {
             var band = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
 
@@ -3601,9 +3600,10 @@ public sealed partial class CryptDriveWindow
             System.Windows.Automation.AutomationProperties.SetAutomationId(storeBtn, "OpenMuseStoreButton");
             band.Children.Add(storeBtn);
 
+            var promptCopiedForLang = string.Equals(copiedPromptLanguage, Loc.EffectiveLanguage, StringComparison.Ordinal);
             var copyFeedback = new TextBlock
             {
-                Text = promptCopied ? Loc.T("✓ コピーしました") : "",
+                Text = promptCopiedForLang ? Loc.T("✓ コピーしました") : "",
                 Foreground = greenAccentBrush,
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
@@ -3611,18 +3611,19 @@ public sealed partial class CryptDriveWindow
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(4, 0, 8, 4),
-                Visibility = promptCopied ? Visibility.Visible : Visibility.Collapsed
+                Visibility = promptCopiedForLang ? Visibility.Visible : Visibility.Collapsed
             };
             System.Windows.Automation.AutomationProperties.SetAutomationId(copyFeedback, "CopyMusePromptFeedback");
 
             var copyBtn = ActionButton(Loc.T("プロンプトをコピー"), async () =>
             {
-                var promptText = await Google.GoogleApiSetupGuide.FetchLatestPromptAsync(Loc.EffectiveLanguage);
-                if (closed) return;
+                var requestedLang = Loc.EffectiveLanguage;
+                var promptText = await Google.GoogleApiSetupGuide.FetchLatestPromptAsync(requestedLang);
+                if (closed || !string.Equals(Loc.EffectiveLanguage, requestedLang, StringComparison.Ordinal)) return;
                 try
                 {
                     Clipboard.SetText(promptText);
-                    promptCopied = true;
+                    copiedPromptLanguage = requestedLang;
                     copyFeedback.Foreground = greenAccentBrush;
                     copyFeedback.Text = Loc.T("✓ コピーしました");
                     copyFeedback.Visibility = Visibility.Visible;
@@ -3639,11 +3640,39 @@ public sealed partial class CryptDriveWindow
             band.Children.Add(copyBtn);
             band.Children.Add(copyFeedback);
 
-            if (extraAction is not null)
+            if (Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is { } sister)
             {
-                if (extraAction is FrameworkElement extraFe)
-                    extraFe.Margin = new Thickness(0, 0, 0, 4);
-                band.Children.Add(extraAction);
+                var sisterBtn = ActionButton(
+                    Loc.F("PlainDrive の設定済み接続キーを使う（プロジェクト: {0}）", sister.Project ?? Loc.T("設定済み")),
+                    async () =>
+                    {
+                        if (IsAuthBusy || closed) return;
+                        var activeAccounts = Google.GoogleAccounts.Current.Sessions.Count(session =>
+                            session.State is not (Google.GoogleAccountState.Removed or Google.GoogleAccountState.Unread));
+                        if (StoreLicense.IsLicensed && Google.GoogleAuth.HasClient && activeAccounts > 0)
+                        {
+                            if (await ReplaceGoogleClientCoreAsync(() => Google.GoogleAuth.StageClient(sister.Id, sister.Secret, sister.Project), activeAccounts, fileToOfferDelete: null) && !closed)
+                            {
+                                ClearDismissedSisterClient();
+                                pendingLicenseRebuild = false;
+                                if (Google.GoogleAccounts.Current.ActiveSessions.Count > 0)
+                                    showDoneView!();
+                                else
+                                    rebuildCurrentWizardView?.Invoke();
+                                return;
+                            }
+                            FlushPendingLicenseRebuild();
+                            return;
+                        }
+                        var returnHere = rebuildCurrentWizardView ?? (() => showChoiceView!());
+                        showVerifyView!("sister", returnHere, () => (sister.Id, sister.Secret, sister.Project), "PlainDrive (google-client.json)");
+                    },
+                    accent: false,
+                    glyph: "\uE73E");
+                sisterBtn.HorizontalAlignment = HorizontalAlignment.Left;
+                sisterBtn.Margin = new Thickness(0, 0, 0, 4);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(sisterBtn, "WizardChoiceImportSisterJson");
+                band.Children.Add(sisterBtn);
             }
 
             return band;
@@ -3695,8 +3724,13 @@ public sealed partial class CryptDriveWindow
             {
                 if (await RegisterGoogleClientFromJsonAsync() && !closed)
                 {
-                    pendingLicenseRebuild = false;
-                    showDoneView!();
+                    if (Google.GoogleAccounts.Current.ActiveSessions.Count > 0)
+                    {
+                        pendingLicenseRebuild = false;
+                        showDoneView!();
+                        return;
+                    }
+                    FlushPendingLicenseRebuild();
                     return;
                 }
                 FlushPendingLicenseRebuild();
@@ -3712,8 +3746,13 @@ public sealed partial class CryptDriveWindow
             {
                 if (await RegisterGoogleClientFromJsonAsync(preselectedFile: picked) && !closed)
                 {
-                    pendingLicenseRebuild = false;
-                    showDoneView!();
+                    if (Google.GoogleAccounts.Current.ActiveSessions.Count > 0)
+                    {
+                        pendingLicenseRebuild = false;
+                        showDoneView!();
+                        return;
+                    }
+                    FlushPendingLicenseRebuild();
                     return;
                 }
                 FlushPendingLicenseRebuild();
@@ -3729,8 +3768,13 @@ public sealed partial class CryptDriveWindow
             {
                 if (await RegisterGoogleClientFromJsonAsync(preselectedFile: confirmedFile) && !closed)
                 {
-                    pendingLicenseRebuild = false;
-                    showDoneView!();
+                    if (Google.GoogleAccounts.Current.ActiveSessions.Count > 0)
+                    {
+                        pendingLicenseRebuild = false;
+                        showDoneView!();
+                        return;
+                    }
+                    FlushPendingLicenseRebuild();
                     return;
                 }
                 FlushPendingLicenseRebuild();
@@ -4193,8 +4237,7 @@ public sealed partial class CryptDriveWindow
                     else
                         await Task.WhenAll(Google.GoogleAuth.VerifyClientConnectivityAsync(client.Id, client.Secret), Task.Delay(timing.Step2Ms));
                     if (closed) return;
-                    if (!Google.GoogleAuth.HasClient || Google.GoogleAccounts.Current.Sessions.Count == 0)
-                        Google.GoogleAuth.RegisterClient(client.Id, client.Secret, client.Project);
+                    Google.GoogleAuth.RegisterClient(client.Id, client.Secret, client.Project);
                     ClearDismissedSisterClient();
                     SetDone(row2.IconHost, row2.Label, Loc.T("Google 認証サーバーで OAuth 接続キーを確認しました"));
                     progressCountText.Text = "2 / 2";
@@ -4253,9 +4296,16 @@ public sealed partial class CryptDriveWindow
                 }
                 else if (succeeded && !closed)
                 {
+                    var shouldFlushLicense = pendingLicenseRebuild;
                     pendingLicenseRebuild = false;
                     rebuildCurrentWizardView = () => RenderSettledVerifyView(verified: true, failedStep: 0, failureMessage: null);
                     if (IsVisible) Refresh();
+
+                    if (shouldFlushLicense)
+                    {
+                        RenderSettledVerifyView(verified: true, failedStep: 0, failureMessage: null);
+                        return;
+                    }
 
                     var isLicensed = StoreLicense.IsLicensed;
                     UIElement? footerAside = null;
@@ -4385,43 +4435,13 @@ public sealed partial class CryptDriveWindow
             var heroImage = LoadApiGuideImage("muse", 0);
             Action onNext = () => showMuseView!(1);
             var stage = BuildScreenshotStage(heroImage, "WizardChoicePreviewFrame", onPrev: null, onNext: onNext);
-            UIElement? importSisterBtn = null;
-            if (Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is { } sister)
-            {
-                var sisterBtn = ActionButton(
-                    Loc.F("PlainDrive の設定済み接続キーを使う（プロジェクト: {0}）", sister.Project ?? Loc.T("設定済み")),
-                    async () =>
-                    {
-                        if (IsAuthBusy || closed) return;
-                        var activeAccounts = Google.GoogleAccounts.Current.Sessions.Count(session =>
-                            session.State is not (Google.GoogleAccountState.Removed or Google.GoogleAccountState.Unread));
-                        if (StoreLicense.IsLicensed && Google.GoogleAuth.HasClient && activeAccounts > 0)
-                        {
-                            if (await ReplaceGoogleClientCoreAsync(() => Google.GoogleAuth.StageClient(sister.Id, sister.Secret, sister.Project), activeAccounts, fileToOfferDelete: null) && !closed)
-                            {
-                                ClearDismissedSisterClient();
-                                pendingLicenseRebuild = false;
-                                showDoneView!();
-                                return;
-                            }
-                            FlushPendingLicenseRebuild();
-                            return;
-                        }
-                        showVerifyView!("sister", () => showChoiceView!(), () => (sister.Id, sister.Secret, sister.Project), "PlainDrive (google-client.json)");
-                    },
-                    accent: false,
-                    glyph: "\uE73E");
-                sisterBtn.HorizontalAlignment = HorizontalAlignment.Left;
-                System.Windows.Automation.AutomationProperties.SetAutomationId(sisterBtn, "WizardChoiceImportSisterJson");
-                importSisterBtn = sisterBtn;
-            }
             var layout = BuildFixedGuideView(
                 "GoogleSetupWizardChoiceView",
                 Loc.T("セットアップガイド"),
                 title,
                 description,
                 descriptionAutomationId: null,
-                actionBandContent: BuildMuseTopActionBand(importSisterBtn),
+                actionBandContent: BuildMuseTopActionBand(),
                 stage);
 
             var cancelBtn = FooterNavButton(
@@ -4954,8 +4974,7 @@ public sealed partial class CryptDriveWindow
                     currentStep = 2;
                     SetActive(row2.Icon, row2.Label);
                     await Task.WhenAll(Google.GoogleAuth.VerifyClientConnectivityAsync(client.Id, client.Secret), Task.Delay(650));
-                    if (!Google.GoogleAuth.HasClient || Google.GoogleAccounts.Current.Sessions.Count == 0)
-                        Google.GoogleAuth.RegisterClient(client.Id, client.Secret, client.Project);
+                    Google.GoogleAuth.RegisterClient(client.Id, client.Secret, client.Project);
                     SetDone(row2.Icon, row2.Label, Loc.T("Google 認証サーバーで OAuth 接続キーを確認しました"));
 
                     progress.IsIndeterminate = false;

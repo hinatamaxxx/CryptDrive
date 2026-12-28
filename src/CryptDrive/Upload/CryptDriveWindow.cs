@@ -233,7 +233,6 @@ public sealed partial class CryptDriveWindow : Window
             _scrollTarget = null;
             DetachGlide();
             _refreshWhenClosed = null;
-            if (_setupPromptStage == SetupPromptStage.Shown) _setupPromptStage = SetupPromptStage.Eligible;
             Hide();
             _page = Page.Vaults;
             _back.Clear();
@@ -287,8 +286,6 @@ public sealed partial class CryptDriveWindow : Window
         {
             if (StoreLicense.IsLicensed)
             {
-                if (_setupPromptStage == SetupPromptStage.DeferredToDemo)
-                    _setupPromptStage = IsVisible ? SetupPromptStage.Shown : SetupPromptStage.Eligible;
                 var reopenLicensedExplorer = UpgradeDemoExplorerOnInitialLicense;
                 UpgradeDemoExplorerOnInitialLicense = false;
                 CloseDemoExplorers();
@@ -1809,18 +1806,9 @@ public sealed partial class CryptDriveWindow : Window
         _vaultSettingsWindow is { IsVisible: true } settings ? settings :
         IsVisible ? this : null;
 
-    /// <summary>Suppresses the first-open unconnected Google setup wizard popup during automated UI tests.</summary>
-    internal static readonly AsyncLocal<bool> SuppressAutoSetupPopupForTesting = new();
-
     /// <summary>Allows unit tests using Dialogs.ShowForTesting to exercise the standalone setup wizard close prompt.</summary>
     internal static readonly AsyncLocal<bool> EnableStandaloneClosePromptForTesting = new();
 
-    /// <summary>Allows unit tests using Dialogs.ShowForTesting to exercise the initial setup / sister-client prompt flow.</summary>
-    internal static readonly AsyncLocal<bool> AllowInitialSetupWithDialogStubForTesting = new();
-
-    internal enum SetupPromptStage { Eligible, Shown, DeferredToDemo }
-
-    private SetupPromptStage _setupPromptStage;
     private Window? _activeSetupWizardDialog;
     private bool IsSetupWizardOpen => _activeSetupWizardDialog is not null;
 

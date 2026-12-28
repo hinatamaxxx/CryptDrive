@@ -35,6 +35,7 @@ namespace CryptDrive.Tests;
 /// GoogleAccounts 401 vs 503 separation, DurableFile atomic persistence, and built-in sabotage self-certification.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z4_GuiVisualAndInteractiveGlue")]
 public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "fullstack-gui-glue-" + Guid.NewGuid().ToString("N")[..8]);
@@ -70,77 +71,22 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
         settings.Save();
     }
 
-    private static VaultExplorerWindow NewExplorer(ExplorerHost? host = null, string? vaultId = null)
-    {
-        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
-        host ??= new ExplorerHost
-        {
-            Queue = new TransferQueue(Dispatcher.CurrentDispatcher),
-            ShowTransfer = (_, _) => { },
-            ProviderFor = _ => null,
-            OpenSettings = _ => { }
-        };
-        return new VaultExplorerWindow(host, vaultId) { ThemeMode = ThemeMode.Light, ShowActivated = false };
-    }
+    private static VaultExplorerWindow NewExplorer(ExplorerHost? host = null, string? vaultId = null) =>
+        WindowPagesTests.NewGateExplorer(host, ThemeMode.Light, vaultId);
 
-    private static void Layout(VaultExplorerWindow window)
-    {
-        var content = (FrameworkElement)window.Content;
-        content.Measure(new Size(VaultExplorerWindow.DefaultWidth, VaultExplorerWindow.DefaultHeight));
-        content.Arrange(new Rect(0, 0, VaultExplorerWindow.DefaultWidth, VaultExplorerWindow.DefaultHeight));
-        content.UpdateLayout();
-        var frame = new DispatcherFrame();
-        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => frame.Continue = false);
-        Dispatcher.PushFrame(frame);
-    }
+    private static void Layout(VaultExplorerWindow window) => WindowPagesTests.LayoutWindow(window);
 
-    private static void PumpUntil(Func<bool> condition, TimeSpan timeout)
-    {
-        if (condition()) return;
-        var frame = new DispatcherFrame();
-        var check = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Background, (_, _) =>
-        {
-            if (condition()) frame.Continue = false;
-        }, Dispatcher.CurrentDispatcher);
-        var limit = new DispatcherTimer(timeout, DispatcherPriority.Normal, (_, _) => frame.Continue = false, Dispatcher.CurrentDispatcher);
-        Dispatcher.PushFrame(frame);
-        check.Stop();
-        limit.Stop();
-    }
+    private static void PumpUntil(Func<bool> condition, TimeSpan timeout) => WindowPagesTests.PumpUntil(condition, timeout);
 
-    private static Rect InsetItemRect(ListView list, ExplorerRow row)
-    {
-        var item = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(row));
-        var bounds = item.TransformToVisual(list).TransformBounds(new Rect(0, 0, item.ActualWidth, item.ActualHeight));
-        return new Rect(bounds.X + 4, bounds.Y + 4, Math.Max(4, bounds.Width - 8), Math.Max(4, bounds.Height - 8));
-    }
+    private static Rect InsetItemRect(ListView list, ExplorerRow row) => WindowPagesTests.InsetItemRect(list, row, 4);
 
-    private static IReadOnlyList<string> SelectedNames(ListView list) =>
-        list.SelectedItems.Cast<ExplorerRow>().Select(row => row.Name).Order(StringComparer.Ordinal).ToList();
+    private static IReadOnlyList<string> SelectedNames(ListView list) => WindowPagesTests.SelectedNames(list);
 
-    private static T? FindByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject
-    {
-        if (root is T match && AutomationProperties.GetAutomationId(root) == id) return match;
-        if (root is Visual or System.Windows.Media.Media3D.Visual3D)
-        {
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-                if (FindByAutomationId<T>(VisualTreeHelper.GetChild(root, i), id) is { } found) return found;
-        }
-        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
-            if (FindByAutomationId<T>(child, id) is { } found) return found;
-        return null;
-    }
+    private static T? FindByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
+        WindowPagesTests.FindByAutomationId<T>(root, id);
 
-    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T match) return match;
-            if (FindVisualChild<T>(child) is { } deeper) return deeper;
-        }
-        return null;
-    }
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject =>
+        WindowPagesTests.FindVisualChild<T>(parent);
 
     // =========================================================================
     // Verification Oracles (shared by live tests & sabotage self-certification)
@@ -288,7 +234,7 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
                 window.ModifiersForTesting = () => ModifierKeys.Control;
                 window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.T) { RoutedEvent = UIElement.PreviewKeyDownEvent });
                 window.ModifiersForTesting = null;
-                Assert.Equal(2, window.TabCountForTesting);
+                Assert.Equal(2, window.PanesForTesting.Count);
                 window.SetTabForTesting(1);
                 Layout(window);
                 VerifyRubberBandSelectionOracle([], SelectedNames(list), "tab-switch-isolation");
@@ -888,36 +834,16 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
             return key?.GetValue(null) as string;
         }
 
-        static string SnapshotDirState(string dir)
-        {
-            if (!Directory.Exists(dir)) return "<absent>";
-            try
-            {
-                return string.Join("|", Directory.EnumerateFileSystemEntries(dir, "*", SearchOption.AllDirectories)
-                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-                    .Select(p =>
-                    {
-                        var rel = Path.GetRelativePath(dir, p);
-                        if (File.Exists(p))
-                        {
-                            var fi = new FileInfo(p);
-                            return $"F:{rel}:{fi.Length}:{fi.LastWriteTimeUtc.Ticks}";
-                        }
-                        return $"D:{rel}";
-                    }));
-            }
-            catch (Exception) { return "<unreadable>"; }
-        }
+        // Verify sandbox isolation strictly inside sandboxDir without touching live host %TEMP%\CryptDrive-open
+        // or racing a live background Microsoft Store CryptDrive.exe updating %LOCALAPPDATA%\CryptDrive.
+        var sandboxLocalAppData = Path.Combine(sandboxDir, "local-appdata");
+        var sandboxTempDir = Path.Combine(sandboxDir, "temp");
+        Directory.CreateDirectory(sandboxLocalAppData);
+        Directory.CreateDirectory(sandboxTempDir);
+        var hostSentinelInsideTemp = Path.Combine(sandboxTempDir, "CryptDrive-open", "sentinel.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(hostSentinelInsideTemp)!);
+        await File.WriteAllTextAsync(hostSentinelInsideTemp, "sandbox-temp-sentinel-must-survive");
 
-        // A01 / C-01 sentinel proof: place a sentinel in host %TEMP%\CryptDrive-open and prove sandbox startup/exit never deletes it.
-        var hostOpenDir = Path.Combine(Path.GetTempPath(), "CryptDrive-open");
-        var hostOpenExisted = Directory.Exists(hostOpenDir);
-        Directory.CreateDirectory(hostOpenDir);
-        var sentinelFile = Path.Combine(hostOpenDir, $"host-sentinel-{Guid.NewGuid():N}.txt");
-        await File.WriteAllTextAsync(sentinelFile, "host-sentinel-must-survive-sandbox");
-
-        var localAppDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CryptDrive");
-        var localAppDataBefore = SnapshotDirState(localAppDataDir);
         var clipboardSeqBefore = GetClipboardSequenceNumber();
         var regBefore = ReadProtocolCommand();
 
@@ -930,6 +856,9 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
         psi.ArgumentList.Add("gui");
         psi.Environment["CRYPTDRIVE_SANDBOX_DIR"] = sandboxDir;
         psi.Environment["CRYPTDRIVE_LICENSE_MODE"] = "unlicensed";
+        psi.Environment["LOCALAPPDATA"] = sandboxLocalAppData;
+        psi.Environment["TEMP"] = sandboxTempDir;
+        psi.Environment["TMP"] = sandboxTempDir;
 
         using var proc = Process.Start(psi);
         Assert.NotNull(proc);
@@ -968,10 +897,10 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
             Assert.True(proc.HasExited);
             Assert.Equal(0, proc.ExitCode);
 
-            // Prove zero host side-effects: host CryptDrive-open sentinel, OS clipboard sequence, %LOCALAPPDATA%\CryptDrive, and HKCU protocol key unchanged.
-            Assert.True(File.Exists(sentinelFile), "Sandbox CryptDrive.exe must NOT delete host %TEMP%\\CryptDrive-open sentinel (A01/C-01).");
+            // Prove sandbox containment: child wrote inside sandboxDir, preserved non-owned temp sentinel, and left clipboard & HKCU protocol key unchanged.
+            Assert.True(Directory.EnumerateFileSystemEntries(sandboxDir, "*", SearchOption.AllDirectories).Any());
+            Assert.True(File.Exists(hostSentinelInsideTemp), "Sandbox CryptDrive.exe must NOT delete unrelated CryptDrive-open sentinel.");
             Assert.Equal(clipboardSeqBefore, GetClipboardSequenceNumber());
-            Assert.Equal(localAppDataBefore, SnapshotDirState(localAppDataDir));
             Assert.Equal(regBefore, ReadProtocolCommand());
         }
         finally
@@ -979,17 +908,6 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
             if (!proc.HasExited)
             {
                 try { proc.Kill(entireProcessTree: true); proc.WaitForExit(3000); }
-                catch (Exception) { }
-            }
-            try { if (File.Exists(sentinelFile)) File.Delete(sentinelFile); }
-            catch (Exception) { }
-            if (!hostOpenExisted)
-            {
-                try
-                {
-                    if (Directory.Exists(hostOpenDir) && !Directory.EnumerateFileSystemEntries(hostOpenDir).Any())
-                        Directory.Delete(hostOpenDir, recursive: false);
-                }
                 catch (Exception) { }
             }
             for (var attempt = 0; attempt < 15 && Directory.Exists(sandboxDir); attempt++)

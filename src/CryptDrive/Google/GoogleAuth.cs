@@ -219,8 +219,17 @@ public sealed class GoogleAuth
             }
 
             if (best is null) return null;
-            if (excludeRegisteredClient && RegisteredClientId is { } ownId && string.Equals(ownId, best.Id, StringComparison.Ordinal))
-                return null;
+            if (excludeRegisteredClient && HasClient)
+            {
+                try
+                {
+                    var (ownId, ownSecret, _) = ReadClientJson(File.ReadAllText(ClientFile));
+                    if (string.Equals(ownId, best.Id, StringComparison.Ordinal)
+                        && string.Equals(ownSecret, best.Secret, StringComparison.Ordinal))
+                        return null;
+                }
+                catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException) { }
+            }
             return best;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)

@@ -390,13 +390,17 @@ public sealed partial class CryptDriveWindow
             if (links.Length > 0) item.Children.Add(DocumentLinks(links));
             return DocumentCard(item, 6);
         }
-        page.Children.Add(DocumentNotice(Loc.T("CryptDrive 本体は商用ソフトウェアであり、オープンソース（MIT ライセンス）ではありません。以下のライセンスは、内部で利用している外部コンポーネント（.NET Runtime・Vanara・GitHub Octicons・DokanNet・LTRData.Extensions）にのみ適用されます。")));
+        page.Children.Add(DocumentNotice(Loc.T("CryptDrive 本体は商用ソフトウェアであり、オープンソース（MIT ライセンス）ではありません。以下のライセンスは、内部で利用している外部コンポーネントおよび同梱ランタイム（.NET Runtime / WPF / Windows Forms・Vanara・GitHub Octicons・DokanNet・LTRData.Extensions）にのみ適用されます。")));
 
-        // ① the components used (MIT License)
-        page.Children.Add(DocumentHeading(Loc.T("内部で利用している外部コンポーネント（MIT License）")));
-        page.Children.Add(Item(".NET Runtime / WPF / Windows Forms", "Copyright (c) .NET Foundation and Contributors",
-            Loc.T("CryptDrive の実行環境と UI の基盤です（Microsoft Store パッケージに同梱。MIT ライセンスのオープンソース部品に加え、自己完結型 Windows デスクトップビルドに含まれる 6 つのネイティブランタイム DLL〔coreclr.dll / Microsoft.DiaSymReader.Native.amd64.dll / PresentationNative_cor3.dll / vcruntime140_cor3.dll / wpfgfx_cor3.dll〕は Microsoft .NET Library License、D3DCompiler_47_cor3.dll は Microsoft Windows SDK License に基づき再配布しています）。"),
-            "https://github.com/dotnet/runtime", "https://github.com/dotnet/wpf", "https://github.com/dotnet/winforms", "https://github.com/dotnet/core/blob/main/license-information-windows.md"));
+        // ① the components used and bundled runtime
+        page.Children.Add(DocumentHeading(Loc.T("内部で利用している外部コンポーネント・同梱ランタイム")));
+        page.Children.Add(Item(".NET Runtime / WPF / Windows Forms & .NET Libraries", "Copyright (c) .NET Foundation and Contributors",
+            Loc.T("CryptDrive の実行環境と UI の基盤です（Microsoft Store 自己完結パッケージに同梱）。マネージドおよびオープンソースの .NET ライブラリ（Microsoft.Bcl.AsyncInterfaces、System.IO.FileSystem.AccessControl、System.ValueTuple を含む）には MIT License が適用されます。また、自己完結パッケージにはランタイム内部 OSS 通知（DOTNET-RUNTIME-THIRD-PARTY-NOTICES.TXT）を同梱するほか、Windows 用ネイティブバイナリ（coreclr.dll / Microsoft.DiaSymReader.Native.amd64.dll / PresentationNative_cor3.dll / vcruntime140_cor3.dll / wpfgfx_cor3.dll）には Microsoft .NET Library License、D3DCompiler_47_cor3.dll には Microsoft Windows SDK License が適用されます。"),
+            "https://github.com/dotnet/runtime",
+            "https://github.com/dotnet/wpf",
+            "https://github.com/dotnet/winforms",
+            "https://github.com/dotnet/maintenance-packages",
+            "https://github.com/dotnet/core/blob/main/license-information-windows.md"));
         page.Children.Add(Item("Vanara (Vanara.PInvoke.CldApi, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole, Vanara.Core, Vanara.PInvoke.Cryptography, Vanara.PInvoke.Rpc, Vanara.PInvoke.Security)", "Copyright (c) 2017 David Hall",
             Loc.T("エクスプローラーへ保管庫を表示するための Windows クラウド ファイル API 呼び出しなどに使っています。"),
             "https://github.com/dahall/Vanara"));
@@ -509,7 +513,7 @@ public sealed partial class CryptDriveWindow
     [GeneratedRegex(@"(?i)(""?(?:access_token|refresh_token|id_token|client_secret|password|masterkey|recovery_key)""?\s*[:=]\s*""?)[^""\s,&}\]]+")]
     private static partial Regex SecretFieldPattern();
 
-    [GeneratedRegex(@"\bS-1-(?:5-21|12-1)(?:-\d+){3,}\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])S-1-\d+(?:-\d+){2,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WindowsSidPattern();
 
     /// <summary>"トラブル解決・お問い合わせ": AI-first troubleshooting prompt, contact form &amp; GitHub Issues links, and explicit-copy sanitized diagnostic preview.</summary>

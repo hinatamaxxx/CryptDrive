@@ -25,35 +25,18 @@ namespace CryptDrive.Tests;
 /// <c>explorerInteraction</c> vectors directly to real C# &amp; STA WPF controls.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z4_GuiVisualAndInteractiveGlue")]
 public sealed class UiVisualParityFormalTests : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "ui-parity-formal-" + Guid.NewGuid().ToString("N")[..8]);
 
     public UiVisualParityFormalTests() { Directory.CreateDirectory(_root); Loc.SetForTesting(Loc.Source); }
 
-    private static string FindRepoRoot()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "CryptDrive.slnx"))) return dir.FullName;
-        throw new InvalidOperationException("Repository root (CryptDrive.slnx) not found.");
-    }
+    private static string FindRepoRoot() => TestPaths.FindRepoRoot();
 
     private static JsonObject LoadGoldenRoot()
     {
-        var repoRoot = FindRepoRoot();
-        string path;
-        if (Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS") is { } envPath)
-        {
-            Assert.True(!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath),
-                $"AIFACTORY_GOLDEN_VECTORS is set to '{envPath}', but the file does not exist.");
-            path = envPath;
-        }
-        else
-        {
-            var bundled = Path.Combine(repoRoot, "formal", "golden-vectors.json");
-            var sibling = Path.GetFullPath(Path.Combine(repoRoot, "..", "ai-factory", "formal", "golden-vectors.json"));
-            path = File.Exists(bundled) ? bundled : File.Exists(sibling) ? sibling : bundled;
-        }
+        var path = TestPaths.FindGoldenVectorsPath();
         Assert.True(File.Exists(path), $"Lean golden-vectors.json must exist at '{path}' (Fail-Closed).");
         var root = Assert.IsType<JsonObject>(JsonNode.Parse(File.ReadAllText(path)));
         Assert.NotNull(root["uiVisualParity"]);
@@ -61,22 +44,11 @@ public sealed class UiVisualParityFormalTests : IDisposable
         return root;
     }
 
-    private static VaultExplorerWindow NewExplorer(ThemeMode? theme = null, string? vaultId = null)
-    {
-        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
-        var host = new ExplorerHost { Queue = new TransferQueue(Dispatcher.CurrentDispatcher), ShowTransfer = (_, _) => { }, ProviderFor = _ => null, OpenSettings = _ => { } };
-        return new VaultExplorerWindow(host, vaultId) { ThemeMode = theme ?? ThemeMode.Light, ShowActivated = false };
-    }
+    private static VaultExplorerWindow NewExplorer(ThemeMode? theme = null, string? vaultId = null) =>
+        WindowPagesTests.NewGateExplorer(theme: theme, vaultId: vaultId);
 
-    private static void Layout(FrameworkElement root, double width, double height)
-    {
-        root.Measure(new Size(width, height));
-        root.Arrange(new Rect(0, 0, width, height));
-        root.UpdateLayout();
-        var frame = new DispatcherFrame();
-        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => frame.Continue = false);
-        Dispatcher.PushFrame(frame);
-    }
+    private static void Layout(FrameworkElement root, double width, double height) =>
+        WindowPagesTests.LayoutElement(root, width, height);
 
     private static double ContrastRatio(Color a, Color b)
     {
@@ -86,23 +58,11 @@ public sealed class UiVisualParityFormalTests : IDisposable
         return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
     }
 
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
-    {
-        if (root is not (Visual or System.Windows.Media.Media3D.Visual3D)) yield break;
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            yield return child;
-            foreach (var d in Descendants(child)) yield return d;
-        }
-    }
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root) =>
+        WindowPagesTests.VisualDescendants(root);
 
-    private static Rect ItemRectOnList(ListView list, ExplorerRow row)
-    {
-        var item = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(row));
-        var r = item.TransformToVisual(list).TransformBounds(new Rect(0, 0, item.ActualWidth, item.ActualHeight));
-        return new Rect(r.X + 2, r.Y + 2, Math.Max(4, r.Width - 4), Math.Max(4, r.Height - 4));
-    }
+    private static Rect ItemRectOnList(ListView list, ExplorerRow row) =>
+        WindowPagesTests.InsetItemRect(list, row, 2);
 
     [Fact]
     public void GoldenVectors_uiVisualParity_shell_constants_4epx_spacing_FittedSize_and_NativeUnlock_idempotency()
@@ -712,7 +672,6 @@ public sealed class UiVisualParityFormalTests : IDisposable
             ("GoogleAccountState", ["Unread", "Active", "NeedsReauth", "SigningOut", "Removed"]),
             ("AuthFlowStage", ["Idle", "PickingJson", "VerifyingClient", "SigningIn", "SignInRetryable"]),
             ("StoreUpdateStage", ["Idle", "Checking", "Installing"]),
-            ("SetupPromptStage", ["Eligible", "Shown", "DeferredToDemo"]),
             ("DriveVaultsStage", ["Idle", "Searching", "Importing"]),
             ("BandSelectionStage", ["Idle", "ClickPending", "Dragging"])
         ];
@@ -734,7 +693,8 @@ public sealed class UiVisualParityFormalTests : IDisposable
         HashSet<string> banned =
         [
             "IsVaultDirectory", "_reorderBufferedBytes", "_ramWrittenEnd", "_bandAdditive", "_setupWizardOpen",
-            "_vaultSettingsBusy", "_deferredBackgroundRefresh", "_oldestForget", "_createAccountInitialized", "_createVaultNavigatingToAccount"
+            "_vaultSettingsBusy", "_deferredBackgroundRefresh", "_oldestForget", "_createAccountInitialized", "_createVaultNavigatingToAccount",
+            "_setupPromptStage"
         ];
         const BindingFlags memberAll = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
         var resurrected = allTypes
@@ -743,12 +703,8 @@ public sealed class UiVisualParityFormalTests : IDisposable
         Assert.Empty(resurrected);
     }
 
-    private static IEnumerable<DependencyObject> AllLogicalDescendants(DependencyObject root)
-    {
-        yield return root;
-        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
-            foreach (var inner in AllLogicalDescendants(child)) yield return inner;
-    }
+    private static IEnumerable<DependencyObject> AllLogicalDescendants(DependencyObject root) =>
+        WindowPagesTests.AllLogicalDescendants(root);
 
     private sealed class FakePresentationSource(Visual root) : PresentationSource
     {

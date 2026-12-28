@@ -105,7 +105,8 @@ public sealed partial class NativeVault
 
     private void InitializeSearch(byte[] rawKey)
     {
-        _indexKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, rawKey, 32, salt: null, info: "CryptDrive.SearchIndex.v1"u8.ToArray());
+        var derived = HKDF.DeriveKey(HashAlgorithmName.SHA256, rawKey, 32, salt: null, info: "CryptDrive.SearchIndex.v1"u8.ToArray());
+        lock (_indexLock) _indexKey = derived;
         // Register at open time so local mutations before the first SearchAsync mark _indexDirty (P1-10d).
         Indexing.GetOrAdd(_storage.Location, _ => new ConcurrentDictionary<NativeVault, byte>()).TryAdd(this, 0);
     }

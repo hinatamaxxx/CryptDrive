@@ -1,6 +1,9 @@
 using CryptDrive.Vault;
 using CryptDrive.Windows;
 
+// Enforce Per-Monitor V2 DPI awareness as early as possible (fallback alongside app.manifest so 200%-300% 4K displays stay crisp).
+_ = Program.SetProcessDpiAwarenessContext((nint)(-4));
+
 // Cloud placeholders are seen as they are by this process, connected to their sync root or not (H-1, 2026-12-05): with
 // Windows' default, a vault's kept files looked like plain files once its provider had disconnected and no other vault
 // was connected, and the lock's note of them came out empty (PlaceholderCompatibility).
@@ -308,8 +311,8 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                     //  except a mounted virtual USB drive holding unsent RAM saves on NeedsReauth, retained so re-sign-in flushes them)
                     bool RetainedForPendingReauth() => usbProvider is not null && TrayApplication.ShouldRetainUsbOnNeedsReauth(vault, session);
                     var nextPresenceCheck = Environment.TickCount64 + 30_000L;
-                    while (current && !stop.IsCancellationRequested && CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) &&
-                           ((SameAccount(vault, session) && Admitted()) || RetainedForPendingReauth()) &&
+                    while (current && !stop.IsCancellationRequested &&
+                           Program.ShouldKeepBridgeMounted(vault, session, Admitted(), usbProvider is not null) &&
                            (VaultStorage.IsGoogleDrive(vault.EncryptedFolder) || Directory.Exists(vault.EncryptedFolder)) &&
                            (!explorer || Directory.Exists(syncRoot)))
                     {
@@ -335,7 +338,7 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                             catch (Exception flushErr) { Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: virtual USB flush after re-auth deferred: {AppLog.Describe(flushErr)}"); }
                         }
 
-                        if (!CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) || (!(SameAccount(vault, session) && Admitted()) && !RetainedForPendingReauth()))
+                        if (!Program.ShouldKeepBridgeMounted(vault, session, Admitted(), usbProvider is not null))
                             break;
                         if (usbProvider is not null && !usbProvider.IsFileSystemRunning)
                         {
@@ -527,6 +530,31 @@ static bool Reachable(string location, CryptDrive.Google.GoogleAccountSession? s
 
 internal partial class Program
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    internal static extern bool SetProcessDpiAwarenessContext(nint value);
+
+    /// <summary>
+    /// Whether the active bridge mount loop should keep the vault mounted: either unlocked with the same active
+    /// admitted session, or retaining a mounted virtual USB drive with active dirty edits or unsent RAM saves while
+    /// awaiting re-sign-in (<see cref="CryptDrive.Google.GoogleAccountState.NeedsReauth"/>).
+    /// </summary>
+    internal static bool ShouldKeepBridgeMounted(
+        CryptDrive.Upload.VaultProfile vault,
+        CryptDrive.Google.GoogleAccountSession? session,
+        bool admitted,
+        bool hasUsbProvider,
+        IReadOnlyList<CryptDrive.Google.GoogleAccountSession>? sessions = null)
+    {
+        var sameAccount = !VaultStorage.IsGoogleDrive(vault.EncryptedFolder)
+            || (session is not null && ReferenceEquals(CryptDrive.Upload.VaultAccounts.BridgeSession(vault, sessions), session));
+        var unlocked = sessions is null
+            ? CryptDrive.Upload.NativeUnlock.IsUnlocked(vault)
+            : !CryptDrive.Upload.NativeUnlock.IsLockedThisSession(vault) && !CryptDrive.Upload.NativeUnlock.IsAccountHeld(vault);
+        if (unlocked && sameAccount && admitted)
+            return true;
+        return hasUsbProvider && TrayApplication.ShouldRetainUsbOnNeedsReauth(vault, session, sessions);
+    }
+
     /// <summary>Environment variable redirecting profile data to an isolated folder in non-Store dev runs (ignored in Store packages and STORE_BUILD).</summary>
     internal const string SandboxDirVariable = "CRYPTDRIVE_SANDBOX_DIR";
 
@@ -639,6 +667,8 @@ internal partial class Program
                     Path.GetTempPath(),
                     "cryptdrive-clean-test-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
                 Directory.CreateDirectory(cleanDir);
+                try { File.WriteAllText(Path.Combine(cleanDir, CleanTestOwnershipMarkerFile), "CryptDrive --dev-clean sandbox"); }
+                catch (Exception) { }
                 Environment.SetEnvironmentVariable(SandboxDirVariable, cleanDir);
             }
         }
@@ -799,6 +829,7 @@ internal partial class Program
         return false;
     }
 
+    internal const string CleanTestOwnershipMarkerFile = ".cryptdrive-clean-sandbox";
     private static readonly System.Text.RegularExpressions.Regex CleanTestGeneratedDirNameRegex =
         new(@"^cryptdrive-clean-test-\d{8}-\d{6}-\d{3}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
@@ -820,6 +851,7 @@ internal partial class Program
                     try { attr = File.GetAttributes(longPath); }
                     catch (Exception) { continue; }
                     if ((attr & FileAttributes.ReparsePoint) != 0) continue;
+                    if (!File.Exists(Path.Combine(longPath, CleanTestOwnershipMarkerFile))) continue;
                     if (Directory.GetLastWriteTimeUtc(longPath) >= cutoff) continue;
                     TryDeleteStaleDirectory(longPath);
                 }

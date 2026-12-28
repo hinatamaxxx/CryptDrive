@@ -1040,6 +1040,7 @@ public sealed class ConnectingButtonsTests : IDisposable
     /// the window's page again (on the window's thread), and building it again in the background covers "保管庫".
     /// </summary>
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SourceTextCoupling, replacedBy: "FullStackGuiAndGlueVerificationTests", reason: "Reads TrayApplication.cs as raw text outside Z5 static suite")]
     public void TheBridgeConnectingBuildsTheVaultsPageAgain()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
@@ -4617,6 +4618,7 @@ public sealed class UiInteractionTests
     /// language.
     /// </summary>
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SourceTextCoupling, replacedBy: "DocsCodeTruthInvariantTests", reason: "Scans src/*.cs as raw text outside Z5 static suite")]
     public void NoPasswordManagerIsNamedAnywhereInTheApp()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);

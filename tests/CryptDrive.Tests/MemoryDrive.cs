@@ -4,6 +4,9 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using CryptDrive.Google;
+using CryptDrive.Vault;
+using DokanNet;
+using Xunit;
 
 namespace CryptDrive.Tests;
 
@@ -381,5 +384,109 @@ internal sealed partial class MemoryDrive : HttpMessageHandler
             }
         }
         throw new InvalidOperationException($"Unexpected request {request.Method} {uri}");
+    }
+}
+
+internal sealed class GateFakeDokanFileInfo(int processId = 1001) : IDokanFileInfo
+{
+    public object? Context { get; set; }
+    public bool DeletePending { get; set; }
+    public bool IsDirectory { get; set; }
+    public bool NoCache { get; set; }
+    public bool PagingIo { get; set; }
+    public int ProcessId { get; } = processId;
+    public bool SynchronousIo { get; set; }
+    public bool WriteToEndOfFile { get; set; }
+    public System.Security.Principal.WindowsIdentity GetRequestor() => throw new NotSupportedException();
+    public bool TryResetTimeout(int milliseconds) => true;
+}
+
+internal class ForwardingVaultBackend(IVaultBackend inner) : IVaultBackend
+{
+    protected IVaultBackend Inner => inner;
+    public virtual VaultIndex Index => inner.Index;
+    public virtual Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken ct = default) => inner.ListChildrenAsync(directory, ct);
+    public virtual Task<IReadOnlyList<VaultEntry>> ListChildrenNowAsync(string directory, CancellationToken ct = default) => inner.ListChildrenNowAsync(directory, ct);
+    public virtual Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken ct = default) => inner.OpenReadAsync(vaultPath, expectedSize, ct);
+    public virtual Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken ct = default) => inner.OpenReadAsync(vaultPath, expectedSize, expectedVersion, ct);
+    public virtual Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken ct = default) => inner.ReadFileAsync(vaultPath, destination, ct);
+    public virtual Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken ct = default) => inner.ReadRangeAsync(vaultPath, offset, destination, ct);
+    public virtual Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken ct = default) => inner.PutFileAsync(vaultPath, plaintext, ct);
+    public virtual Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, ct);
+    public virtual Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, modifiedUtc, ct);
+    public virtual Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default) => inner.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct);
+    public virtual Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken ct = default) => inner.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, null, ct);
+    public virtual Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion, string? expectedObjectId, CancellationToken ct = default) => inner.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, expectedObjectId, ct);
+    public virtual Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken ct = default) => inner.ReplaceAsync(source, target, expectedVersion, ct);
+    public virtual Task AddDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.AddDirectoryAsync(vaultPath, ct);
+    public virtual Task DeleteAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteAsync(vaultPath, ct);
+    public virtual Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteEmptyDirectoryAsync(vaultPath, ct);
+    public virtual Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken ct = default) => inner.DeleteVersionAsync(vaultPath, expectedVersion, ct);
+    public virtual Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken ct = default) => inner.MoveAsync(oldPath, newPath, ct);
+    public virtual Task<bool> CopyAsync(string sourcePath, string destinationPath, CancellationToken ct = default) => inner.CopyAsync(sourcePath, destinationPath, ct);
+    public virtual Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken ct = default) => inner.CurrentFileAsync(vaultPath, ct);
+    public virtual Task<bool> CanWriteAsync(CancellationToken ct = default) => inner.CanWriteAsync(ct);
+    public virtual void DropIdleReadAhead() => inner.DropIdleReadAhead();
+    public virtual Task<IReadOnlyCollection<string>?> ChangedDirectoriesAsync(CancellationToken ct = default) => inner.ChangedDirectoriesAsync(ct);
+    public virtual ValueTask DisposeAsync() => inner.DisposeAsync();
+}
+
+internal class ForwardingVaultStorage(IVaultStorage inner) : IVaultStorage
+{
+    protected IVaultStorage Inner => inner;
+    public virtual string Location => inner.Location;
+    public virtual bool IsRemote => inner.IsRemote;
+    public virtual StorageEntry? Find(string path) => inner.Find(path);
+    public virtual Task<StorageEntry?> FindAsync(string path, CancellationToken ct = default) => inner.FindAsync(path, ct);
+    public virtual IReadOnlyList<StorageEntry> List(string directory) => inner.List(directory);
+    public virtual Task<IReadOnlyList<StorageEntry>> ListAsync(string directory, CancellationToken ct = default) => inner.ListAsync(directory, ct);
+    public virtual Task<bool> DirectoryExistsAsync(string path, CancellationToken ct = default) => inner.DirectoryExistsAsync(path, ct);
+    public virtual byte[] ReadAllBytes(string path) => inner.ReadAllBytes(path);
+    public virtual Task<byte[]> ReadAllBytesAsync(string path, CancellationToken ct = default) => inner.ReadAllBytesAsync(path, ct);
+    public virtual Task<IStorageReadSession> OpenReadSessionAsync(string path, string? expectedVersion, CancellationToken ct) => inner.OpenReadSessionAsync(path, expectedVersion, ct);
+    public virtual Task<MutationResult> MutateAsync(StorageTarget expected, StorageMutation change, CancellationToken ct) => inner.MutateAsync(expected, change, ct);
+    public virtual void WriteAllBytes(string path, byte[] content) => inner.WriteAllBytes(path, content);
+    public virtual Task WriteAsync(string path, long length, DateTime? modifiedUtc, Func<Stream, Task> write, CancellationToken ct) => inner.WriteAsync(path, length, modifiedUtc, write, ct);
+    public virtual void CreateDirectory(string path) => inner.CreateDirectory(path);
+    public virtual Task CreateDirectoryAsync(string path, CancellationToken ct = default) => inner.CreateDirectoryAsync(path, ct);
+    public virtual void Forget(string path) => inner.Forget(path);
+    public virtual void Delete(string path) => inner.Delete(path);
+    public virtual Task DeleteAsync(string path, CancellationToken ct = default) => inner.DeleteAsync(path, ct);
+    public virtual Task<bool> DeleteEmptyDirectoryAsync(string path, string? allowedFile = null, CancellationToken ct = default) => inner.DeleteEmptyDirectoryAsync(path, allowedFile, ct);
+    public virtual void Move(string oldPath, string newPath) => inner.Move(oldPath, newPath);
+    public virtual Task<bool> CanWriteAsync(CancellationToken ct = default) => inner.CanWriteAsync(ct);
+    public virtual void Dispose() => inner.Dispose();
+}
+
+internal static class TestPaths
+{
+    internal static string FindRepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "CryptDrive.slnx"))) return dir.FullName;
+        throw new InvalidOperationException("Repository root (CryptDrive.slnx) not found.");
+    }
+
+    internal static string FindGoldenVectorsPath()
+    {
+        var envPath = Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS");
+        if (envPath is not null)
+        {
+            Assert.True(!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath),
+                $"AIFACTORY_GOLDEN_VECTORS is set to '{envPath}', but the file does not exist.");
+            return envPath;
+        }
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "CryptDrive.slnx")))
+            {
+                var bundled = Path.Combine(dir.FullName, "formal", "golden-vectors.json");
+                if (File.Exists(bundled)) return bundled;
+                var sibling = Path.Combine(dir.FullName, "..", "ai-factory", "formal", "golden-vectors.json");
+                if (File.Exists(sibling)) return Path.GetFullPath(sibling);
+                return bundled;
+            }
+        }
+        return Path.Combine(AppContext.BaseDirectory, "formal", "golden-vectors.json");
     }
 }

@@ -521,7 +521,7 @@ public sealed class CloudFilesProvider : IDisposable
             }
         }
         TakeOwed(Owed.StartupWalk);
-        if (cleared > 0) Console.WriteLine($"Cleared {cleared} leftover offline pin(s) on newly registered sync root {_root}.");
+        if (cleared > 0) Console.WriteLine($"Cleared {cleared} leftover offline pin(s) on newly registered sync root {AppLog.Redacted(_root)}.");
     }
 
     /// <summary>
@@ -942,7 +942,7 @@ public sealed class CloudFilesProvider : IDisposable
         if (lookedCount > 0 && Google.GoogleAccount.Requests > before)
         {
             var after = Google.GoogleAccount.Requests;
-            Console.WriteLine($"{DisplayName}: {(everything ? "looked at every shown folder" : "looked at changed folders")} ({lookedCount}) in {watch.Elapsed.TotalSeconds:0.0}s; " +
+            Console.WriteLine($"{AppLog.Redacted(DisplayName)}: {(everything ? "looked at every shown folder" : "looked at changed folders")} ({lookedCount}) in {watch.Elapsed.TotalSeconds:0.0}s; " +
                               $"all of CryptDrive so far {after} requests to Google ({after - before} meanwhile)");
         }
         return true;
@@ -2313,6 +2313,7 @@ public sealed class CloudFilesProvider : IDisposable
     /// </summary>
     internal async Task<bool> CompleteDeleteAsync(string full, bool isDirectory)
     {
+        var relative = "";
         try
         {
             _pendingDeletes.TryRemove(full, out _);
@@ -2323,7 +2324,7 @@ public sealed class CloudFilesProvider : IDisposable
                 return false;
             if (File.Exists(full) || Directory.Exists(full))
                 return false;
-            var relative = RelativePath(full);
+            relative = RelativePath(full);
             if (await DeleteFromVaultAsync(relative, isDirectory))
             {
                 Activity?.AddDeleted(VaultId, relative, isDirectory);
@@ -2334,6 +2335,13 @@ public sealed class CloudFilesProvider : IDisposable
         catch (Exception error)
         {
             Console.Error.WriteLine($"Delete completion failed: {AppLog.Describe(error)}");
+            if (relative.Length > 0 && !Cancellation.IsRequested(error, _shutdown.Token))
+            {
+                _failedDirectories[ParentOf(relative)] = 0;
+                Activity?.Add(new CryptDrive.Upload.ActivityRecord(VaultId, CryptDrive.Upload.ActivityKind.Failed,
+                    CryptDrive.Upload.ActivityLog.NameOf(relative, false), relative, isDirectory, ParentOf(relative),
+                    Activity.Now, ErrorMessage: AppLog.Describe(error)));
+            }
             return false;
         }
     }
@@ -2358,7 +2366,21 @@ public sealed class CloudFilesProvider : IDisposable
                     return false;
                 }
             }
-            else await _vault.DeleteAsync(relative, _shutdown.Token);
+            else
+            {
+                var remote = await _vault.CurrentFileAsync(relative, _shutdown.Token);
+                if (remote is { IsDirectory: false })
+                {
+                    if (remote.Revision is { Length: > 0 })
+                    {
+                        Console.Error.WriteLine($"Not deleted in the vault (no recorded revision baseline for existing remote file; reconciling): {AppLog.Redacted(relative)}");
+                        _failedDirectories[ParentOf(relative)] = 0;
+                        _ = Track(ReconcileSoonAsync(ParentOf(relative)));
+                        return false;
+                    }
+                    await _vault.DeleteAsync(relative, _shutdown.Token);
+                }
+            }
         }
         else
         {
@@ -2418,9 +2440,40 @@ public sealed class CloudFilesProvider : IDisposable
     /// Runs after Windows completes NOTIFY_RENAME_COMPLETION: when an item moved out of <see cref="_root"/> is no longer
     /// present at the source path (proving Windows hydrated and completed the move), removes the source item from the vault.
     /// </summary>
+    private async Task<bool> HasUnseenRemoteChildrenAsync(string directoryRelative, CancellationToken ct)
+    {
+        var pending = new Queue<string>();
+        pending.Enqueue(directoryRelative);
+        while (pending.Count > 0)
+        {
+            var dir = pending.Dequeue();
+            var children = await _vault.ListChildrenNowAsync(dir, ct).ConfigureAwait(false);
+            foreach (var child in children)
+            {
+                if (child.IsDirectory)
+                {
+                    if (!_knownDirectories.ContainsKey(child.Path))
+                        return true;
+                    pending.Enqueue(child.Path);
+                }
+                else
+                {
+                    if (!SyncState.TryGetKnownBaseline(child.Path, out var baseline) || baseline is null)
+                        return true;
+                    if (baseline.RemoteRevision is { Length: > 0 } knownRev
+                        && child.Revision is { Length: > 0 } liveRev
+                        && !string.Equals(knownRev, liveRev, StringComparison.Ordinal))
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
     internal async Task CompleteOutOfRootRenameAsync(string sourceNormalizedOrFullPath, string targetNormalizedOrFullPath, bool isDirectory)
     {
         string? sourceFull = null;
+        var sourceRelative = "";
         try
         {
             if (string.IsNullOrWhiteSpace(sourceNormalizedOrFullPath) || !CloudCallbackPath.IsInside(_root, sourceNormalizedOrFullPath))
@@ -2431,10 +2484,18 @@ public sealed class CloudFilesProvider : IDisposable
             var sourceIgnored = (!isDirectory && TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(sourceFull))) || IsLocalOnly(sourceFull);
             if (sourceIgnored) return;
             if (File.Exists(sourceFull) || Directory.Exists(sourceFull)) return;
-            var sourceRelative = CloudCallbackPath.RelativePath(_root, sourceNormalizedOrFullPath);
+            sourceRelative = CloudCallbackPath.RelativePath(_root, sourceNormalizedOrFullPath);
             if (sourceRelative.Length == 0) return;
             if (isDirectory)
             {
+                if (await HasUnseenRemoteChildrenAsync(sourceRelative, _shutdown.Token))
+                {
+                    Console.Error.WriteLine($"Not deleted in the vault on folder move-out (unseen remote children exist; reconciling): {AppLog.Redacted(sourceRelative)}");
+                    _failedDirectories[ParentOf(sourceRelative)] = 0;
+                    _failedDirectories[sourceRelative] = 0;
+                    _ = Track(ReconcileSoonAsync(ParentOf(sourceRelative)));
+                    return;
+                }
                 await _vault.DeleteAsync(sourceRelative, _shutdown.Token);
                 SyncState.ForgetBaselines(sourceRelative);
                 ClearFileState(sourceRelative);
@@ -2448,6 +2509,13 @@ public sealed class CloudFilesProvider : IDisposable
         catch (Exception error)
         {
             Console.Error.WriteLine($"Out-of-root rename completion failed: {AppLog.Describe(error)}");
+            if (sourceRelative.Length > 0 && !Cancellation.IsRequested(error, _shutdown.Token))
+            {
+                _failedDirectories[ParentOf(sourceRelative)] = 0;
+                Activity?.Add(new CryptDrive.Upload.ActivityRecord(VaultId, CryptDrive.Upload.ActivityKind.Failed,
+                    CryptDrive.Upload.ActivityLog.NameOf(sourceRelative, false), sourceRelative, isDirectory, ParentOf(sourceRelative),
+                    Activity.Now, ErrorMessage: AppLog.Describe(error)));
+            }
         }
         finally
         {
@@ -2648,7 +2716,18 @@ public sealed class CloudFilesProvider : IDisposable
             }
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }
-        catch (Exception error) { Console.Error.WriteLine($"A file deleted here could not be deleted in the vault: {AppLog.Describe(error)}"); }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"A file deleted here could not be deleted in the vault: {AppLog.Describe(error)}");
+            if (IsUnderRoot(fullPath))
+            {
+                var rel = RelativePath(fullPath);
+                _failedDirectories[ParentOf(rel)] = 0;
+                Activity?.Add(new CryptDrive.Upload.ActivityRecord(VaultId, CryptDrive.Upload.ActivityKind.Failed,
+                    CryptDrive.Upload.ActivityLog.NameOf(rel, false), rel, false, ParentOf(rel),
+                    Activity.Now, ErrorMessage: AppLog.Describe(error)));
+            }
+        }
     }
 
     internal Task AddLocalDirectoryForTestingAsync(string fullPath) => AddLocalDirectoryAsync(fullPath);
@@ -3249,6 +3328,13 @@ public sealed class CloudFilesProvider : IDisposable
                         continue;
                     }
                     if (entry is FileInfo && TransientSyncFiles.IsIgnoredForCloudSync(entry.Name)) continue;
+                    // After sync-root unregistration/disconnect, Windows can leave a 0-byte dehydrated cloud stub
+                    // with Offline/RecallOnDataAccess (with or without ReparsePoint); it holds 0 local bytes.
+                    if (entry is FileInfo zeroStub
+                        && (zeroStub.Attributes & (FileAttributes.Offline | RecallOnDataAccessAttribute)) != 0
+                        && zeroStub.Length == 0
+                        && zeroStub.LinkTarget is null)
+                        continue;
                     var attributes = entry.Attributes;
                     if ((attributes & FileAttributes.ReparsePoint) == 0)
                     {
@@ -4139,11 +4225,11 @@ public sealed class CloudFilesProvider : IDisposable
                 var code = unchecked((uint)(int)disconnected);
                 if (code is 0x80070006u or 0x80070490u or 0x80070186u)
                 {
-                    Console.Error.WriteLine($"{DisplayName}: sync root is no longer connected ({disconnected}); stopping disconnect retries.");
+                    Console.Error.WriteLine($"{AppLog.Redacted(DisplayName)}: sync root is no longer connected ({disconnected}); stopping disconnect retries.");
                     _connected = false;
                     return true;
                 }
-                Console.Error.WriteLine($"{DisplayName}: the folder could not be disconnected from Windows yet ({disconnected}); trying again.");
+                Console.Error.WriteLine($"{AppLog.Redacted(DisplayName)}: the folder could not be disconnected from Windows yet ({disconnected}); trying again.");
                 return false;
             }
             _connected = false;
@@ -4174,7 +4260,7 @@ public sealed class CloudFilesProvider : IDisposable
             try { await Task.WhenAll(pending).ConfigureAwait(false); }
             catch (Exception) { failed.AddRange(pending.Where(task => task.IsFaulted).Select(task => (Exception)task.Exception!)); }
         }
-        foreach (var error in failed) Console.Error.WriteLine($"{DisplayName}: a worker ended with an error: {AppLog.Describe(error)}");
+        foreach (var error in failed) Console.Error.WriteLine($"{AppLog.Redacted(DisplayName)}: a worker ended with an error: {AppLog.Describe(error)}");
     }
 
     /// <summary>The note of the files kept on this PC, taken right before the folder is disconnected (H-1; see <see cref="Dispose"/>).</summary>
@@ -4187,7 +4273,7 @@ public sealed class CloudFilesProvider : IDisposable
                 learned: LearnBytesBatch, stop: deadline.Token);
             LastKeptNote = note;
         }
-        catch (Exception error) { Console.Error.WriteLine($"{DisplayName}: could not note the files kept on this PC before disconnecting: {AppLog.Describe(error)}"); }
+        catch (Exception error) { Console.Error.WriteLine($"{AppLog.Redacted(DisplayName)}: could not note the files kept on this PC before disconnecting: {AppLog.Describe(error)}"); }
     }
 
     /// <summary>
@@ -4223,7 +4309,7 @@ public sealed class CloudFilesProvider : IDisposable
                 NoteKeptBeforeDisconnect();
                 var disconnected = CfDisconnectSyncRoot(_connectionKey);
                 _connected = disconnected.Failed;
-                if (disconnected.Failed) Console.Error.WriteLine($"{DisplayName}: the folder could not be disconnected from Windows ({disconnected}).");
+                if (disconnected.Failed) Console.Error.WriteLine($"{AppLog.Redacted(DisplayName)}: the folder could not be disconnected from Windows ({disconnected}).");
             }
             _syncState?.Dispose();
             GC.KeepAlive(_callbacks);
