@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="rv5I49w34Un94zjBRr1HxwGrKBm6UFjtXB-vv12YTOA">
-<title>CryptDrive｜Google ドライブを自分だけの「暗号化ドライブ（D: / Z:）」に（Cryptomator 互換・買い切り）</title>
-<meta name="description" content="余っている Google ドライブを自分だけの「暗号化ドライブ」として使える Windows 11（64bit）向け買い切りアプリ（Cryptomator Vault Format 8 互換）。オープンソースの「Dokan」別途導入でファイル本体のローカル SSD 消費 0 バイト（管理データ等を除く）で外付け D: / Z: ドライブ化、または追加ドライバー不要の標準モードを保管庫ごとに選択可能。設定不要の無料デモ保管庫付き。">
+<title>CryptDrive｜ファイルを暗号化して Google ドライブへ直接アップロード・バックアップ（Cryptomator 互換・買い切り）</title>
+<meta name="description" content="ファイルを丸ごと暗号化して Google ドライブへ直接アップロード・バックアップできる Windows 11（64bit）向け買い切りアプリ（Cryptomator Vault Format 8 互換）。専用エクスプローラーからローカル SSD 容量を消費せず直接転送でき（管理データ等を除く）、追加ドライバー不要の標準モードを標準搭載。Dokan 追加導入で仮想 USB ドライブ モード（D: / Z:）にも対応。設定不要の無料デモ保管庫付き。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/CryptDrive/">
 <link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/CryptDrive/?lang=ja">
 <link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/CryptDrive/?lang=en">
@@ -24,8 +24,8 @@
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-<meta property="og:title" content="CryptDrive｜Google ドライブを自分だけの「暗号化ドライブ（D: / Z:）」に（Cryptomator 互換・買い切り）">
-<meta property="og:description" content="余っている Google ドライブを自分だけの「暗号化ドライブ」として使える Windows 11（64bit）向け買い切りアプリ（Cryptomator Vault Format 8 互換）。オープンソースの「Dokan」別途導入でファイル本体のローカル SSD 消費 0 バイト（管理データ等を除く）で外付け D: / Z: ドライブ化、または追加ドライバー不要の標準モードを保管庫ごとに選択可能。設定不要の無料デモ保管庫付き。">
+<meta property="og:title" content="CryptDrive｜ファイルを暗号化して Google ドライブへ直接アップロード・バックアップ（Cryptomator 互換・買い切り）">
+<meta property="og:description" content="ファイルを丸ごと暗号化して Google ドライブへ直接アップロード・バックアップできる Windows 11（64bit）向け買い切りアプリ（Cryptomator Vault Format 8 互換）。専用エクスプローラーからローカル SSD 容量を消費せず直接転送でき（管理データ等を除く）、追加ドライバー不要の標準モードを標準搭載。Dokan 追加導入で仮想 USB ドライブ モード（D: / Z:）にも対応。設定不要の無料デモ保管庫付き。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hinatamaxxx.github.io/CryptDrive/">
 <meta property="og:site_name" content="CryptDrive">
@@ -33,8 +33,8 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="CryptDrive | Turn Google Drive into Your Own Encrypted Drive (D: / Z:) — Cryptomator-Compatible, One-Time Purchase">
-<meta name="twitter:description" content="Turn Google Drive into your own encrypted drive on Windows 11 (64-bit). Choose per vault between 0-byte local SSD Virtual USB Drive mode (D: / Z: via separately installed open-source Dokan) or driver-free Standard mode. AES-256 &amp; Cryptomator Format 8 compatible, with a free setup-free Demo Vault.">
+<meta name="twitter:title" content="CryptDrive | Encrypt &amp; Directly Upload Files to Google Drive — Cryptomator-Compatible, One-Time Purchase">
+<meta name="twitter:description" content="Encrypt and directly upload or back up files to Google Drive on Windows 11 (64-bit) with zero local SSD copy via the built-in Explorer (excl. management data). Includes driver-free Standard Mode by default, plus optional Virtual USB Drive Mode (D: / Z:) via separately installed open-source Dokan. Cryptomator Format 8 (AES-256) compatible, one-time purchase, with a free setup-free Demo Vault.">
 <meta name="twitter:image" content="https://hinatamaxxx.github.io/CryptDrive/assets/og-card-ja.png">
 <script>
 (function () {
@@ -135,10 +135,10 @@
       "softwareVersion": "1.1",
       "isAccessibleForFree": true,
       "featureList": [
+        "Direct encrypted streaming upload to Google Drive API v3 with zero temporary SSD copies",
+        "Driver-free Windows 11 native Cloud Files API Standard Mode (cldapi.dll)",
         "Cryptomator Vault Format 8 (AES-256-GCM & AES-SIV) bidirectional compatibility",
         "0-byte local SSD Virtual USB Drive mount (D:–Z: via optional open-source Dokan Library v2)",
-        "Driver-free Windows 11 native Cloud Files API Standard Mode (cldapi.dll)",
-        "Direct encrypted streaming upload to Google Drive API v3 with zero temporary SSD copies",
         "1-click vault lock and Windows File Explorer navigation pane hide",
         "Zero developer servers (direct HTTPS with user's own Google Cloud OAuth key)",
         "Free setup-free online Demo Vault"
@@ -161,7 +161,7 @@
         "https://hinatamaxxx.github.io/CryptDrive/assets/screenshots/ja/explorer.webp",
         "https://hinatamaxxx.github.io/CryptDrive/assets/screenshots/ja/explorer-dark.webp"
       ],
-      "description": "余っている Google ドライブを自分だけの「暗号化ドライブ」として使える Windows 11（64bit）向け買い切りアプリ（Cryptomator Vault Format 8 互換）。オープンソースの「Dokan」別途導入でファイル本体のローカル SSD 消費 0 バイト（管理データ等を除く）で外付け D: / Z: ドライブ化、または追加ドライバー不要の標準モードを保管庫ごとに選択可能。設定不要の無料デモ保管庫付き。",
+      "description": "ファイルを丸ごと暗号化して Google ドライブへ直接アップロード・バックアップできる Windows 11（64bit）向け買い切りアプリ（Cryptomator Vault Format 8 互換）。専用エクスプローラーからローカル SSD 容量を消費せず直接転送でき（管理データ等を除く）、追加ドライバー不要の標準モードを標準搭載。Dokan 追加導入で仮想 USB ドライブ モード（D: / Z:）にも対応。設定不要の無料デモ保管庫付き。",
       "author": {
         "@type": "Person",
         "name": "hinatamaxxx",
@@ -1501,35 +1501,35 @@
   <section class="hero">
     <div class="hero-copy">
       <div class="hero-main">
-        <div class="platform"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z"/></svg><span class="platform-group platform-group--ja"><span>Windows 11 専用</span><span>Google ドライブ対応</span><span>買い切り（サブスクなし）</span></span><span class="platform-group platform-group--intl"><span>Windows 11 (64-bit)</span><span>Cryptomator Vault Format 8 (AES-256)</span><span>D: / Z: Virtual USB &amp; Native Explorer</span></span></div>
+        <div class="platform"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z"/></svg><span class="platform-group platform-group--ja"><span>Windows 11 専用</span><span>Google ドライブ対応</span><span>買い切り（サブスクなし）</span></span><span class="platform-group platform-group--intl"><span>Windows 11 (64-bit)</span><span>Cryptomator Vault Format 8 (AES-256)</span><span>Direct Upload &amp; Native Explorer</span></span></div>
         <h1>
-          <span data-pane="ja"><span class="nw">Google ドライブを、</span><br><span class="nw">自分だけの<em>「暗号化ドライブ」</em>に。</span></span>
-          <span data-pane="en">Turn Google Drive into Your Own <em>Encrypted Drive (D: / Z:).</em></span>
-          <span data-pane="zh-Hans">把 Google 云端硬盘变成专属<em>「加密驱动器（D: / Z:）」。</em></span>
-          <span data-pane="zh-Hant">把 Google 雲端硬碟變成專屬<em>「加密磁碟機（D: / Z:）」。</em></span>
-          <span data-pane="ko">Google 드라이브를 나만의 <em>암호화 드라이브(D: / Z:)로.</em></span>
-          <span data-pane="es">Convierte Google Drive en tu propia <em>unidad cifrada (D: / Z:).</em></span>
-          <span data-pane="pt-BR">Transforme o Google Drive em sua própria <em>unidade criptografada (D: / Z:).</em></span>
-          <span data-pane="fr">Transformez Google Drive en votre propre <em>lecteur chiffré (D: / Z:).</em></span>
-          <span data-pane="de">Machen Sie Google Drive zu Ihrem eigenen <em>verschlüsselten Laufwerk (D: / Z:).</em></span>
-          <span data-pane="id">Ubah Google Drive Menjadi <em>Drive Terenkripsi Pribadi (D: / Z:).</em></span>
-          <span data-pane="th">เปลี่ยน Google Drive เป็น<em>ไดรฟ์เข้ารหัสส่วนตัว (D: / Z:).</em></span>
-          <span data-pane="vi">Biến Google Drive thành <em>ổ đĩa mã hóa riêng (D: / Z:).</em></span>
+          <span data-pane="ja"><span class="nw">ファイルを丸ごと暗号化して、</span><br><span class="nw">Google ドライブへ<em>直接アップロード。</em></span></span>
+          <span data-pane="en">Encrypt Your Files End-to-End and <em>Upload Directly</em> to Google Drive.</span>
+          <span data-pane="zh-Hans">全程加密您的文件，<em>直接上传</em>至 Google 云端硬盘。</span>
+          <span data-pane="zh-Hant">全程加密您的檔案，<em>直接上傳</em>至 Google 雲端硬碟。</span>
+          <span data-pane="ko">파일을 통째로 암호화해 Google 드라이브로 <em>직접 업로드.</em></span>
+          <span data-pane="es">Cifra tus archivos de extremo a extremo y <em>súbelos directamente</em> a Google Drive.</span>
+          <span data-pane="pt-BR">Criptografe seus arquivos de ponta a ponta e <em>envie diretamente</em> ao Google Drive.</span>
+          <span data-pane="fr">Chiffrez vos fichiers de bout en bout et <em>envoyez-les directement</em> sur Google Drive.</span>
+          <span data-pane="de">Dateien Ende-zu-Ende verschlüsseln und <em>direkt zu Google Drive hochladen.</em></span>
+          <span data-pane="id">Enkripsi File Anda Menyeluruh dan <em>Unggah Langsung</em> ke Google Drive.</span>
+          <span data-pane="th">เข้ารหัสไฟล์ทั้งชุดแล้ว<em>อัปโหลดตรง</em>สู่ Google Drive</span>
+          <span data-pane="vi">Mã hóa trọn vẹn tệp của bạn và <em>tải thẳng lên</em> Google Drive.</span>
         </h1>
         <div class="hero-box">
           <p class="hero-lead">
-          <span data-pane="ja">いつものエクスプローラーからファイルを入れるだけで、<strong>ファイル名も中身もパソコン内で丸ごと暗号化</strong>して Google ドライブへ保存。ファイル本体を PC に残さない仮想 USB ドライブ モード（D: / Z:、Dokan 別途導入時・管理データ等を除く）にも対応し、外付けドライブ感覚で動画再生や整理ができます。</span>
-          <span data-pane="en">Simply drop files in from File Explorer to <strong>encrypt both filenames and contents locally with AES-256</strong> before saving to Google Drive (<code>Cryptomator Vault Format 8</code>). Choose per vault between 0-byte local SSD Virtual USB Drive Mode (<code>D:</code> / <code>Z:</code>, via separately installed <code>Dokan</code>; excluding management data) or driver-free Standard Mode—and try the setup-free Demo Vault (<code>demo</code>) free.</span>
-          <span data-pane="zh-Hans">只需像平时一样从资源管理器放入文件，即可在电脑本地完成<strong>文件名与内容的全程 AES-256 加密</strong>并存入 Google 云端硬盘（兼容 <code>Cryptomator Vault Format 8</code>）。支持文件本体不占本机 SSD 的虚拟 USB 驱动器模式（<code>D:</code> / <code>Z:</code>，另装 <code>Dokan</code> 时，不含管理数据）与免驱动标准模式，附免设置免费演示保险库（<code>demo</code>）。</span>
-          <span data-pane="zh-Hant">只需像平時一樣從檔案總管放入檔案，即可在電腦本機完成<strong>檔名與內容的全程 AES-256 加密</strong>並存入 Google 雲端硬碟（相容 <code>Cryptomator Vault Format 8</code>）。支援檔案本體不佔本機 SSD 的虛擬 USB 磁碟機模式（<code>D:</code> / <code>Z:</code>，另裝 <code>Dokan</code> 時，不含管理資料）與免驅動標準模式，附免設定免費示範保管庫（<code>demo</code>）。</span>
-          <span data-pane="ko">평소 파일 탐색기에서 파일을 넣기만 하면 <strong>파일 이름과 내용 모두 PC 안에서 AES-256 암호화</strong>해 Google 드라이브에 저장합니다(<code>Cryptomator Vault Format 8</code> 호환). 파일 본체를 PC에 남기지 않는 가상 USB 드라이브 모드(<code>D:</code> / <code>Z:</code>, <code>Dokan</code> 별도 설치 시·관리 데이터 제외)와 드라이버 없는 표준 모드를 선택할 수 있으며, 설정 없는 무료 데모 보관함(<code>demo</code>)도 제공합니다.</span>
-          <span data-pane="es">Solo arrastra archivos desde el Explorador para <strong>cifrar nombres y contenido localmente con AES-256</strong> antes de guardarlos en Google Drive (<code>Cryptomator Vault Format 8</code>). Elige entre el Modo Unidad USB Virtual con 0 B de SSD local (<code>D:</code> / <code>Z:</code>, con <code>Dokan</code> instalado aparte; excl. datos de gestión) o el Modo Estándar sin controladores, y prueba gratis la Bóveda de demostración (<code>demo</code>).</span>
-          <span data-pane="pt-BR">Basta adicionar arquivos pelo Explorador para <strong>criptografar nomes e conteúdo localmente com AES-256</strong> antes de salvar no Google Drive (<code>Cryptomator Vault Format 8</code>). Escolha entre o Modo Unidade USB Virtual com 0 B no SSD local (<code>D:</code> / <code>Z:</code>, com <code>Dokan</code> instalado à parte; exceto dados de gestão) ou o Modo Padrão sem drivers, e teste grátis o Cofre de Demonstração (<code>demo</code>).</span>
-          <span data-pane="fr">Déposez vos fichiers depuis l’Explorateur pour <strong>chiffrer localement noms et contenus en AES-256</strong> avant l’envoi vers Google Drive (<code>Cryptomator Vault Format 8</code>). Choisissez entre le Mode Lecteur USB virtuel à 0 o de SSD local (<code>D:</code> / <code>Z:</code>, via <code>Dokan</code> installé séparément ; hors données de gestion) ou le Mode Standard sans pilote, et testez gratuitement le Coffre de démonstration (<code>demo</code>).</span>
-          <span data-pane="de">Legen Sie Dateien einfach im Explorer ab, um <strong>Dateinamen und Inhalte lokal mit AES-256 zu verschlüsseln</strong> und in Google Drive zu speichern (<code>Cryptomator Vault Format 8</code>). Wählen Sie zwischen Virtuellem USB-Laufwerk mit 0 Byte lokalem SSD-Verbrauch (<code>D:</code> / <code>Z:</code>, mit separat installiertem <code>Dokan</code>; ohne Verwaltungsdaten) oder treiberfreiem Standardmodus – inklusive kostenlosem Demo-Tresor (<code>demo</code>).</span>
-          <span data-pane="id">Cukup masukkan file dari File Explorer untuk <strong>mengenkripsi nama dan isi file secara lokal dengan AES-256</strong> sebelum disimpan ke Google Drive (<code>Cryptomator Vault Format 8</code>). Pilih Mode Drive USB Virtual 0 B SSD lokal (<code>D:</code> / <code>Z:</code>, dengan <code>Dokan</code> terpasang terpisah; di luar data pengelolaan) atau Mode Standar tanpa driver—plus Brankas Demo (<code>demo</code>) gratis tanpa setelan.</span>
-          <span data-pane="th">เพียงวางไฟล์จาก File Explorer ระบบจะ<strong>เข้ารหัสทั้งชื่อไฟล์และเนื้อหาด้วย AES-256 บนพีซี</strong>ก่อนบันทึกลง Google Drive (<code>Cryptomator Vault Format 8</code>) เลือกได้ทั้งโหมดไดรฟ์ USB เสมือนที่ใช้ SSD ในเครื่อง 0 ไบต์ (<code>D:</code> / <code>Z:</code> เมื่อติดตั้ง <code>Dokan</code> แยก ไม่รวมข้อมูลจัดการ) หรือโหมดมาตรฐานไม่ต้องลงไดรเวอร์ พร้อมตู้นิรภัยตัวอย่างฟรี (<code>demo</code>)</span>
-          <span data-pane="vi">Chỉ cần thả tệp từ File Explorer để <strong>mã hóa AES-256 cả tên tệp lẫn nội dung ngay trên PC</strong> trước khi lưu lên Google Drive (<code>Cryptomator Vault Format 8</code>). Chọn giữa Chế độ Ổ USB Ảo tốn 0 B SSD cục bộ (<code>D:</code> / <code>Z:</code>, khi cài riêng <code>Dokan</code>; không tính dữ liệu quản lý) hoặc Chế độ Chuẩn không cần driver, kèm Kho Demo (<code>demo</code>) miễn phí không cần thiết lập.</span>
+          <span data-pane="ja">Windows エクスプローラーそっくりの専用画面にドラッグ＆ドロップするだけで、<strong>PC の空き容量を消費せずにファイル名も中身も暗号化しながら Google ドライブへ直接アップロード・バックアップ</strong>（管理データ等を除く）。追加ドライバー不要でいつものエクスプローラーに統合できる標準モードに加え、Dokan を追加導入すれば仮想 USB ドライブ モード（D: / Z:）としても使えます。</span>
+          <span data-pane="en">Simply drag &amp; drop into the built-in Explorer to <strong>encrypt filenames and contents with AES-256 and upload or back up straight to Google Drive without consuming local SSD space</strong> (<code>Cryptomator Vault Format 8</code>; excl. management data). Start right away with driver-free Standard Mode in Windows File Explorer, or add <code>Dokan</code> separately for 0-byte SSD Virtual USB Drive Mode (<code>D:</code> / <code>Z:</code>)—plus a free setup-free Demo Vault (<code>demo</code>).</span>
+          <span data-pane="zh-Hans">只需拖放到类似 Windows 资源管理器的专用界面，即可<strong>不占用本机 SSD 空间，对文件名和内容进行 AES-256 加密并直接上传、备份至 Google 云端硬盘</strong>（兼容 <code>Cryptomator Vault Format 8</code>，不含管理数据）。默认搭载免额外驱动的标准模式，即装即用集成进系统资源管理器；另装开源 <code>Dokan</code> 后还可选用 0 字节本机 SSD 占用的虚拟 USB 驱动器模式（<code>D:</code> / <code>Z:</code>），并附免设置免费演示保险库（<code>demo</code>）。</span>
+          <span data-pane="zh-Hant">只需拖放到仿照 Windows 檔案總管打造的專用介面，即可<strong>不消耗本機 SSD 空間，將檔名與內容以 AES-256 加密並直接上傳、備份至 Google 雲端硬碟</strong>（相容 <code>Cryptomator Vault Format 8</code>，不含管理資料）。預設內建免額外驅動的標準模式，安裝後立即整合至檔案總管；另裝開源 <code>Dokan</code> 後還可選用 0 位元組本機 SSD 消耗的虛擬 USB 磁碟機模式（<code>D:</code> / <code>Z:</code>），並附免設定免費示範保管庫（<code>demo</code>）。</span>
+          <span data-pane="ko">Windows 파일 탐색기와 닮은 전용 화면에 드래그 앤 드롭하기만 하면 <strong>PC SSD 용량을 소비하지 않고 파일명과 내용 모두 AES-256 암호화해 Google 드라이브로 직접 업로드·백업</strong>합니다(<code>Cryptomator Vault Format 8</code> 호환·관리 데이터 제외). 추가 드라이버 없이 탐색기에 바로 통합되는 표준 모드를 기본 제공하며, <code>Dokan</code>을 별도 설치하면 0바이트 SSD 소비의 가상 USB 드라이브 모드(<code>D:</code> / <code>Z:</code>)도 선택할 수 있고, 설정 없는 무료 데모 보관함(<code>demo</code>)으로 바로 체험할 수 있습니다.</span>
+          <span data-pane="es">Solo arrastra y suelta en el Explorador integrado para <strong>cifrar nombres y contenidos con AES-256 y subir o respaldar directamente en Google Drive sin consumir espacio SSD local</strong> (<code>Cryptomator Vault Format 8</code>; excl. datos de gestión). Empieza al instante con el Modo Estándar sin controladores integrado en el Explorador de Windows, o instala <code>Dokan</code> aparte para el Modo Unidad USB Virtual de 0 B de SSD (<code>D:</code> / <code>Z:</code>), con Bóveda de demostración gratuita (<code>demo</code>).</span>
+          <span data-pane="pt-BR">Basta arrastar e soltar no Explorador integrado para <strong>criptografar nomes e conteúdos com AES-256 e enviar ou fazer backup direto no Google Drive sem consumir espaço do SSD local</strong> (<code>Cryptomator Vault Format 8</code>; exceto dados de gestão). Comece na hora com o Modo Padrão sem drivers no Explorador do Windows, ou instale o <code>Dokan</code> à parte para o Modo Unidade USB Virtual com 0 B de SSD (<code>D:</code> / <code>Z:</code>), além do Cofre de Demonstração gratuito (<code>demo</code>).</span>
+          <span data-pane="fr">Glissez-déposez simplement dans l’Explorateur intégré pour <strong>chiffrer noms et contenus en AES-256 et les envoyer ou sauvegarder directement sur Google Drive sans consommer votre SSD local</strong> (<code>Cryptomator Vault Format 8</code> ; hors données de gestion). Démarrez immédiatement avec le Mode Standard sans pilote intégré à l’Explorateur Windows, ou ajoutez <code>Dokan</code> séparément pour le Mode Lecteur USB virtuel à 0 o de SSD (<code>D:</code> / <code>Z:</code>), avec Coffre de démonstration gratuit (<code>demo</code>).</span>
+          <span data-pane="de">Ziehen Sie Dateien einfach per Drag-and-Drop in den integrierten Explorer, um <strong>Dateinamen und Inhalte mit AES-256 zu verschlüsseln und ohne lokalen SSD-Speicherverbrauch direkt zu Google Drive hochzuladen oder zu sichern</strong> (<code>Cryptomator Vault Format 8</code>; ohne Verwaltungsdaten). Sofort startklar mit dem treiberfreien Standardmodus im Windows-Explorer – und mit separat installiertem <code>Dokan</code> auch als Virtuelles USB-Laufwerk mit 0 Byte SSD-Verbrauch (<code>D:</code> / <code>Z:</code>) nutzbar, inkl. kostenlosem Demo-Tresor (<code>demo</code>).</span>
+          <span data-pane="id">Cukup seret &amp; lepas ke Explorer bawaan untuk <strong>mengenkripsi nama serta isi file dengan AES-256 lalu mengunggah atau mencadangkan langsung ke Google Drive tanpa memakan ruang SSD lokal</strong> (<code>Cryptomator Vault Format 8</code>; di luar data pengelolaan). Langsung siap pakai dengan Mode Standar tanpa driver di File Explorer Windows, atau pasang <code>Dokan</code> terpisah untuk Mode Drive USB Virtual 0 B SSD (<code>D:</code> / <code>Z:</code>)—lengkap dengan Brankas Demo (<code>demo</code>) gratis tanpa setelan.</span>
+          <span data-pane="th">เพียงลากและวางไฟล์ลงในหน้าต่าง Explorer เฉพาะของแอป ก็สามารถ<strong>เข้ารหัสทั้งชื่อไฟล์และเนื้อหาด้วย AES-256 แล้วอัปโหลดหรือสำรองข้อมูลตรงสู่ Google Drive โดยไม่กินพื้นที่ SSD ในเครื่อง</strong> (รองรับ <code>Cryptomator Vault Format 8</code> ไม่รวมข้อมูลจัดการ) เริ่มใช้ได้ทันทีด้วยโหมดมาตรฐานที่ไม่ต้องลงไดรเวอร์เพิ่ม หรือติดตั้ง <code>Dokan</code> แยกเพื่อใช้โหมดไดรฟ์ USB เสมือนที่ใช้ SSD 0 ไบต์ (<code>D:</code> / <code>Z:</code>) พร้อมตู้นิรภัยตัวอย่างฟรีไม่ต้องตั้งค่า (<code>demo</code>)</span>
+          <span data-pane="vi">Chỉ cần kéo thả vào trình duyệt tệp tích hợp quen thuộc như Windows Explorer để <strong>mã hóa AES-256 cả tên tệp lẫn nội dung và tải thẳng hoặc sao lưu lên Google Drive mà không tốn dung lượng SSD cục bộ</strong> (tương thích <code>Cryptomator Vault Format 8</code>; trừ dữ liệu quản lý). Dùng ngay với Chế độ Chuẩn không cần driver tích hợp vào File Explorer, hoặc cài thêm <code>Dokan</code> riêng để chọn Chế độ Ổ USB Ảo 0 B SSD (<code>D:</code> / <code>Z:</code>), kèm Kho Demo miễn phí không cần thiết lập (<code>demo</code>).</span>
           </p>
 
           <div class="hero-cta">
@@ -1553,42 +1553,42 @@
 
         <ul class="hero-pills" role="list">
           <li>
-            <span data-pane="ja">クラウド上でも中身・ファイル名を秘匿（スマホの Cryptomator アプリとも連携）</span>
-            <span data-pane="en">Filenames &amp; contents stay private in the cloud (works with Cryptomator on mobile &amp; Mac)</span>
-            <span data-pane="zh-Hans">云端全程隐匿文件名与内容（支持手机与 Mac 版 Cryptomator 互通）</span>
-            <span data-pane="zh-Hant">雲端全程隱匿檔名與內容（支援手機與 Mac 版 Cryptomator 互通）</span>
-            <span data-pane="ko">클라우드에서도 내용과 파일명 비공개(모바일·Mac Cryptomator 앱과 연동)</span>
-            <span data-pane="es">Nombres y contenido cifrados en la nube (compatible con Cryptomator en móvil y Mac)</span>
-            <span data-pane="pt-BR">Nomes e conteúdos ocultos na nuvem (compatível com Cryptomator no celular e Mac)</span>
-            <span data-pane="fr">Noms et contenus chiffrés dans le cloud (compatible avec Cryptomator sur mobile et Mac)</span>
-            <span data-pane="de">Dateinamen &amp; Inhalte in der Cloud verborgen (kompatibel mit Cryptomator auf Mobilgerät &amp; Mac)</span>
-            <span data-pane="id">Nama &amp; isi file tetap rahasia di cloud (kompatibel dengan Cryptomator di ponsel &amp; Mac)</span>
-            <span data-pane="th">ซ่อนทั้งเนื้อหาและชื่อไฟล์บนคลาวด์ (เปิดร่วมกับแอป Cryptomator บนมือถือและ Mac ได้)</span>
-            <span data-pane="vi">Bảo mật cả tên tệp lẫn nội dung trên đám mây (dùng chung với Cryptomator trên di động &amp; Mac)</span>
+            <span data-pane="ja">専用エクスプローラーからローカル容量を食わずに直接暗号化アップロード（スマホ・Mac の Cryptomator とも互換）</span>
+            <span data-pane="en">Direct encrypted upload from the built-in Explorer without using local storage (compatible with Cryptomator on mobile &amp; Mac)</span>
+            <span data-pane="zh-Hans">通过专用资源管理器直接加密上传，不占本机空间（兼容手机与 Mac 版 Cryptomator）</span>
+            <span data-pane="zh-Hant">透過專用檔案總管直接加密上傳，不佔本機空間（相容手機與 Mac 版 Cryptomator）</span>
+            <span data-pane="ko">전용 탐색기에서 로컬 용량을 쓰지 않고 직접 암호화 업로드(모바일·Mac Cryptomator와도 호환)</span>
+            <span data-pane="es">Subida cifrada directa desde el Explorador integrado sin ocupar espacio local (compatible con Cryptomator en móvil y Mac)</span>
+            <span data-pane="pt-BR">Envio criptografado direto pelo Explorador integrado sem consumir espaço local (compatível com Cryptomator no celular e Mac)</span>
+            <span data-pane="fr">Envoi chiffré direct depuis l’Explorateur intégré sans consommer d’espace local (compatible Cryptomator sur mobile et Mac)</span>
+            <span data-pane="de">Direkter verschlüsselter Upload über den integrierten Explorer ohne lokalen Speicherverbrauch (kompatibel mit Cryptomator auf Mobilgerät &amp; Mac)</span>
+            <span data-pane="id">Unggah terenkripsi langsung dari Explorer bawaan tanpa memakan ruang lokal (kompatibel dengan Cryptomator di ponsel &amp; Mac)</span>
+            <span data-pane="th">อัปโหลดแบบเข้ารหัสโดยตรงจาก Explorer เฉพาะของแอปโดยไม่กินพื้นที่เครื่อง (ใช้ร่วมกับ Cryptomator บนมือถือและ Mac ได้)</span>
+            <span data-pane="vi">Tải lên mã hóa trực tiếp từ Explorer tích hợp mà không tốn dung lượng máy (tương thích Cryptomator trên di động &amp; Mac)</span>
           </li>
           <li>
-            <span data-pane="ja">ファイル本体を PC に残さない外付けドライブ表示（D: / Z:、Dokan 別途導入時）と、追加ドライバー不要の標準モードを選択可</span>
-            <span data-pane="en">Choose 0B local SSD external drive mount (D: / Z:, with Dokan installed separately) or driver-free Standard Mode</span>
-            <span data-pane="zh-Hans">可选文件本体不留本机的外接盘挂载（D: / Z:，另装 Dokan 时）或免额外驱动的标准模式</span>
-            <span data-pane="zh-Hant">可選檔案本體不留本機的外接磁碟掛載（D: / Z:，另裝 Dokan 時）或免額外驅動的標準模式</span>
-            <span data-pane="ko">파일 본체를 PC에 남기지 않는 외장 드라이브 마운트(D: / Z:, Dokan 별도 설치 시)와 드라이버 없는 표준 모드 선택 가능</span>
-            <span data-pane="es">Elige montaje externo con 0 B de SSD local (D: / Z:, con Dokan aparte) o Modo Estándar sin controladores</span>
-            <span data-pane="pt-BR">Escolha montagem externa com 0 B de SSD local (D: / Z:, com Dokan à parte) ou Modo Padrão sem drivers</span>
-            <span data-pane="fr">Choisissez le montage externe 0 o SSD local (D: / Z:, avec Dokan à part) ou le Mode Standard sans pilote</span>
-            <span data-pane="de">Wahl zwischen 0-Byte-SSD-Laufwerk (D: / Z:, mit separatem Dokan) und treiberfreiem Standardmodus</span>
-            <span data-pane="id">Pilih mount drive eksternal 0 B SSD lokal (D: / Z:, dengan Dokan terpisah) atau Mode Standar tanpa driver</span>
-            <span data-pane="th">เลือกได้ระหว่างไดรฟ์ภายนอกไม่กิน SSD ในเครื่อง (D: / Z: เมื่อติดตั้ง Dokan แยก) หรือโหมดมาตรฐานไร้ไดรเวอร์</span>
-            <span data-pane="vi">Tùy chọn gắn ổ ngoài 0 B SSD cục bộ (D: / Z:, khi cài riêng Dokan) hoặc Chế độ Chuẩn không cần driver</span>
+            <span data-pane="ja">追加ドライバー不要でいつものエクスプローラーに統合する「標準モード」を標準搭載（Dokan 追加導入で D: / Z: 仮想 USB マウントも選択可）</span>
+            <span data-pane="en">Includes driver-free Standard Mode integrated into File Explorer by default (optional D: / Z: Virtual USB mount with separately installed Dokan)</span>
+            <span data-pane="zh-Hans">默认内置免额外驱动的“标准模式”并集成至资源管理器（另装 Dokan 还可选用 D: / Z: 虚拟 USB 挂载）</span>
+            <span data-pane="zh-Hant">預設內建免額外驅動的「標準模式」並整合至檔案總管（另裝 Dokan 還可選用 D: / Z: 虛擬 USB 掛載）</span>
+            <span data-pane="ko">추가 드라이버 없이 파일 탐색기에 통합되는 ‘표준 모드’ 기본 탑재(Dokan 별도 설치 시 D: / Z: 가상 USB 마운트도 선택 가능)</span>
+            <span data-pane="es">Incluye por defecto el «Modo Estándar» sin controladores en el Explorador (montaje USB virtual D: / Z: opcional con Dokan aparte)</span>
+            <span data-pane="pt-BR">Inclui por padrão o “Modo Padrão” sem drivers integrado ao Explorador (montagem USB virtual D: / Z: opcional com Dokan à parte)</span>
+            <span data-pane="fr">« Mode Standard » sans pilote intégré par défaut à l’Explorateur (montage USB virtuel D: / Z: en option avec Dokan à part)</span>
+            <span data-pane="de">Treiberfreier „Standardmodus“ für die Explorer-Integration ab Werk enthalten (optionales virtuelles USB-Laufwerk D: / Z: mit separatem Dokan)</span>
+            <span data-pane="id">Dilengkapi “Mode Standar” tanpa driver yang terintegrasi ke File Explorer secara bawaan (mount USB virtual D: / Z: opsional dengan Dokan terpisah)</span>
+            <span data-pane="th">มาพร้อม “โหมดมาตรฐาน” ที่ผสานเข้ากับ File Explorer โดยไม่ต้องลงไดรเวอร์เพิ่ม (เลือกเมาท์ไดรฟ์ USB เสมือน D: / Z: ได้เมื่อติดตั้ง Dokan เพิ่ม)</span>
+            <span data-pane="vi">Tích hợp sẵn “Chế độ Chuẩn” không cần driver ngay trong File Explorer (tùy chọn gắn ổ USB ảo D: / Z: khi cài thêm Dokan)</span>
           </li>
           <li>
-            <span data-pane="ja">月額サブスクなしの買い切り — 設定・ログイン不要の無料デモですぐお試し可能</span>
+            <span data-pane="ja">月額サブスクなしの買い切り — 設定・ログイン不要の無料デモ保管庫ですぐお試し可能</span>
             <span data-pane="en">One-time purchase with no subscription — try the setup-free, login-free Demo Vault right away</span>
-            <span data-pane="zh-Hans">无月费订阅的一次性买断 — 免设置免登录的免费演示库可立即试用</span>
-            <span data-pane="zh-Hant">無月費訂閱的一次性買斷 — 免設定免登入的免費示範庫可立即試用</span>
-            <span data-pane="ko">월 구독 없는 일회성 구매 — 설정·로그인 없는 무료 데모로 바로 체험 가능</span>
-            <span data-pane="es">Pago único sin suscripción — prueba al instante la Bóveda de demostración gratuita sin registro</span>
-            <span data-pane="pt-BR">Compra única sem assinatura — teste agora o Cofre de Demonstração gratuito sem cadastro</span>
-            <span data-pane="fr">Achat unique sans abonnement — essayez tout de suite le Coffre de démonstration gratuit sans compte</span>
+            <span data-pane="zh-Hans">无月费订阅的一次性买断 — 免设置免登录的免费演示保险库可立即试用</span>
+            <span data-pane="zh-Hant">無月費訂閱的一次性買斷 — 免設定免登入的免費示範保管庫可立即試用</span>
+            <span data-pane="ko">월 구독 없는 일회성 구매 — 설정·로그인 없는 무료 데모 보관함으로 바로 체험 가능</span>
+            <span data-pane="es">Pago único sin suscripción — prueba al instante la Bóveda de demostración gratuita sin configuración ni inicio de sesión</span>
+            <span data-pane="pt-BR">Compra única sem assinatura — teste agora o Cofre de Demonstração gratuito sem configuração nem login</span>
+            <span data-pane="fr">Achat unique sans abonnement — essayez tout de suite le Coffre de démonstration gratuit sans configuration ni connexion</span>
             <span data-pane="de">Einmalkauf ohne Abo — kostenloser Demo-Tresor ohne Einrichtung und Login sofort testbar</span>
             <span data-pane="id">Sekali beli tanpa langganan — langsung coba Brankas Demo gratis tanpa setelan &amp; login</span>
             <span data-pane="th">ซื้อขาดไม่มีรายเดือน — ทดลองใช้ตู้นิรภัยตัวอย่างฟรีได้ทันทีโดยไม่ต้องตั้งค่าหรือล็อกอิน</span>
@@ -1996,17 +1996,6 @@
 
     <div data-pane="ja">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">ノート PC の空き容量を減らしたくない方に（Dokan 別途導入）</span>
-          <h3>仮想 USB ドライブ モード（D: / Z:）</h3>
-          <p>Google ドライブの保管庫を、外付け USB メモリのように D: や Z: ドライブとして直接表示。<strong>ファイル本体で PC の容量を消費せずに</strong>大容量データを扱えます（「PCへ保存…」書き出し時を除く）。</p>
-          <ul class="mount-list" role="list">
-            <li>エクスプローラーの左欄（「PC」の外側）にドライブとして常時表示</li>
-            <li>数十 GB の動画シーク再生、自炊した電子書籍（PDF / ZIP / CBZ）や写真の閲覧、普段触らない大容量バックアップ保管庫に最適</li>
-            <li>ファイルのコピー・整理、16 MiB（約 16.8 MB）以下の直接編集、16 MiB 超の新規順次ストリーミング書き込みに対応</li>
-          </ul>
-          <p class="mount-note">※ オープンソースの「Dokan」を別途導入して利用します。16 MiB 超の新規コピー（順次ストリーミング送信）には対応していますが、既存の 16 MiB 超ファイルへの部分上書き・追記や後方シークを伴う編集ソフトからの直接書き出しには非対応のため、一度 PC に保存してからコピーしてください。</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">ソフトを入れるだけですぐ使いたい方に（既定）</span>
           <h3>標準モード（エクスプローラー統合）</h3>
@@ -2018,23 +2007,23 @@
           </ul>
           <p class="mount-note">※ 「日常・編集する書類」は標準モード、「動画・自炊本・バックアップ」は仮想 USB（Z:）と保管庫を分けて併用するのがおすすめです。大量ファイルをまとめてアップロードするときは、CryptDrive 専用エクスプローラーへ直接ドラッグ＆ドロップすると一番速く安定します。</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">ノート PC の空き容量を減らしたくない方に（Dokan 別途導入）</span>
+          <h3>仮想 USB ドライブ モード（D: / Z:）</h3>
+          <p>Google ドライブの保管庫を、外付け USB メモリのように D: や Z: ドライブとして直接表示。<strong>ファイル本体で PC の容量を消費せずに</strong>大容量データを扱えます（「PCへ保存…」書き出し時を除く）。</p>
+          <ul class="mount-list" role="list">
+            <li>エクスプローラーの左欄（「PC」の外側）にドライブとして常時表示</li>
+            <li>数十 GB の動画シーク再生、自炊した電子書籍（PDF / ZIP / CBZ）や写真の閲覧、普段触らない大容量バックアップ保管庫に最適</li>
+            <li>ファイルのコピー・整理、16 MiB（約 16.8 MB）以下の直接編集、16 MiB 超の新規順次ストリーミング書き込みに対応</li>
+          </ul>
+          <p class="mount-note">※ オープンソースの「Dokan」を別途導入して利用します。16 MiB 超の新規コピー（順次ストリーミング送信）には対応していますが、既存の 16 MiB 超ファイルへの部分上書き・追記や後方シークを伴う編集ソフトからの直接書き出しには非対応のため、一度 PC に保存してからコピーしてください。</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">仮想 USB ドライブ モードと標準モードの詳しい使い分けガイドを読む →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">標準モードと仮想 USB ドライブ モードの詳しい使い分けガイドを読む →</a></p>
     </div>
 
     <div data-pane="en">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">For saving laptop SSD space (Dokan installed separately)</span>
-          <h3>Virtual USB Drive Mode (D: / Z:)</h3>
-          <p>Mount your Google Drive vault directly as a <code>D:</code> or <code>Z:</code> drive like an external USB stick—handle large files with <strong>0 bytes of local SSD file consumption</strong> (except explicit "Save to PC…" exports).</p>
-          <ul class="mount-list" role="list">
-            <li>Always visible as an external drive in File Explorer’s sidebar (outside "This PC")</li>
-            <li>Ideal for smooth seeking in multi-GB videos, scanned/digitized e-books (PDF / ZIP / CBZ) &amp; photo browsing, and rarely touched backup vaults</li>
-            <li>Supports copying/organizing files and direct editing of files &le; 16 MB</li>
-          </ul>
-          <p class="mount-note">* Requires separately installed open-source <code>Dokan</code> Library v2. Partial overwrites on files &gt; 16 MB and backward-seek direct saves (e.g., direct exports from editors) are unsupported; save large exports to PC first, then copy.</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">Ready right out of the box (Default)</span>
           <h3>Standard Mode (Explorer Integration)</h3>
@@ -2046,23 +2035,23 @@
           </ul>
           <p class="mount-note">* Recommended: use two vaults side by side—Standard Mode for everyday editable documents, and Virtual USB (<code>Z:</code>) for videos, digitized e-books &amp; backups. For bulk uploads, drag &amp; drop directly into CryptDrive’s built-in Explorer for the fastest, steadiest transfers.</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">For saving laptop SSD space (Dokan installed separately)</span>
+          <h3>Virtual USB Drive Mode (D: / Z:)</h3>
+          <p>Mount your Google Drive vault directly as a <code>D:</code> or <code>Z:</code> drive like an external USB stick—handle large files with <strong>0 bytes of local SSD file consumption</strong> (except explicit "Save to PC…" exports).</p>
+          <ul class="mount-list" role="list">
+            <li>Always visible as an external drive in File Explorer’s sidebar (outside "This PC")</li>
+            <li>Ideal for smooth seeking in multi-GB videos, scanned/digitized e-books (PDF / ZIP / CBZ) &amp; photo browsing, and rarely touched backup vaults</li>
+            <li>Supports copying/organizing files and direct editing of files &le; 16 MB</li>
+          </ul>
+          <p class="mount-note">* Requires separately installed open-source <code>Dokan</code> Library v2. Partial overwrites on files &gt; 16 MB and backward-seek direct saves (e.g., direct exports from editors) are unsupported; save large exports to PC first, then copy.</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Read the detailed guide to Virtual USB Drive Mode vs. Standard Mode →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Read the detailed guide to Standard Mode vs. Virtual USB Drive Mode →</a></p>
     </div>
 
     <div data-pane="zh-Hans">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">适合不想占用笔记本 SSD 空间的用户（另装 Dokan）</span>
-          <h3>虚拟 USB 驱动器模式（D: / Z:）</h3>
-          <p>将 Google 云端硬盘保险库像外接 U 盘一样直接显示为 <code>D:</code> 或 <code>Z:</code> 盘，<strong>文件内容不占本机 SSD 空间</strong>即可处理大文件（显式“保存到电脑…”导出除外）。</p>
-          <ul class="mount-list" role="list">
-            <li>在资源管理器左侧栏（“此电脑”之外）常驻显示为独立盘符</li>
-            <li>适合数十 GB 视频流畅拖动播放、自扫电子书（PDF / ZIP / CBZ）与照片浏览，以及平时不常改动的大容量备份保险库</li>
-            <li>支持文件复制整理，以及 16 MB 以下文件的直接编辑</li>
-          </ul>
-          <p class="mount-note">※ 需另行安装开源 <code>Dokan</code> Library v2。不支持超过 16 MB 文件的局部覆写或编辑软件的回退寻道直接导出，大文件请先保存到本机再复制进保险库。</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">安装即可直接使用（默认）</span>
           <h3>标准模式（资源管理器集成）</h3>
@@ -2074,23 +2063,23 @@
           </ul>
           <p class="mount-note">※ 推荐按用途拆分两个保险库同时使用：“日常编辑文档”用标准模式，“视频・自扫电子书・备份”用虚拟 USB（<code>Z:</code>）。批量上传大量文件时，直接拖放到 CryptDrive 专用资源管理器最快最稳。</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">适合不想占用笔记本 SSD 空间的用户（另装 Dokan）</span>
+          <h3>虚拟 USB 驱动器模式（D: / Z:）</h3>
+          <p>将 Google 云端硬盘保险库像外接 U 盘一样直接显示为 <code>D:</code> 或 <code>Z:</code> 盘，<strong>文件内容不占本机 SSD 空间</strong>即可处理大文件（显式“保存到电脑…”导出除外）。</p>
+          <ul class="mount-list" role="list">
+            <li>在资源管理器左侧栏（“此电脑”之外）常驻显示为独立盘符</li>
+            <li>适合数十 GB 视频流畅拖动播放、自扫电子书（PDF / ZIP / CBZ）与照片浏览，以及平时不常改动的大容量备份保险库</li>
+            <li>支持文件复制整理，以及 16 MB 以下文件的直接编辑</li>
+          </ul>
+          <p class="mount-note">※ 需另行安装开源 <code>Dokan</code> Library v2。不支持超过 16 MB 文件的局部覆写或编辑软件的回退寻道直接导出，大文件请先保存到本机再复制进保险库。</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">阅读虚拟 USB 驱动器模式与标准模式详细选用指南 →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">阅读标准模式与虚拟 USB 驱动器模式详细选用指南 →</a></p>
     </div>
 
     <div data-pane="zh-Hant">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">適合不想消耗筆電 SSD 空間的使用者（另裝 Dokan）</span>
-          <h3>虛擬 USB 磁碟機模式（D: / Z:）</h3>
-          <p>將 Google 雲端硬碟保管庫如外接隨身碟般直接顯示為 <code>D:</code> 或 <code>Z:</code> 槽，<strong>檔案本體不消耗本機 SSD 容量</strong>即可處理大型資料（「儲存到電腦…」明確匯出除外）。</p>
-          <ul class="mount-list" role="list">
-            <li>於檔案總管左側欄（「本機」之外）常駐顯示為獨立磁碟機</li>
-            <li>最適合數十 GB 影片順暢拖曳播放、自炊／掃描電子書（PDF / ZIP / CBZ）與照片瀏覽，以及平時不動的大容量備份保管庫</li>
-            <li>支援檔案複製整理與 16 MB 以下檔案直接編輯</li>
-          </ul>
-          <p class="mount-note">※ 需另行安裝開源 <code>Dokan</code> Library v2。不支援超過 16 MB 檔案的部分覆寫或編輯軟體回推寫入位置之直接匯出，大型輸出請先存至本機再複製。</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">安裝即可立即使用（預設）</span>
           <h3>標準模式（檔案總管整合）</h3>
@@ -2102,23 +2091,23 @@
           </ul>
           <p class="mount-note">※ 建議依用途建立兩個保管庫並用：「日常・常編輯文件」用標準模式，「影片・自炊電子書・備份」用虛擬 USB（<code>Z:</code>）。一次大量上傳時，直接拖放到 CryptDrive 專用檔案總管最快最穩定。</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">適合不想消耗筆電 SSD 空間的使用者（另裝 Dokan）</span>
+          <h3>虛擬 USB 磁碟機模式（D: / Z:）</h3>
+          <p>將 Google 雲端硬碟保管庫如外接隨身碟般直接顯示為 <code>D:</code> 或 <code>Z:</code> 槽，<strong>檔案本體不消耗本機 SSD 容量</strong>即可處理大型資料（「儲存到電腦…」明確匯出除外）。</p>
+          <ul class="mount-list" role="list">
+            <li>於檔案總管左側欄（「本機」之外）常駐顯示為獨立磁碟機</li>
+            <li>最適合數十 GB 影片順暢拖曳播放、自炊／掃描電子書（PDF / ZIP / CBZ）與照片瀏覽，以及平時不動的大容量備份保管庫</li>
+            <li>支援檔案複製整理與 16 MB 以下檔案直接編輯</li>
+          </ul>
+          <p class="mount-note">※ 需另行安裝開源 <code>Dokan</code> Library v2。不支援超過 16 MB 檔案的部分覆寫或編輯軟體回推寫入位置之直接匯出，大型輸出請先存至本機再複製。</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">閱讀虛擬 USB 磁碟機模式與標準模式詳細選用指南 →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">閱讀標準模式與虛擬 USB 磁碟機模式詳細選用指南 →</a></p>
     </div>
 
     <div data-pane="ko">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">노트북 SSD 여유 공간을 아끼고 싶은 분께(Dokan 별도 설치)</span>
-          <h3>가상 USB 드라이브 모드(D: / Z:)</h3>
-          <p>Google 드라이브 보관함을 외장 USB처럼 <code>D:</code> 또는 <code>Z:</code> 드라이브로 직접 표시합니다. <strong>파일 본체로 PC 용량을 전혀 소비하지 않고</strong> 대용량 데이터를 다룰 수 있습니다(‘PC에 저장…’ 내보내기 제외).</p>
-          <ul class="mount-list" role="list">
-            <li>파일 탐색기 왼쪽 사이드바(‘내 PC’ 바깥)에 드라이브로 상시 표시</li>
-            <li>수십 GB 동영상 시크 재생, 직접 스캔한 전자책(PDF / ZIP / CBZ)·사진 열람, 평소 건드리지 않는 대용량 백업 보관함에 최적</li>
-            <li>파일 복사·정리 및 16 MB 이하 파일의 직접 편집 지원</li>
-          </ul>
-          <p class="mount-note">※ 오픈소스 <code>Dokan</code> Library v2를 별도 설치해 사용합니다. 16 MB 초과 파일의 부분 덮어쓰기나 편집 프로그램의 역탐색 직접 내보내기는 지원하지 않으므로 PC에 먼저 저장한 뒤 복사해 주세요.</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">앱만 설치하면 바로 사용(기본값)</span>
           <h3>표준 모드(파일 탐색기 통합)</h3>
@@ -2130,23 +2119,23 @@
           </ul>
           <p class="mount-note">※ ‘일상·편집 문서’는 표준 모드, ‘동영상·스캔 전자책·백업’은 가상 USB(<code>Z:</code>)로 보관함을 나눠 병행하는 것을 추천합니다. 대량 파일을 한꺼번에 업로드할 때는 CryptDrive 전용 탐색기로 직접 드래그 앤 드롭하면 가장 빠르고 안정적입니다.</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">노트북 SSD 여유 공간을 아끼고 싶은 분께(Dokan 별도 설치)</span>
+          <h3>가상 USB 드라이브 모드(D: / Z:)</h3>
+          <p>Google 드라이브 보관함을 외장 USB처럼 <code>D:</code> 또는 <code>Z:</code> 드라이브로 직접 표시합니다. <strong>파일 본체로 PC 용량을 전혀 소비하지 않고</strong> 대용량 데이터를 다룰 수 있습니다(‘PC에 저장…’ 내보내기 제외).</p>
+          <ul class="mount-list" role="list">
+            <li>파일 탐색기 왼쪽 사이드바(‘내 PC’ 바깥)에 드라이브로 상시 표시</li>
+            <li>수십 GB 동영상 시크 재생, 직접 스캔한 전자책(PDF / ZIP / CBZ)·사진 열람, 평소 건드리지 않는 대용량 백업 보관함에 최적</li>
+            <li>파일 복사·정리 및 16 MB 이하 파일의 직접 편집 지원</li>
+          </ul>
+          <p class="mount-note">※ 오픈소스 <code>Dokan</code> Library v2를 별도 설치해 사용합니다. 16 MB 초과 파일의 부분 덮어쓰기나 편집 프로그램의 역탐색 직접 내보내기는 지원하지 않으므로 PC에 먼저 저장한 뒤 복사해 주세요.</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">가상 USB 드라이브 모드와 표준 모드 상세 비교 가이드 읽기 →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">표준 모드와 가상 USB 드라이브 모드 상세 비교 가이드 읽기 →</a></p>
     </div>
 
     <div data-pane="es">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">Para ahorrar espacio SSD en portátiles (Dokan instalado aparte)</span>
-          <h3>Modo Unidad USB Virtual (D: / Z:)</h3>
-          <p>Monta tu bóveda de Google Drive directamente como unidad <code>D:</code> o <code>Z:</code> igual que un USB externo: trabaja con grandes volúmenes con <strong>0 bytes de SSD local usados</strong> (salvo exportaciones con «Guardar en PC…»).</p>
-          <ul class="mount-list" role="list">
-            <li>Siempre visible como unidad en la barra lateral del Explorador (fuera de «Este equipo»)</li>
-            <li>Ideal para avance rápido en vídeos de varios GB, libros electrónicos escaneados (PDF / ZIP / CBZ), fotos y bóvedas de copia de seguridad poco modificadas</li>
-            <li>Compatible con copia/organización y edición directa de archivos &le; 16 MB</li>
-          </ul>
-          <p class="mount-note">* Requiere instalar aparte el software abierto <code>Dokan</code> Library v2. No admite sobrescritura parcial en archivos &gt; 16 MB ni guardado directo con retroceso de escritura; guarda primero en el PC y luego copia.</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">Listo al instante tras instalar (Predeterminado)</span>
           <h3>Modo Estándar (Integración en el Explorador)</h3>
@@ -2158,23 +2147,23 @@
           </ul>
           <p class="mount-note">* Recomendación: combina dos bóvedas —Modo Estándar para documentos diarios y USB Virtual (<code>Z:</code>) para vídeos, libros digitalizados y copias de seguridad—. Para subidas masivas, arrastra y suelta directamente en el Explorador integrado de CryptDrive.</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">Para ahorrar espacio SSD en portátiles (Dokan instalado aparte)</span>
+          <h3>Modo Unidad USB Virtual (D: / Z:)</h3>
+          <p>Monta tu bóveda de Google Drive directamente como unidad <code>D:</code> o <code>Z:</code> igual que un USB externo: trabaja con grandes volúmenes con <strong>0 bytes de SSD local usados</strong> (salvo exportaciones con «Guardar en PC…»).</p>
+          <ul class="mount-list" role="list">
+            <li>Siempre visible como unidad en la barra lateral del Explorador (fuera de «Este equipo»)</li>
+            <li>Ideal para avance rápido en vídeos de varios GB, libros electrónicos escaneados (PDF / ZIP / CBZ), fotos y bóvedas de copia de seguridad poco modificadas</li>
+            <li>Compatible con copia/organización y edición directa de archivos &le; 16 MB</li>
+          </ul>
+          <p class="mount-note">* Requiere instalar aparte el software abierto <code>Dokan</code> Library v2. No admite sobrescritura parcial en archivos &gt; 16 MB ni guardado directo con retroceso de escritura; guarda primero en el PC y luego copia.</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Leer la guía detallada para elegir entre Modo USB Virtual y Modo Estándar →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Leer la guía detallada para elegir entre Modo Estándar y Modo USB Virtual →</a></p>
     </div>
 
     <div data-pane="pt-BR">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">Para poupar espaço no SSD do notebook (Dokan instalado à parte)</span>
-          <h3>Modo Unidade USB Virtual (D: / Z:)</h3>
-          <p>Monte seu cofre do Google Drive diretamente como unidade <code>D:</code> ou <code>Z:</code> igual a um pendrive: lide com arquivos grandes usando <strong>0 bytes do SSD local</strong> (exceto exportações em “Salvar no PC…”).</p>
-          <ul class="mount-list" role="list">
-            <li>Sempre visível como unidade na barra lateral do Explorador (fora de “Este Computador”)</li>
-            <li>Ideal para avanço suave em vídeos de vários GB, leitura de e-books digitalizados (PDF / ZIP / CBZ) e fotos, além de cofres de backup raramente alterados</li>
-            <li>Suporta cópia/organização e edição direta de arquivos &le; 16 MB</li>
-          </ul>
-          <p class="mount-note">* Requer instalação separada do <code>Dokan</code> Library v2 de código aberto. Sobrescritas parciais acima de 16 MB e salvamento direto com retrocesso de escrita não são suportados; salve no PC primeiro e depois copie.</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">Pronto para usar ao instalar (Padrão)</span>
           <h3>Modo Padrão (Integração ao Explorador)</h3>
@@ -2186,23 +2175,23 @@
           </ul>
           <p class="mount-note">* Dica: separe em dois cofres — Modo Padrão para documentos do dia a dia e USB Virtual (<code>Z:</code>) para vídeos, e-books digitalizados e backups. Para envios em massa, arraste e solte diretamente no Explorador integrado do CryptDrive.</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">Para poupar espaço no SSD do notebook (Dokan instalado à parte)</span>
+          <h3>Modo Unidade USB Virtual (D: / Z:)</h3>
+          <p>Monte seu cofre do Google Drive diretamente como unidade <code>D:</code> ou <code>Z:</code> igual a um pendrive: lide com arquivos grandes usando <strong>0 bytes do SSD local</strong> (exceto exportações em “Salvar no PC…”).</p>
+          <ul class="mount-list" role="list">
+            <li>Sempre visível como unidade na barra lateral do Explorador (fora de “Este Computador”)</li>
+            <li>Ideal para avanço suave em vídeos de vários GB, leitura de e-books digitalizados (PDF / ZIP / CBZ) e fotos, além de cofres de backup raramente alterados</li>
+            <li>Suporta cópia/organização e edição direta de arquivos &le; 16 MB</li>
+          </ul>
+          <p class="mount-note">* Requer instalação separada do <code>Dokan</code> Library v2 de código aberto. Sobrescritas parciais acima de 16 MB e salvamento direto com retrocesso de escrita não são suportados; salve no PC primeiro e depois copie.</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Ler o guia detalhado: Modo Unidade USB Virtual vs. Modo Padrão →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Ler o guia detalhado: Modo Padrão vs. Modo Unidade USB Virtual →</a></p>
     </div>
 
     <div data-pane="fr">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">Pour préserver l’espace SSD d’un PC portable (Dokan installé à part)</span>
-          <h3>Mode Lecteur USB virtuel (D: / Z:)</h3>
-          <p>Montez votre coffre Google Drive directement en lecteur <code>D:</code> ou <code>Z:</code> comme une clé USB : manipulez de gros fichiers avec <strong>0 octet consommé sur le SSD local</strong> (hors exportations « Enregistrer sur le PC… »).</p>
-          <ul class="mount-list" role="list">
-            <li>Toujours visible comme lecteur dans la barre latérale de l’Explorateur (hors « Ce PC »)</li>
-            <li>Idéal pour l’avance rapide sur vidéos de plusieurs Go, la lecture d’e-books numérisés (PDF / ZIP / CBZ) et de photos, ainsi que les coffres de sauvegarde peu modifiés</li>
-            <li>Copie, organisation et édition directe des fichiers &le; 16 Mo</li>
-          </ul>
-          <p class="mount-note">* Nécessite d’installer séparément le logiciel open source <code>Dokan</code> Library v2. Les réécritures partielles &gt; 16 Mo et l’enregistrement direct à retour arrière ne sont pas pris en charge ; enregistrez d’abord sur le PC puis copiez.</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">Prêt à l’emploi dès l’installation (Par défaut)</span>
           <h3>Mode Standard (Intégration Explorateur)</h3>
@@ -2214,23 +2203,23 @@
           </ul>
           <p class="mount-note">* Conseil : utilisez deux coffres en parallèle — Mode Standard pour les documents courants et USB virtuel (<code>Z:</code>) pour les vidéos, livres numérisés et sauvegardes. Pour les envois en masse, glissez-déposez directement dans l’Explorateur intégré de CryptDrive.</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">Pour préserver l’espace SSD d’un PC portable (Dokan installé à part)</span>
+          <h3>Mode Lecteur USB virtuel (D: / Z:)</h3>
+          <p>Montez votre coffre Google Drive directement en lecteur <code>D:</code> ou <code>Z:</code> comme une clé USB : manipulez de gros fichiers avec <strong>0 octet consommé sur le SSD local</strong> (hors exportations « Enregistrer sur le PC… »).</p>
+          <ul class="mount-list" role="list">
+            <li>Toujours visible comme lecteur dans la barre latérale de l’Explorateur (hors « Ce PC »)</li>
+            <li>Idéal pour l’avance rapide sur vidéos de plusieurs Go, la lecture d’e-books numérisés (PDF / ZIP / CBZ) et de photos, ainsi que les coffres de sauvegarde peu modifiés</li>
+            <li>Copie, organisation et édition directe des fichiers &le; 16 Mo</li>
+          </ul>
+          <p class="mount-note">* Nécessite d’installer séparément le logiciel open source <code>Dokan</code> Library v2. Les réécritures partielles &gt; 16 Mo et l’enregistrement direct à retour arrière ne sont pas pris en charge ; enregistrez d’abord sur le PC puis copiez.</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Lire le guide détaillé : Mode Lecteur USB virtuel vs Mode Standard →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Lire le guide détaillé : Mode Standard vs Mode Lecteur USB virtuel →</a></p>
     </div>
 
     <div data-pane="de">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">Zum Sparen von Laptop-SSD-Speicher (Dokan separat installiert)</span>
-          <h3>Virtueller USB-Laufwerksmodus (D: / Z:)</h3>
-          <p>Bindet Ihren Google-Drive-Tresor direkt als Laufwerk <code>D:</code> oder <code>Z:</code> wie einen USB-Stick ein – große Dateien nutzen mit <strong>0 Byte lokalem SSD-Verbrauch</strong> (außer bei „Auf PC speichern…“).</p>
-          <ul class="mount-list" role="list">
-            <li>Dauerhaft als Laufwerk in der Explorer-Seitenleiste (außerhalb von „Dieser PC“) sichtbar</li>
-            <li>Ideal für flüssiges Spulen in Multi-GB-Videos, selbst gescannte E-Books (PDF / ZIP / CBZ), Fotos sowie selten geänderte Backup-Tresore</li>
-            <li>Kopieren, Sortieren und direktes Bearbeiten von Dateien &le; 16 MB</li>
-          </ul>
-          <p class="mount-note">* Erfordert die separate Installation von Open-Source-<code>Dokan</code> Library v2. Teilweises Überschreiben ab &gt; 16 MB und direktes Speichern mit Rücksprung werden nicht unterstützt; große Exporte zuerst auf dem PC speichern und dann kopieren.</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">Direkt nach Installation startklar (Standard)</span>
           <h3>Standardmodus (Explorer-Integration)</h3>
@@ -2242,23 +2231,23 @@
           </ul>
           <p class="mount-note">* Tipp: Nutzen Sie zwei Tresore parallel — Standardmodus für Alltagsdokumente und Virtuelles USB-Laufwerk (<code>Z:</code>) für Videos, gescannte E-Books &amp; Backups. Für Massen-Uploads Dateien direkt per Drag-and-Drop in den integrierten CryptDrive-Explorer ziehen.</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">Zum Sparen von Laptop-SSD-Speicher (Dokan separat installiert)</span>
+          <h3>Virtueller USB-Laufwerksmodus (D: / Z:)</h3>
+          <p>Bindet Ihren Google-Drive-Tresor direkt als Laufwerk <code>D:</code> oder <code>Z:</code> wie einen USB-Stick ein – große Dateien nutzen mit <strong>0 Byte lokalem SSD-Verbrauch</strong> (außer bei „Auf PC speichern…“).</p>
+          <ul class="mount-list" role="list">
+            <li>Dauerhaft als Laufwerk in der Explorer-Seitenleiste (außerhalb von „Dieser PC“) sichtbar</li>
+            <li>Ideal für flüssiges Spulen in Multi-GB-Videos, selbst gescannte E-Books (PDF / ZIP / CBZ), Fotos sowie selten geänderte Backup-Tresore</li>
+            <li>Kopieren, Sortieren und direktes Bearbeiten von Dateien &le; 16 MB</li>
+          </ul>
+          <p class="mount-note">* Erfordert die separate Installation von Open-Source-<code>Dokan</code> Library v2. Teilweises Überschreiben ab &gt; 16 MB und direktes Speichern mit Rücksprung werden nicht unterstützt; große Exporte zuerst auf dem PC speichern und dann kopieren.</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Ausführlichen Vergleich: Virtuelles USB-Laufwerk vs. Standardmodus lesen →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Ausführlichen Vergleich: Standardmodus vs. Virtuelles USB-Laufwerk lesen →</a></p>
     </div>
 
     <div data-pane="id">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">Untuk menghemat ruang SSD laptop (Dokan dipasang terpisah)</span>
-          <h3>Mode Drive USB Virtual (D: / Z:)</h3>
-          <p>Pasang brankas Google Drive langsung sebagai drive <code>D:</code> atau <code>Z:</code> layaknya flashdisk USB—kelola data besar dengan <strong>0 byte pemakaian SSD lokal</strong> (kecuali ekspor lewat “Simpan ke PC…”).</p>
-          <ul class="mount-list" role="list">
-            <li>Selalu tampil sebagai drive di bilah kiri File Explorer (di luar “This PC”)</li>
-            <li>Ideal untuk lompat/seek video puluhan GB, membaca e-book hasil pindai (PDF / ZIP / CBZ) &amp; foto, serta brankas cadangan yang jarang diubah</li>
-            <li>Mendukung salin/atur file dan penyuntingan langsung file &le; 16 MB</li>
-          </ul>
-          <p class="mount-note">* Memerlukan pemasangan terpisah <code>Dokan</code> Library v2 sumber terbuka. Penimpaan parsial file &gt; 16 MB dan penyimpanan langsung mundur tidak didukung; simpan ekspor besar ke PC dulu lalu salin.</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">Langsung siap pakai tanpa setelan tambahan (Bawaan)</span>
           <h3>Mode Standar (Integrasi Explorer)</h3>
@@ -2270,23 +2259,23 @@
           </ul>
           <p class="mount-note">* Rekomendasi: pisahkan 2 brankas—Mode Standar untuk dokumen harian, dan USB Virtual (<code>Z:</code>) untuk video, e-book hasil pindai &amp; cadangan. Untuk unggah massal, seret &amp; lepas langsung ke CryptDrive Explorer bawaan agar paling cepat dan stabil.</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">Untuk menghemat ruang SSD laptop (Dokan dipasang terpisah)</span>
+          <h3>Mode Drive USB Virtual (D: / Z:)</h3>
+          <p>Pasang brankas Google Drive langsung sebagai drive <code>D:</code> atau <code>Z:</code> layaknya flashdisk USB—kelola data besar dengan <strong>0 byte pemakaian SSD lokal</strong> (kecuali ekspor lewat “Simpan ke PC…”).</p>
+          <ul class="mount-list" role="list">
+            <li>Selalu tampil sebagai drive di bilah kiri File Explorer (di luar “This PC”)</li>
+            <li>Ideal untuk lompat/seek video puluhan GB, membaca e-book hasil pindai (PDF / ZIP / CBZ) &amp; foto, serta brankas cadangan yang jarang diubah</li>
+            <li>Mendukung salin/atur file dan penyuntingan langsung file &le; 16 MB</li>
+          </ul>
+          <p class="mount-note">* Memerlukan pemasangan terpisah <code>Dokan</code> Library v2 sumber terbuka. Penimpaan parsial file &gt; 16 MB dan penyimpanan langsung mundur tidak didukung; simpan ekspor besar ke PC dulu lalu salin.</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Baca panduan lengkap memilih Mode Drive USB Virtual vs. Mode Standar →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Baca panduan lengkap memilih Mode Standar vs. Mode Drive USB Virtual →</a></p>
     </div>
 
     <div data-pane="th">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">สำหรับผู้ที่ไม่อยากกินพื้นที่ SSD ของโน้ตบุ๊ก (ติดตั้ง Dokan แยก)</span>
-          <h3>โหมดไดรฟ์ USB เสมือน (D: / Z:)</h3>
-          <p>เมาท์ตู้นิรภัย Google Drive เป็นไดรฟ์ <code>D:</code> หรือ <code>Z:</code> โดยตรงเหมือนแฟลชไดรฟ์ ใช้งานไฟล์ขนาดใหญ่โดย<strong>ไม่กินพื้นที่ SSD ในเครื่องเลย (0 ไบต์)</strong> (ยกเว้นเมื่อส่งออกผ่าน “บันทึกลงพีซี…”)</p>
-          <ul class="mount-list" role="list">
-            <li>แสดงเป็นไดรฟ์ถาวรที่แถบด้านซ้ายของ File Explorer (ภายนอก “This PC”)</li>
-            <li>เหมาะที่สุดสำหรับกรอเล่นวิดีโอหลายสิบ GB เปิดอ่านอีบุ๊กสแกนเอง (PDF / ZIP / CBZ) และรูปถ่าย รวมถึงคลังสำรองขนาดใหญ่ที่ไม่ค่อยแก้ไข</li>
-            <li>รองรับการคัดลอก จัดระเบียบ และแก้ไขไฟล์ขนาดไม่เกิน 16 MB โดยตรง</li>
-          </ul>
-          <p class="mount-note">* ต้องติดตั้งโอเพ่นซอร์ส <code>Dokan</code> Library v2 แยกต่างหาก ไม่รองรับการเขียนทับบางส่วนสำหรับไฟล์เกิน 16 MB หรือการบันทึกตรงแบบย้อนตำแหน่งจากโปรแกรมตัดต่อ กรุณาบันทึกลงพีซีก่อนแล้วจึงคัดลอก</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">ติดตั้งแอปแล้วใช้งานได้ทันที (ค่าเริ่มต้น)</span>
           <h3>โหมดมาตรฐาน (ผสาน File Explorer)</h3>
@@ -2298,23 +2287,23 @@
           </ul>
           <p class="mount-note">* แนะนำให้แยกใช้ 2 ตู้นิรภัยควบคู่กัน: โหมดมาตรฐานสำหรับเอกสารงานประจำ และไดรฟ์ USB เสมือน (<code>Z:</code>) สำหรับวิดีโอ อีบุ๊กสแกน และไฟล์สำรอง สำหรับการอัปโหลดจำนวนมาก ให้ลากวางลงใน CryptDrive Explorer โดยตรงจะเร็วและเสถียรที่สุด</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">สำหรับผู้ที่ไม่อยากกินพื้นที่ SSD ของโน้ตบุ๊ก (ติดตั้ง Dokan แยก)</span>
+          <h3>โหมดไดรฟ์ USB เสมือน (D: / Z:)</h3>
+          <p>เมาท์ตู้นิรภัย Google Drive เป็นไดรฟ์ <code>D:</code> หรือ <code>Z:</code> โดยตรงเหมือนแฟลชไดรฟ์ ใช้งานไฟล์ขนาดใหญ่โดย<strong>ไม่กินพื้นที่ SSD ในเครื่องเลย (0 ไบต์)</strong> (ยกเว้นเมื่อส่งออกผ่าน “บันทึกลงพีซี…”)</p>
+          <ul class="mount-list" role="list">
+            <li>แสดงเป็นไดรฟ์ถาวรที่แถบด้านซ้ายของ File Explorer (ภายนอก “This PC”)</li>
+            <li>เหมาะที่สุดสำหรับกรอเล่นวิดีโอหลายสิบ GB เปิดอ่านอีบุ๊กสแกนเอง (PDF / ZIP / CBZ) และรูปถ่าย รวมถึงคลังสำรองขนาดใหญ่ที่ไม่ค่อยแก้ไข</li>
+            <li>รองรับการคัดลอก จัดระเบียบ และแก้ไขไฟล์ขนาดไม่เกิน 16 MB โดยตรง</li>
+          </ul>
+          <p class="mount-note">* ต้องติดตั้งโอเพ่นซอร์ส <code>Dokan</code> Library v2 แยกต่างหาก ไม่รองรับการเขียนทับบางส่วนสำหรับไฟล์เกิน 16 MB หรือการบันทึกตรงแบบย้อนตำแหน่งจากโปรแกรมตัดต่อ กรุณาบันทึกลงพีซีก่อนแล้วจึงคัดลอก</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">อ่านคู่มือเปรียบเทียบโหมดไดรฟ์ USB เสมือนและโหมดมาตรฐานอย่างละเอียด →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">อ่านคู่มือเปรียบเทียบโหมดมาตรฐานและโหมดไดรฟ์ USB เสมือนอย่างละเอียด →</a></p>
     </div>
 
     <div data-pane="vi">
       <div class="mount-grid">
-        <article class="mount-card mount-card--usb">
-          <span class="mount-badge">Dành cho người muốn tiết kiệm SSD laptop (cài riêng Dokan)</span>
-          <h3>Chế độ Ổ USB Ảo (D: / Z:)</h3>
-          <p>Gắn kho Google Drive trực tiếp thành ổ <code>D:</code> hoặc <code>Z:</code> như USB ngoài—xử lý dữ liệu lớn với <strong>0 byte SSD cục bộ tiêu thụ</strong> (trừ khi xuất bằng “Lưu vào PC…”).</p>
-          <ul class="mount-list" role="list">
-            <li>Luôn hiển thị như ổ đĩa ở thanh bên trái File Explorer (bên ngoài “This PC”)</li>
-            <li>Lý tưởng cho tua mượt video hàng chục GB, đọc sách điện tử tự scan (PDF / ZIP / CBZ) &amp; duyệt ảnh, cùng các kho sao lưu lớn ít chỉnh sửa</li>
-            <li>Hỗ trợ sao chép, sắp xếp và chỉnh sửa trực tiếp tệp &le; 16 MB</li>
-          </ul>
-          <p class="mount-note">* Cần cài riêng thư viện mã nguồn mở <code>Dokan</code> Library v2. Không hỗ trợ ghi đè một phần tệp &gt; 16 MB hay lưu trực tiếp có tua ngược vị trí ghi; hãy lưu tệp xuất lớn ra PC trước rồi sao chép vào kho.</p>
-        </article>
         <article class="mount-card">
           <span class="mount-badge">Cài ứng dụng là dùng ngay (Mặc định)</span>
           <h3>Chế độ Chuẩn (Tích hợp Explorer)</h3>
@@ -2326,8 +2315,19 @@
           </ul>
           <p class="mount-note">* Khuyến nghị tách dùng song song 2 kho: Chế độ Chuẩn cho tài liệu hằng ngày, và Ổ USB Ảo (<code>Z:</code>) cho video, sách scan &amp; sao lưu. Khi tải lên hàng loạt, kéo thả trực tiếp vào CryptDrive Explorer tích hợp sẽ nhanh và ổn định nhất.</p>
         </article>
+        <article class="mount-card mount-card--usb">
+          <span class="mount-badge">Dành cho người muốn tiết kiệm SSD laptop (cài riêng Dokan)</span>
+          <h3>Chế độ Ổ USB Ảo (D: / Z:)</h3>
+          <p>Gắn kho Google Drive trực tiếp thành ổ <code>D:</code> hoặc <code>Z:</code> như USB ngoài—xử lý dữ liệu lớn với <strong>0 byte SSD cục bộ tiêu thụ</strong> (trừ khi xuất bằng “Lưu vào PC…”).</p>
+          <ul class="mount-list" role="list">
+            <li>Luôn hiển thị như ổ đĩa ở thanh bên trái File Explorer (bên ngoài “This PC”)</li>
+            <li>Lý tưởng cho tua mượt video hàng chục GB, đọc sách điện tử tự scan (PDF / ZIP / CBZ) &amp; duyệt ảnh, cùng các kho sao lưu lớn ít chỉnh sửa</li>
+            <li>Hỗ trợ sao chép, sắp xếp và chỉnh sửa trực tiếp tệp &le; 16 MB</li>
+          </ul>
+          <p class="mount-note">* Cần cài riêng thư viện mã nguồn mở <code>Dokan</code> Library v2. Không hỗ trợ ghi đè một phần tệp &gt; 16 MB hay lưu trực tiếp có tua ngược vị trí ghi; hãy lưu tệp xuất lớn ra PC trước rồi sao chép vào kho.</p>
+        </article>
       </div>
-      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Đọc hướng dẫn chi tiết cách chọn giữa Chế độ Ổ USB Ảo và Chế độ Chuẩn →</a></p>
+      <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Đọc hướng dẫn chi tiết cách chọn giữa Chế độ Chuẩn và Chế độ Ổ USB Ảo →</a></p>
     </div>
   </section>
 
@@ -5601,32 +5601,32 @@
   var THEME_KEY = 'cryptdrive-theme-mode';
   var LANG_KEY = 'cryptdrive-lang';
   var TITLES = {
-    ja: 'CryptDrive｜Google ドライブを自分だけの「暗号化ドライブ（D: / Z:）」に（Cryptomator 互換・買い切り）',
-    en: 'CryptDrive | Turn Google Drive into Your Own Encrypted Drive (D: / Z:) — Cryptomator-Compatible, One-Time Purchase',
-    'zh-Hans': 'CryptDrive｜把 Google 云端硬盘变成专属「加密驱动器（D: / Z:）」（兼容 Cryptomator・买断制）',
-    'zh-Hant': 'CryptDrive｜把 Google 雲端硬碟變成專屬「加密磁碟機（D: / Z:）」（相容 Cryptomator・買斷制）',
-    ko: 'CryptDrive | Google 드라이브를 나만의 암호화 드라이브(D: / Z:)로 — Cryptomator 호환・1회 구매',
-    es: 'CryptDrive | Convierte Google Drive en tu propia unidad cifrada (D: / Z:) — Cryptomator, pago único',
-    'pt-BR': 'CryptDrive | Transforme o Google Drive em sua unidade criptografada (D: / Z:) — Cryptomator, compra única',
-    fr: 'CryptDrive | Transformez Google Drive en lecteur chiffré (D: / Z:) — Compatible Cryptomator, achat unique',
-    de: 'CryptDrive | Google Drive als eigenes verschlüsseltes Laufwerk (D: / Z:) — Cryptomator, Einmalkauf',
-    id: 'CryptDrive | Ubah Google Drive Menjadi Drive Terenkripsi Pribadi (D: / Z:) — Cryptomator, Sekali Beli',
-    th: 'CryptDrive | เปลี่ยน Google Drive เป็นไดรฟ์เข้ารหัสส่วนตัว (D: / Z:) — รองรับ Cryptomator ซื้อขาด',
-    vi: 'CryptDrive | Biến Google Drive thành ổ đĩa mã hóa riêng (D: / Z:) — Tương thích Cryptomator, mua một lần'
+    ja: 'CryptDrive｜ファイルを暗号化して Google ドライブへ直接アップロード・バックアップ（Cryptomator 互換・買い切り）',
+    en: 'CryptDrive | Encrypt & Directly Upload Files to Google Drive — Cryptomator-Compatible, One-Time Purchase',
+    'zh-Hans': 'CryptDrive｜加密文件并直接上传备份至 Google 云端硬盘（兼容 Cryptomator・买断制）',
+    'zh-Hant': 'CryptDrive｜加密檔案並直接上傳備份至 Google 雲端硬碟（相容 Cryptomator・買斷制）',
+    ko: 'CryptDrive | 파일을 암호화해 Google 드라이브로 직접 업로드・백업 — Cryptomator 호환・1회 구매',
+    es: 'CryptDrive | Cifra y sube archivos directamente a Google Drive — Compatible con Cryptomator, pago único',
+    'pt-BR': 'CryptDrive | Criptografe e envie arquivos direto ao Google Drive — Compatível com Cryptomator, compra única',
+    fr: 'CryptDrive | Chiffrez et envoyez vos fichiers directement sur Google Drive — Compatible Cryptomator, achat unique',
+    de: 'CryptDrive | Dateien verschlüsseln & direkt zu Google Drive hochladen — Cryptomator-kompatibel, Einmalkauf',
+    id: 'CryptDrive | Enkripsi & Unggah Langsung File ke Google Drive — Kompatibel Cryptomator, Sekali Beli',
+    th: 'CryptDrive | เข้ารหัสและอัปโหลดไฟล์ตรงสู่ Google Drive — รองรับ Cryptomator ซื้อขาด',
+    vi: 'CryptDrive | Mã hóa & Tải thẳng tệp lên Google Drive — Tương thích Cryptomator, mua một lần'
   };
   var DESCRIPTIONS = {
-    ja: '余っている Google ドライブを自分だけの「暗号化ドライブ」として使える Windows 11（64bit）向け買い切りアプリ（Cryptomator Vault Format 8 互換）。オープンソースの「Dokan」別途導入でファイル本体のローカル SSD 消費 0 バイト（管理データ等を除く）で外付け D: / Z: ドライブ化、または追加ドライバー不要の標準モードを保管庫ごとに選択可能。設定不要の無料デモ保管庫付き。',
-    en: 'Turn Google Drive into your own encrypted drive on Windows 11 (64-bit). Choose per vault between 0-byte local SSD Virtual USB Drive mode (D: / Z: via separately installed open-source Dokan; excl. management data) or driver-free Standard mode. AES-256 & Cryptomator Format 8 compatible, with a free setup-free Demo Vault.',
-    'zh-Hans': '将 Google 云端硬盘变成专属加密驱动器的 Windows 11（64 位）一次性买断应用（兼容 Cryptomator Vault Format 8）。每个保险库均可选择另行安装开源 Dokan 的 0 字节本机 SSD 虚拟 USB 驱动器（D: / Z:，不含管理数据）模式，或免额外驱动的标准模式。附免设置免费演示保险库。',
-    'zh-Hant': '將 Google 雲端硬碟化為專屬加密磁碟機的 Windows 11（64 位元）一次買斷應用程式（相容 Cryptomator Vault Format 8）。每個保管庫皆可選擇另行安裝開源 Dokan 的 0 位元組本機 SSD 虛擬 USB 磁碟機（D: / Z:，不含管理資料）模式，或免額外驅動的標準模式。附免設定免費示範保管庫。',
-    ko: '남는 Google 드라이브를 나만의 암호화 드라이브로 사용하는 Windows 11(64비트) 일회성 구매 앱(Cryptomator Vault Format 8 호환). 보관함마다 오픈소스 Dokan 별도 설치 시 로컬 SSD 0바이트(관리 데이터 제외) 가상 USB 드라이브(D: / Z:) 모드 또는 드라이버 없는 표준 모드를 선택할 수 있습니다. 설정 없는 무료 데모 보관함 제공.',
-    es: 'Convierte Google Drive en tu propia unidad cifrada en Windows 11 (64 bits). Elige por bóveda entre el Modo Unidad USB Virtual con 0 bytes de SSD local (D: / Z: con Dokan de código abierto aparte; excl. datos de gestión) o el Modo Estándar sin controladores. Compatible con AES-256 y Cryptomator Format 8, con Bóveda de demostración gratuita.',
-    'pt-BR': 'Transforme o Google Drive em sua própria unidade criptografada no Windows 11 (64 bits). Escolha por cofre entre o Modo Unidade USB Virtual com 0 bytes no SSD local (D: / Z: via Dokan open-source instalado à parte; exceto dados de gestão) ou o Modo Padrão sem drivers. Compatível com AES-256 e Cryptomator Format 8, com Cofre de Demonstração gratuito.',
-    fr: 'Transformez Google Drive en votre propre lecteur chiffré sous Windows 11 (64 bits). Choisissez par coffre le Mode Lecteur USB virtuel à 0 octet sur SSD local (D: / Z: via Dokan open source installé séparément ; hors données de gestion) ou le Mode Standard sans pilote. Compatible AES-256 et Cryptomator Format 8, avec Coffre de démonstration gratuit.',
-    de: 'Machen Sie Google Drive unter Windows 11 (64-Bit) zu Ihrem eigenen verschlüsselten Laufwerk. Wählen Sie pro Tresor zwischen Virtuellem USB-Laufwerk mit 0 Byte SSD-Verbrauch (D: / Z: mit separatem Open-Source-Dokan; ohne Verwaltungsdaten) und treiberfreiem Standardmodus. Kompatibel mit AES-256 und Cryptomator Format 8, inkl. kostenlosem Demo-Tresor.',
-    id: 'Ubah Google Drive menjadi drive terenkripsi pribadi Anda di Windows 11 (64-bit). Pilih per brankas antara Mode Drive USB Virtual 0 byte SSD lokal (D: / Z: melalui Dokan sumber terbuka terpisah; di luar data pengelolaan) atau Mode Standar tanpa driver. Kompatibel AES-256 & Cryptomator Format 8, dilengkapi Brankas Demo gratis.',
-    th: 'เปลี่ยน Google Drive เป็นไดรฟ์เข้ารหัสส่วนตัวบน Windows 11 (64 บิต) แบบซื้อขาด เลือกได้ทีละตู้นิรภัยระหว่างโหมดไดรฟ์ USB เสมือนที่ใช้พื้นที่ SSD 0 ไบต์ (D: / Z: เมื่อติดตั้ง Dokan โอเพ่นซอร์สแยก ไม่รวมข้อมูลจัดการ) หรือโหมดมาตรฐานไม่ต้องลงไดรเวอร์ รองรับ AES-256 และ Cryptomator Format 8 พร้อมตู้นิรภัยตัวอย่างฟรี',
-    vi: 'Biến Google Drive thành ổ đĩa mã hóa riêng trên Windows 11 (64-bit) với bản quyền mua một lần. Chọn cho từng kho giữa Chế độ Ổ USB Ảo tốn 0 byte SSD cục bộ (D: / Z: với Dokan mã nguồn mở cài riêng; trừ dữ liệu quản lý) hoặc Chế độ Chuẩn không cần driver. Tương thích AES-256 & Cryptomator Format 8, kèm Kho Demo miễn phí.'
+    ja: 'ファイルを丸ごと暗号化して Google ドライブへ直接アップロード・バックアップできる Windows 11（64bit）向け買い切りアプリ（Cryptomator Vault Format 8 互換）。専用エクスプローラーからローカル SSD 容量を消費せず直接転送でき（管理データ等を除く）、追加ドライバー不要の標準モードを標準搭載。Dokan 追加導入で仮想 USB ドライブ モード（D: / Z:）にも対応。設定不要の無料デモ保管庫付き。',
+    en: 'Encrypt and directly upload or back up files to Google Drive on Windows 11 (64-bit) with zero local SSD copy via the built-in Explorer (excl. management data). Includes driver-free Standard Mode by default, plus optional Virtual USB Drive Mode (D: / Z:) via separately installed open-source Dokan. Cryptomator Format 8 (AES-256) compatible, one-time purchase, with a free setup-free Demo Vault.',
+    'zh-Hans': '面向 Windows 11（64 位）的一次性买断应用（兼容 Cryptomator Vault Format 8），可将文件全程加密并直接上传、备份至 Google 云端硬盘。通过专用资源管理器直接传输且不占本机 SSD 空间（不含管理数据），默认搭载免额外驱动的标准模式，另装开源 Dokan 后亦支持虚拟 USB 驱动器模式（D: / Z:）。附免设置免费演示保险库。',
+    'zh-Hant': '專為 Windows 11（64 位元）打造的一次買斷應用程式（相容 Cryptomator Vault Format 8），可將檔案全程加密並直接上傳、備份至 Google 雲端硬碟。透過專用檔案總管直接傳輸且不消耗本機 SSD 容量（不含管理資料），預設內建免額外驅動的標準模式，另裝開源 Dokan 後亦支援虛擬 USB 磁碟機模式（D: / Z:）。附免設定免費示範保管庫。',
+    ko: '파일을 통째로 암호화해 Google 드라이브로 직접 업로드·백업하는 Windows 11(64비트) 일회성 구매 앱(Cryptomator Vault Format 8 호환). 전용 탐색기에서 로컬 SSD 용량을 소비하지 않고 직접 전송할 수 있으며(관리 데이터 제외), 추가 드라이버가 필요 없는 표준 모드를 기본 탑재했습니다. 오픈소스 Dokan을 별도 설치하면 가상 USB 드라이브 모드(D: / Z:)도 지원합니다. 설정 없는 무료 데모 보관함 제공.',
+    es: 'Aplicación de pago único para Windows 11 (64 bits) compatible con Cryptomator Vault Format 8 para cifrar y subir o respaldar archivos directamente en Google Drive. Transfiere sin consumir espacio SSD local desde el Explorador integrado (excl. datos de gestión), incluye Modo Estándar sin controladores de serie y admite Modo Unidad USB Virtual (D: / Z:) al instalar Dokan aparte. Con Bóveda de demostración gratuita.',
+    'pt-BR': 'Aplicativo de compra única para Windows 11 (64 bits) compatível com Cryptomator Vault Format 8 para criptografar e enviar ou fazer backup de arquivos diretamente no Google Drive. Transfira pelo Explorador integrado sem consumir espaço do SSD local (exceto dados de gestão), com Modo Padrão sem drivers incluído de fábrica e Modo Unidade USB Virtual (D: / Z:) opcional via Dokan. Inclui Cofre de Demonstração gratuito.',
+    fr: 'Application Windows 11 (64 bits) à achat unique (compatible Cryptomator Vault Format 8) pour chiffrer et envoyer ou sauvegarder vos fichiers directement sur Google Drive. Transfert direct depuis l’Explorateur intégré sans consommer le SSD local (hors données de gestion), Mode Standard sans pilote inclus par défaut et Mode Lecteur USB virtuel (D: / Z:) en option via Dokan. Coffre de démonstration gratuit inclus.',
+    de: 'Einmalkauf-App für Windows 11 (64-Bit, kompatibel mit Cryptomator Vault Format 8), um Dateien verschlüsselt direkt zu Google Drive hochzuladen und zu sichern. Direkte Übertragung über den integrierten Explorer ohne lokalen SSD-Verbrauch (ohne Verwaltungsdaten), treiberfreier Standardmodus ab Werk enthalten und optionaler Virtueller USB-Laufwerksmodus (D: / Z:) mit separat installiertem Dokan. Inkl. kostenlosem Demo-Tresor.',
+    id: 'Aplikasi sekali beli untuk Windows 11 (64-bit) kompatibel Cryptomator Vault Format 8 guna mengenkripsi dan mengunggah atau mencadangkan file langsung ke Google Drive. Transfer langsung dari Explorer bawaan tanpa memakan ruang SSD lokal (di luar data pengelolaan), dilengkapi Mode Standar tanpa driver secara bawaan, serta mendukung Mode Drive USB Virtual (D: / Z:) dengan Dokan terpisah. Termasuk Brankas Demo gratis.',
+    th: 'แอปซื้อขาดสำหรับ Windows 11 (64 บิต) ที่รองรับ Cryptomator Vault Format 8 เพื่อเข้ารหัสและอัปโหลดหรือสำรองไฟล์ตรงสู่ Google Drive ส่งข้อมูลโดยตรงจาก Explorer เฉพาะของแอปโดยไม่กินพื้นที่ SSD ในเครื่อง (ไม่รวมข้อมูลจัดการ) มาพร้อมโหมดมาตรฐานที่ไม่ต้องลงไดรเวอร์ และรองรับโหมดไดรฟ์ USB เสมือน (D: / Z:) เมื่อติดตั้ง Dokan เพิ่ม พร้อมตู้นิรภัยตัวอย่างฟรีไม่ต้องตั้งค่า',
+    vi: 'Ứng dụng mua một lần cho Windows 11 (64-bit) tương thích Cryptomator Vault Format 8 giúp mã hóa và tải thẳng hoặc sao lưu tệp lên Google Drive. Truyền trực tiếp từ Explorer tích hợp mà không tốn dung lượng SSD cục bộ (trừ dữ liệu quản lý), tích hợp sẵn Chế độ Chuẩn không cần driver và hỗ trợ thêm Chế độ Ổ USB Ảo (D: / Z:) khi cài riêng Dokan. Kèm Kho Demo miễn phí không cần thiết lập.'
   };
   var UI = {
     ja: {
