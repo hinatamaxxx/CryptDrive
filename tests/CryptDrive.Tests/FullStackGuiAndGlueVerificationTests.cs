@@ -811,13 +811,6 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
     [Fact]
     public async Task OutOfProcess_CryptDriveExe_isolated_sandbox_spawns_real_HWND_without_registry_pollution_and_quits_cleanly()
     {
-        // Sweep any stale cryptdrive-oop-smoke-* folders left by an aborted earlier run (C-11).
-        foreach (var stale in Directory.EnumerateDirectories(Path.GetTempPath(), "cryptdrive-oop-smoke-*"))
-        {
-            try { Directory.Delete(stale, recursive: true); }
-            catch (Exception) { }
-        }
-
         var exePath = ResolveCryptDriveExePath();
         Assert.True(File.Exists(exePath), $"Built non-Store CryptDrive.exe not found at '{exePath}'.");
 

@@ -2366,11 +2366,18 @@ public sealed class CloudFilesProvider : IDisposable
                     return false;
                 }
             }
-            else
+            else if (ancestor is { RemoteId.Length: > 0 })
             {
                 var remote = await _vault.CurrentFileAsync(relative, _shutdown.Token);
-                if (remote is { IsDirectory: false })
+                if (remote is not null)
                 {
+                    if (remote.IsDirectory)
+                    {
+                        Console.Error.WriteLine($"Not deleted in the vault (remote item is now a directory; reconciling): {AppLog.Redacted(relative)}");
+                        _failedDirectories[ParentOf(relative)] = 0;
+                        _ = Track(ReconcileSoonAsync(ParentOf(relative)));
+                        return false;
+                    }
                     if (remote.Revision is { Length: > 0 })
                     {
                         Console.Error.WriteLine($"Not deleted in the vault (no recorded revision baseline for existing remote file; reconciling): {AppLog.Redacted(relative)}");
@@ -2378,8 +2385,23 @@ public sealed class CloudFilesProvider : IDisposable
                         _ = Track(ReconcileSoonAsync(ParentOf(relative)));
                         return false;
                     }
+                    if (string.IsNullOrEmpty(remote.ObjectId)
+                        || !string.Equals(remote.ObjectId, ancestor.RemoteId, StringComparison.Ordinal))
+                    {
+                        Console.Error.WriteLine($"Not deleted in the vault (no verified object identity baseline for existing remote file; reconciling): {AppLog.Redacted(relative)}");
+                        _failedDirectories[ParentOf(relative)] = 0;
+                        _ = Track(ReconcileSoonAsync(ParentOf(relative)));
+                        return false;
+                    }
                     await _vault.DeleteAsync(relative, _shutdown.Token);
                 }
+            }
+            else
+            {
+                Console.Error.WriteLine($"Not deleted in the vault (no recorded sync baseline for remote item; reconciling): {AppLog.Redacted(relative)}");
+                _failedDirectories[ParentOf(relative)] = 0;
+                _ = Track(ReconcileSoonAsync(ParentOf(relative)));
+                return false;
             }
         }
         else
@@ -2440,8 +2462,16 @@ public sealed class CloudFilesProvider : IDisposable
     /// Runs after Windows completes NOTIFY_RENAME_COMPLETION: when an item moved out of <see cref="_root"/> is no longer
     /// present at the source path (proving Windows hydrated and completed the move), removes the source item from the vault.
     /// </summary>
-    private async Task<bool> HasUnseenRemoteChildrenAsync(string directoryRelative, CancellationToken ct)
+    private async Task<bool> TryDeleteMovedOutDirectoryAsync(string directoryRelative, CancellationToken ct)
     {
+        if (!SyncState.TryGetKnownBaseline(directoryRelative, out _))
+            return false;
+        if (await _vault.CurrentFileAsync(directoryRelative, ct).ConfigureAwait(false) is { IsDirectory: false })
+            return false;
+
+        var directories = new List<string> { directoryRelative };
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { directoryRelative };
+        var verifiedFiles = new List<(string Path, SyncBaseline Baseline)>();
         var pending = new Queue<string>();
         pending.Enqueue(directoryRelative);
         while (pending.Count > 0)
@@ -2453,21 +2483,74 @@ public sealed class CloudFilesProvider : IDisposable
                 if (child.IsDirectory)
                 {
                     if (!_knownDirectories.ContainsKey(child.Path))
-                        return true;
-                    pending.Enqueue(child.Path);
+                        return false;
+                    if (visited.Add(child.Path))
+                    {
+                        directories.Add(child.Path);
+                        pending.Enqueue(child.Path);
+                    }
                 }
                 else
                 {
                     if (!SyncState.TryGetKnownBaseline(child.Path, out var baseline) || baseline is null)
-                        return true;
-                    if (baseline.RemoteRevision is { Length: > 0 } knownRev
-                        && child.Revision is { Length: > 0 } liveRev
-                        && !string.Equals(knownRev, liveRev, StringComparison.Ordinal))
-                        return true;
+                        return false;
+                    if (baseline.RemoteRevision is { Length: > 0 } knownRev)
+                    {
+                        if (child.Revision is { Length: > 0 } liveRev
+                            && !string.Equals(knownRev, liveRev, StringComparison.Ordinal))
+                            return false;
+                    }
+                    else if (baseline.RemoteId is { Length: > 0 } knownId)
+                    {
+                        if (child.Revision is { Length: > 0 })
+                            return false;
+                        if (string.IsNullOrEmpty(child.ObjectId)
+                            || !string.Equals(knownId, child.ObjectId, StringComparison.Ordinal))
+                            return false;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                    verifiedFiles.Add((child.Path, baseline));
                 }
             }
         }
-        return false;
+
+        foreach (var (filePath, baseline) in verifiedFiles)
+        {
+            if (baseline.RemoteRevision is { Length: > 0 } expectedRev)
+            {
+                if (!await _vault.DeleteVersionAsync(filePath, expectedRev, ct).ConfigureAwait(false))
+                    return false;
+            }
+            else
+            {
+                var remote = await _vault.CurrentFileAsync(filePath, ct).ConfigureAwait(false);
+                if (remote is not null)
+                {
+                    if (remote.IsDirectory
+                        || remote.Revision is { Length: > 0 }
+                        || string.IsNullOrEmpty(remote.ObjectId)
+                        || !string.Equals(remote.ObjectId, baseline.RemoteId, StringComparison.Ordinal))
+                        return false;
+                    await _vault.DeleteAsync(filePath, ct).ConfigureAwait(false);
+                }
+            }
+            SyncState.ForgetBaselines(filePath);
+            ClearFileState(filePath);
+        }
+
+        for (var i = directories.Count - 1; i >= 0; i--)
+        {
+            var dirPath = directories[i];
+            if (!await _vault.DeleteDirectoryFromSyncRootAsync(dirPath, ct).ConfigureAwait(false))
+                return false;
+            SyncState.ForgetBaselines(dirPath);
+            ClearFileState(dirPath);
+        }
+
+        return true;
     }
 
     internal async Task CompleteOutOfRootRenameAsync(string sourceNormalizedOrFullPath, string targetNormalizedOrFullPath, bool isDirectory)
@@ -2488,18 +2571,19 @@ public sealed class CloudFilesProvider : IDisposable
             if (sourceRelative.Length == 0) return;
             if (isDirectory)
             {
-                if (await HasUnseenRemoteChildrenAsync(sourceRelative, _shutdown.Token))
+                if (await TryDeleteMovedOutDirectoryAsync(sourceRelative, _shutdown.Token))
                 {
-                    Console.Error.WriteLine($"Not deleted in the vault on folder move-out (unseen remote children exist; reconciling): {AppLog.Redacted(sourceRelative)}");
+                    SyncState.ForgetBaselines(sourceRelative);
+                    ClearFileState(sourceRelative);
+                    Activity?.AddDeleted(VaultId, sourceRelative, true);
+                }
+                else
+                {
+                    Console.Error.WriteLine($"Not deleted in the vault on folder move-out (unseen or changed remote children, or type change; reconciling): {AppLog.Redacted(sourceRelative)}");
                     _failedDirectories[ParentOf(sourceRelative)] = 0;
                     _failedDirectories[sourceRelative] = 0;
                     _ = Track(ReconcileSoonAsync(ParentOf(sourceRelative)));
-                    return;
                 }
-                await _vault.DeleteAsync(sourceRelative, _shutdown.Token);
-                SyncState.ForgetBaselines(sourceRelative);
-                ClearFileState(sourceRelative);
-                Activity?.AddDeleted(VaultId, sourceRelative, true);
             }
             else if (await DeleteFromVaultAsync(sourceRelative, isDirectory: false))
             {
@@ -2851,7 +2935,23 @@ public sealed class CloudFilesProvider : IDisposable
             // came here (a rename whose in-sync mark was not put back, a watcher event): never sent. Reading it would only
             // fail (the provider's own reads do not fetch, BLOCK_SELF_IMPLICIT_HYDRATION), be tried again every minute,
             // and keep the vault "busy" for good (IsTransferring). (IsLocalChange already leaves such files out of the scans.)
-            if (HoldsNoDataHere(fullPath)) return;
+            if (HoldsNoDataHere(fullPath))
+            {
+                if (TryReconcileDehydratedPlaceholderInSync(fullPath))
+                    return;
+                if (!HasModifiedPlaceholderData(fullPath))
+                    return;
+                try
+                {
+                    HydrateFile(fullPath);
+                }
+                catch (Exception hydrateError) when (!Cancellation.IsRequested(hydrateError, _shutdown.Token))
+                {
+                    Console.Error.WriteLine($"Could not hydrate partially modified placeholder before upload ({AppLog.Redacted(relativePath)}): {AppLog.Describe(hydrateError)}");
+                    _marks.Set(fullPath, PathMark.Retry);
+                    return;
+                }
+            }
             // Another program holds the file open for writing now (a document being edited, a download or a recording
             // growing, Word's owner file "~$…"): nothing of it is sent while it is (R-4, R-2), and nothing of it is read
             // (N-5: it was read whole each minute). Tried again with the next minute's scan, and when the watcher sees its
@@ -3339,9 +3439,12 @@ public sealed class CloudFilesProvider : IDisposable
                     if ((attributes & FileAttributes.ReparsePoint) == 0)
                     {
                         if (entry is FileInfo plain && LockedExplorerFolder.WasKeptInSyncWithBytes(kept, root, plain)) continue;
+                        if ((attributes & (RecallOnDataAccessAttribute | FileAttributes.Offline)) != 0
+                            && IsInSyncOrZeroLocalDataPlaceholder(entry.FullName))
+                            continue;
                         return true;
                     }
-                    if (IsUnsentReparseFile(attributes, entry.LinkTarget, () => IsInSyncPlaceholder(entry.FullName))) return true;
+                    if (IsUnsentReparseFile(attributes, entry.LinkTarget, () => IsInSyncOrZeroLocalDataPlaceholder(entry.FullName))) return true;
                 }
                 return false;
             }
@@ -3351,13 +3454,13 @@ public sealed class CloudFilesProvider : IDisposable
 
     /// <summary>
     /// Whether a reparse-point file entry holds unsent local changes: symbolic links (<paramref name="linkTarget"/> is not null)
-    /// and dehydrated cloud-only placeholders (<c>RECALL_ON_DATA_ACCESS</c> or <c>OFFLINE</c>, 0 local bytes on this PC) are
-    /// never unsent local files; hydrated placeholders are unsent only when Windows does not mark them IN_SYNC.
+    /// are never unsent local files; Cloud Files placeholders (including partially hydrated placeholders that still carry
+    /// <c>RECALL_ON_DATA_ACCESS</c> or <c>OFFLINE</c>) are unsent whenever Windows does not mark them IN_SYNC.
     /// </summary>
     internal static bool IsUnsentReparseFile(FileAttributes attributes, string? linkTarget, Func<bool> isInSyncPlaceholder)
     {
         if (linkTarget is not null) return false;
-        if ((attributes & (RecallOnDataAccessAttribute | FileAttributes.Offline)) != 0) return false;
+        _ = attributes;
         return !isInSyncPlaceholder();
     }
 
@@ -4012,6 +4115,68 @@ public sealed class CloudFilesProvider : IDisposable
         var tag = GetFileInformationByHandleEx<FILE_ATTRIBUTE_TAG_INFO>(handle, FILE_INFO_BY_HANDLE_CLASS.FileAttributeTagInfo);
         var state = CfGetPlaceholderStateFromAttributeTag(tag.FileAttributes, tag.ReparseTag);
         return state.HasFlag(CF_PLACEHOLDER_STATE.CF_PLACEHOLDER_STATE_IN_SYNC);
+    }
+
+    internal static bool IsInSyncOrZeroLocalDataPlaceholder(string fullPath)
+    {
+        try
+        {
+            using var handle = FileHandles.Open(fullPath, FileHandles.ReadAttributes, FileShare.Read | FileShare.Write | FileShare.Delete);
+            var (attr, tag) = FileHandles.AttributeTag(handle);
+            return FileHandles.IsInSyncOrZeroLocalData(handle, attr, tag);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryReconcileDehydratedPlaceholderInSync(string fullPath)
+    {
+        try
+        {
+            using var handle = FileHandles.Open(fullPath, FileHandles.ReadAttributes | FileHandles.WriteAttributes, FileShare.Read | FileShare.Write | FileShare.Delete);
+            var (attr, tag) = FileHandles.AttributeTag(handle);
+            const uint cloudOnlyMask = (uint)RecallOnDataAccessAttribute | (uint)FileAttributes.Offline;
+            if (!FileHandles.IsCloudTag(tag) || (attr & cloudOnlyMask) == 0)
+                return false;
+            if (FileHandles.IsInSyncState(attr, tag))
+                return true;
+            if (!FileHandles.TryGetPlaceholderDataSizes(handle, out var onDisk, out var modified)
+                || onDisk != 0 || modified != 0)
+                return false;
+            var added = false;
+            try
+            {
+                handle.DangerousAddRef(ref added);
+                var usn = 0L;
+                var hr = CfSetInSyncState(new HFILE(handle.DangerousGetHandle()), CF_IN_SYNC_STATE.CF_IN_SYNC_STATE_IN_SYNC, CF_SET_IN_SYNC_FLAGS.CF_SET_IN_SYNC_FLAG_NONE, ref usn);
+                return hr.Succeeded;
+            }
+            finally
+            {
+                if (added) handle.DangerousRelease();
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasModifiedPlaceholderData(string fullPath)
+    {
+        try
+        {
+            using var handle = FileHandles.Open(fullPath, FileHandles.ReadAttributes, FileShare.Read | FileShare.Write | FileShare.Delete);
+            var (attr, tag) = FileHandles.AttributeTag(handle);
+            if (!FileHandles.IsCloudTag(tag)) return false;
+            return FileHandles.TryGetPlaceholderDataSizes(handle, out _, out var modified) && modified > 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool TryGetPlaceholderInfo(string fullPath, out CF_PLACEHOLDER_STANDARD_INFO placeholder)

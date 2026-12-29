@@ -842,6 +842,18 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
             }
         }
 
+        static DependencyObject? FindByAutomationId(DependencyObject rootObj, string automationId)
+        {
+            if (System.Windows.Automation.AutomationProperties.GetAutomationId(rootObj) == automationId)
+                return rootObj;
+            foreach (var child in LogicalTreeHelper.GetChildren(rootObj).OfType<DependencyObject>())
+            {
+                if (FindByAutomationId(child, automationId) is { } found)
+                    return found;
+            }
+            return null;
+        }
+
         static void RunOnSta(Action action)
         {
             Exception? failure = null;
@@ -938,11 +950,18 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
                         Assert.False(main.ShouldAutoShowGoogleSetupWizard(), $"sisterKeyContract step '{step}': CryptDrive must not auto-pop wizard");
                         Assert.Equal(expectedAutoPrompt, main.ShouldAutoShowGoogleSetupWizard());
 
-                        // Sister client detection / deferral still matches the Lean sisterKeyContract state.
-                        var actualSisterOfferable = !GoogleAuth.HasClient
-                            && GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is not null
-                            && !main.IsSisterSetupDeferred;
+                        // Inspect the actual rendered UI buttons on Account (and Onboarding card when unlicensed)
+                        // rather than re-implementing a C# boolean formula.
+                        var expectedDeferred = sisterId is { } s && dismissedId is { } d && s == d;
+                        Assert.Equal(expectedDeferred, main.IsSisterSetupDeferred);
+                        var accountPage = main.BuildPageForTesting(CryptDriveWindow.Page.Account, CryptDriveWindow.DefaultWidth);
+                        var actualSisterOfferable = FindByAutomationId(accountPage, "ImportSisterGoogleClientButton") is not null;
                         Assert.Equal(expectedSisterOfferable, actualSisterOfferable);
+                        if (!isLicensed)
+                        {
+                            var vaultsPage = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                            Assert.Equal(expectedSisterOfferable, FindByAutomationId(vaultsPage, "OnboardingImportSisterClientButton") is not null);
+                        }
 
                         var navButtons = new List<Button>();
                         CollectNavButtons(main, navButtons);

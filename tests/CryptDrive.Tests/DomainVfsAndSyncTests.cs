@@ -748,6 +748,202 @@ public sealed class LockedExplorerFolderTests : IDisposable
         Assert.False(LockedExplorerFolder.RemoveCloudOnlyPlaceholders(Path.Combine(_root, "missing")).FolderRemoved);
     }
 
+    [Fact]
+    public void PartialDirty_cloud_placeholder_is_preserved_by_HideWhileLocked_IsUnsentReparseFile_and_CloudOnlyFiles()
+    {
+        const uint partialDirtyTag = 0x9000001Au; // IO_REPARSE_TAG_CLOUD: PARTIAL | PARTIALLY_ON_DISK, IN_SYNC = 0
+        const uint inSyncCloudTag = 0x9000601Au;  // IO_REPARSE_TAG_CLOUD_6: IN_SYNC = 1, PARTIAL = 1
+        const uint recallAttrs = 0x00403620u;     // Archive | SparseFile | ReparsePoint | Offline | RecallOnDataAccess
+        const uint pinnedBit = 0x00080000u;
+
+        // 1. CloudFilesProvider.IsUnsentReparseFile MUST inspect IN_SYNC even when RecallOnDataAccess|Offline are set.
+        Assert.True(CloudFilesProvider.IsUnsentReparseFile(
+            (FileAttributes)recallAttrs,
+            linkTarget: null,
+            () => FileHandles.IsInSyncState(recallAttrs, partialDirtyTag)));
+        Assert.False(CloudFilesProvider.IsUnsentReparseFile(
+            (FileAttributes)recallAttrs,
+            linkTarget: null,
+            () => FileHandles.IsInSyncState(recallAttrs, inSyncCloudTag)));
+
+        var prevAttr = FileHandles.AttributeTagExForTesting.Value;
+        var prevMark = LockedExplorerFolder.MarkFolderForTesting;
+        try
+        {
+            LockedExplorerFolder.MarkFolderForTesting = Path.Combine(_root, "partial-marks");
+
+            // 2. LockedExplorerFolder.HideWhileLocked MUST keep a partial-dirty placeholder (IN_SYNC = 0) and a pinned placeholder,
+            //    while genuinely deleting a clean IN_SYNC cloud-only placeholder on the same code path.
+            var dirtyDir = Directory.CreateDirectory(Path.Combine(_root, "hide-dirty")).FullName;
+            var dirtyFile = Path.Combine(dirtyDir, "partial-dirty.bin");
+            File.WriteAllBytes(dirtyFile, "unsent local edit"u8.ToArray());
+            File.SetAttributes(dirtyFile, FileAttributes.Archive | FileAttributes.Offline);
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs, partialDirtyTag);
+            var dirtyResult = LockedExplorerFolder.HideWhileLocked(dirtyDir, "dirty-test");
+            Assert.NotNull(dirtyResult);
+            Assert.Equal(0, dirtyResult!.FilesRemoved);
+            Assert.True(File.Exists(dirtyFile));
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs | pinnedBit, inSyncCloudTag);
+            var pinnedResult = LockedExplorerFolder.HideWhileLocked(dirtyDir, "pinned-test");
+            Assert.NotNull(pinnedResult);
+            Assert.Equal(0, pinnedResult!.FilesRemoved);
+            Assert.True(File.Exists(dirtyFile));
+
+            var cleanDir = Directory.CreateDirectory(Path.Combine(_root, "hide-clean")).FullName;
+            var cleanFile = Path.Combine(cleanDir, "clean-stub.bin");
+            File.WriteAllBytes(cleanFile, []);
+            File.SetAttributes(cleanFile, FileAttributes.Archive | FileAttributes.Offline);
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs, inSyncCloudTag);
+            var cleanResult = LockedExplorerFolder.HideWhileLocked(cleanDir, "clean-test");
+            Assert.NotNull(cleanResult);
+            Assert.Equal(1, cleanResult!.FilesRemoved);
+            Assert.False(File.Exists(cleanFile));
+
+            // 3. VaultCatalog.CloudOnlyFiles & RemoveRenamedLeftover MUST require IN_SYNC and preserve partial-dirty placeholders.
+            var renameDir = Directory.CreateDirectory(Path.Combine(_root, "rename-dirty")).FullName;
+            var renameDirty = Path.Combine(renameDir, "partial-dirty.bin");
+            File.WriteAllBytes(renameDirty, "unsent rename edit"u8.ToArray());
+            File.SetAttributes(renameDirty, FileAttributes.Archive | FileAttributes.Offline);
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs, partialDirtyTag);
+            Assert.Empty(CryptDrive.Upload.VaultCatalog.CloudOnlyFiles(renameDir, []));
+            var emptySnap = new CryptDrive.Upload.VaultCatalog.RenamedFolderSnapshot([], [], []);
+            Assert.False(CryptDrive.Upload.VaultCatalog.RemoveRenamedLeftover(renameDir, emptySnap));
+            Assert.True(File.Exists(renameDirty));
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs, inSyncCloudTag);
+            var cleanReceipts = CryptDrive.Upload.VaultCatalog.CloudOnlyFiles(renameDir, []);
+            Assert.Single(cleanReceipts);
+            Assert.True(CryptDrive.Upload.VaultCatalog.RemoveRenamedLeftover(renameDir, emptySnap));
+            Assert.False(File.Exists(renameDirty));
+        }
+        finally
+        {
+            FileHandles.AttributeTagExForTesting.Value = prevAttr;
+            LockedExplorerFolder.MarkFolderForTesting = prevMark;
+        }
+    }
+
+    [Fact]
+    public async Task Folder_move_out_and_null_baseline_delete_never_delete_remote_file_in_NativeVaultBackend()
+    {
+        var vaultDir = Path.Combine(_root, "nv-typeflip");
+        var created = CryptDrive.Crypto.CryptomatorVaultCreator.Create(vaultDir, "pass-1234");
+        using var vault = new NativeVault(created.Folder, CryptDrive.Crypto.VaultKeys.UnlockWithPassword(created.Folder, "pass-1234"));
+        await using var backend = new NativeVaultBackend(vault);
+
+        // 1. C-1 #4: A folder F1 is moved out locally, while remotely F1 was replaced by a regular file.
+        //    Both CompleteOutOfRootRenameAsync(isDirectory: true) and DeleteDirectoryFromSyncRootAsync MUST refuse to delete the file.
+        await backend.AddDirectoryAsync("Target");
+        await backend.DeleteAsync("Target");
+        await using (var ms = new MemoryStream("precious file bytes"u8.ToArray()))
+            await backend.PutFileAsync("Target", ms);
+
+        var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "nv-sync-root")).FullName;
+        using var provider = new CloudFilesProvider(syncRoot, backend)
+        {
+            VaultId = "v-nv-c1",
+            BaselineFile = Path.Combine(_root, "nv-c1.sync"),
+            SyncStateFlushDelay = TimeSpan.Zero
+        };
+        provider.SyncState.SetBaseline("seed.txt", new SyncBaseline("v-nv-c1", "seed-id", "seed-rev", null, 1, null), flushNow: true);
+
+        Assert.False(await backend.DeleteDirectoryFromSyncRootAsync("Target"));
+        await provider.CompleteOutOfRootRenameAsync(Path.Combine(syncRoot, "Target"), Path.Combine(_root, "outside", "Target"), isDirectory: true);
+
+        var stillFile = await backend.CurrentFileAsync("Target");
+        Assert.NotNull(stillFile);
+        Assert.False(stillFile!.IsDirectory);
+        using (var readBack = new MemoryStream())
+        {
+            await backend.ReadFileAsync("Target", readBack);
+            Assert.Equal("precious file bytes", System.Text.Encoding.UTF8.GetString(readBack.ToArray()));
+        }
+
+        // 2. C-1 #4 happy & missing paths: moving out a genuine synced folder deletes it cleanly, and a missing folder is idempotent.
+        await backend.AddDirectoryAsync("RealFolder");
+        await backend.ListChildrenNowAsync("RealFolder");
+        await provider.CompleteOutOfRootRenameAsync(Path.Combine(syncRoot, "RealFolder"), Path.Combine(_root, "outside", "RealFolder"), isDirectory: true);
+        Assert.DoesNotContain(await backend.ListChildrenNowAsync(""), e => e.Path == "RealFolder");
+        Assert.True(await backend.DeleteDirectoryFromSyncRootAsync("MissingFolder"));
+
+        // 3. C-1 #3 / HIGH-1: Null baseline MUST NOT delete even when Index.Entries is warm from a prior listing.
+        await using (var ms = new MemoryStream("remote-B"u8.ToArray()))
+            await backend.PutFileAsync("unseen.txt", ms);
+        backend.Index.Entries.TryRemove("unseen.txt", out _);
+        Assert.False(await provider.DeleteFromVaultAsync("unseen.txt", isDirectory: false));
+        Assert.NotNull(await backend.CurrentFileAsync("unseen.txt"));
+
+        // Warm Index.Entries via ListChildrenNowAsync: still MUST NOT delete without a recorded SyncState baseline.
+        _ = await backend.ListChildrenNowAsync("");
+        Assert.True(backend.Index.Entries.ContainsKey("unseen.txt"));
+        Assert.False(await provider.DeleteFromVaultAsync("unseen.txt", isDirectory: false));
+        Assert.NotNull(await backend.CurrentFileAsync("unseen.txt"));
+
+        // 4. HIGH-2: DeleteDirectoryFromSyncRootAsync refuses any non-empty folder (even ordinary files), and
+        //    CompleteOutOfRootRenameAsync deletes verified files individually and removes folders bottom-up only when empty.
+        await backend.AddDirectoryAsync("Tree");
+        await backend.AddDirectoryAsync("Tree/Sub");
+        await using (var ms = new MemoryStream("ordinary-file"u8.ToArray()))
+            await backend.PutFileAsync("Tree/Sub/ordinary.txt", ms);
+        Assert.False(await backend.DeleteDirectoryFromSyncRootAsync("Tree/Sub"));
+        Assert.False(await backend.DeleteDirectoryFromSyncRootAsync("Tree"));
+        Assert.NotNull(await backend.CurrentFileAsync("Tree/Sub/ordinary.txt"));
+
+        // Inject an unseen concurrent remote file into Tree/Sub right during DeleteVersionAsync of a synced sibling.
+        var knownEntry = await backend.CurrentFileAsync("Tree/Sub/ordinary.txt");
+        Assert.NotNull(knownEntry);
+        provider.SyncState.SetBaseline("Tree/Sub/ordinary.txt", new SyncBaseline("v-nv-c1", knownEntry!.ObjectId ?? "", knownEntry.Revision ?? "", null, knownEntry.PlaintextSize, null), flushNow: true);
+        await using var racingBackend = new InjectOnDeleteBackend(backend, async () =>
+        {
+            await using var injected = new MemoryStream("concurrent-remote-arrival"u8.ToArray());
+            await backend.PutFileAsync("Tree/Sub/new-remote.txt", injected);
+        });
+        using var racingProvider = new CloudFilesProvider(syncRoot, racingBackend)
+        {
+            VaultId = "v-nv-c1-race",
+            BaselineFile = Path.Combine(_root, "nv-c1-race.sync"),
+            SyncStateFlushDelay = TimeSpan.Zero
+        };
+        racingProvider.SyncState.SetBaseline("Tree/Sub/ordinary.txt", new SyncBaseline("v-nv-c1-race", knownEntry.ObjectId ?? "", knownEntry.Revision ?? "", null, knownEntry.PlaintextSize, null), flushNow: true);
+        Directory.CreateDirectory(Path.Combine(syncRoot, "Tree", "Sub"));
+        await racingProvider.LocalCreatedAsync(new FileSystemEventArgs(WatcherChangeTypes.Created, Path.Combine(syncRoot, "Tree"), "Sub"));
+        Directory.Delete(Path.Combine(syncRoot, "Tree"), recursive: true);
+        await racingProvider.CompleteOutOfRootRenameAsync(Path.Combine(syncRoot, "Tree"), Path.Combine(_root, "outside", "Tree"), isDirectory: true);
+
+        var survivedUnseen = await backend.CurrentFileAsync("Tree/Sub/new-remote.txt");
+        Assert.NotNull(survivedUnseen);
+        Assert.Contains(await backend.ListChildrenNowAsync("Tree"), e => e.Path == "Tree/Sub");
+    }
+
+    private sealed class InjectOnDeleteBackend(IVaultBackend inner, Func<Task> onFirstDeleteVersion) : IVaultBackend
+    {
+        private int _injected;
+        public VaultIndex Index => inner.Index;
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken cancellationToken = default) => inner.ListChildrenAsync(directory, cancellationToken);
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenNowAsync(string directory, CancellationToken cancellationToken = default) => inner.ListChildrenNowAsync(directory, cancellationToken);
+        public Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken cancellationToken = default) => inner.ReadFileAsync(vaultPath, destination, cancellationToken);
+        public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken cancellationToken = default) => inner.ReadRangeAsync(vaultPath, offset, destination, cancellationToken);
+        public Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default) => inner.PutFileAsync(vaultPath, plaintext, cancellationToken);
+        public Task AddDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) => inner.AddDirectoryAsync(vaultPath, cancellationToken);
+        public Task DeleteAsync(string vaultPath, CancellationToken cancellationToken = default) => inner.DeleteAsync(vaultPath, cancellationToken);
+        public Task<bool> DeleteDirectoryFromSyncRootAsync(string vaultPath, CancellationToken cancellationToken = default) => inner.DeleteDirectoryFromSyncRootAsync(vaultPath, cancellationToken);
+        public Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) => inner.DeleteEmptyDirectoryAsync(vaultPath, cancellationToken);
+        public async Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken cancellationToken = default)
+        {
+            var deleted = await inner.DeleteVersionAsync(vaultPath, expectedVersion, cancellationToken);
+            if (deleted && Interlocked.Exchange(ref _injected, 1) == 0)
+                await onFirstDeleteVersion();
+            return deleted;
+        }
+        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default) => inner.MoveAsync(oldPath, newPath, cancellationToken);
+        public Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken cancellationToken = default) => inner.CurrentFileAsync(vaultPath, cancellationToken);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     /// <summary>
     /// With Windows' Cloud Files for real (it registers a sync root of the tests' own, so it runs only when
     /// CRYPTDRIVE_CLOUD_FILES_TESTS=1): unlocked, the vault's names are placeholders and a file kept on this PC has its
@@ -820,6 +1016,60 @@ public sealed class LockedExplorerFolderTests : IDisposable
             // Removed as when the app ends locked: nothing left of the test in Explorer.
             LockedExplorerFolder.HideWhileLocked(syncRoot, "CryptDrive lock test");
             Assert.False(ShellSyncRootRegistration.IsRegistered(syncRoot));
+        }
+        finally
+        {
+            LockedExplorerFolder.MarkFolderForTesting = null;
+            try { if (ShellSyncRootRegistration.IsRegistered(syncRoot)) ShellSyncRootRegistration.Unregister(syncRoot); }
+            catch (COMException) { }
+            try { Directory.Delete(Path.GetDirectoryName(syncRoot)!, recursive: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public async Task DehydratedCloudPlaceholder_LastWriteTimeTouch_RecoversInSyncAndCleansOnLock()
+    {
+        Assert.True(
+            OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+            && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+            && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal),
+            "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
+        var syncRoot = Path.Combine(Path.GetTempPath(), "CryptDriveTouchTest-" + Guid.NewGuid().ToString("N")[..8], "Vault");
+        LockedExplorerFolder.MarkFolderForTesting = Path.Combine(_root, "marks-touch");
+        var vault = new FakeVault();
+        vault.Add("secret-report.txt", "top-secret-payload-content");
+        try
+        {
+            var stub = Path.Combine(syncRoot, "secret-report.txt");
+            using (var provider = new CloudFilesProvider(syncRoot, vault) { DisplayName = "CryptDrive touch test", VaultId = "v-med2" })
+            {
+                provider.Start();
+                for (var wait = 0; wait < 150 && !File.Exists(stub); wait++) await Task.Delay(100);
+                Assert.True(File.Exists(stub));
+                Assert.NotEqual(0, (int)(File.GetAttributes(stub) & RecallOnDataAccess));
+                Assert.True(CloudFilesProvider.IsInSyncPlaceholder(stub));
+
+                // 1. Touch LastWriteTime on the dehydrated cloud-only placeholder while connected:
+                //    Windows clears IN_SYNC (CF_INSYNC_POLICY_FILE_LAST_WRITE_TIME), and the provider must
+                //    re-mark IN_SYNC and never wedge HasUnsentFiles.
+                File.SetLastWriteTimeUtc(stub, DateTime.UtcNow.AddMinutes(-5));
+                Assert.False(CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"));
+                for (var wait = 0; wait < 100 && !CloudFilesProvider.IsInSyncPlaceholder(stub); wait++) await Task.Delay(100);
+                Assert.True(CloudFilesProvider.IsInSyncPlaceholder(stub), "Dehydrated placeholder must recover IN_SYNC after LastWriteTime touch.");
+                Assert.False(CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"));
+
+                // 2. Touch LastWriteTime again immediately before disconnecting (before 750ms debounce runs):
+                //    even with IN_SYNC cleared on NTFS, OnDiskDataSize == 0 && ModifiedDataSize == 0 confirms
+                //    zero local bytes so HasUnsentFiles stays false and lock cleanup removes the stub cleanly!
+                File.SetLastWriteTimeUtc(stub, DateTime.UtcNow.AddMinutes(-10));
+            }
+
+            Assert.False(CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"));
+            var result = LockedExplorerFolder.HideWhileLocked(syncRoot, "CryptDrive touch test", "v-med2");
+            Assert.NotNull(result);
+            Assert.False(File.Exists(stub), "0-byte dehydrated placeholder with touched LastWriteTime must be removed on vault lock.");
+            Assert.Equal(0, vault.Deletes);
         }
         finally
         {

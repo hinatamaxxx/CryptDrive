@@ -997,7 +997,18 @@ public sealed partial class NativeVault : IDisposable
     public async Task DeleteAsync(string path, CancellationToken cancellationToken = default)
     {
         IndexChanged(path);
-        try { await DeleteCoreAsync(path, cancellationToken).ConfigureAwait(false); }
+        try { await DeleteCoreAsync(path, requireDirectory: false, cancellationToken).ConfigureAwait(false); }
+        finally { IndexChanged(path); }
+    }
+
+    /// <summary>
+    /// Deletes a directory with everything in it ONLY when the live resolved node at <paramref name="path"/> is still
+    /// a directory. Returns <see langword="false"/> without deleting when a regular file now occupies <paramref name="path"/>.
+    /// </summary>
+    internal async Task<bool> DeleteDirectoryAsync(string path, CancellationToken cancellationToken = default)
+    {
+        IndexChanged(path);
+        try { return await DeleteCoreAsync(path, requireDirectory: true, cancellationToken).ConfigureAwait(false); }
         finally { IndexChanged(path); }
     }
 
@@ -1480,7 +1491,7 @@ public sealed partial class NativeVault : IDisposable
         return markerRemoved;
     }
 
-    private async Task DeleteCoreAsync(string path, CancellationToken cancellationToken)
+    private async Task<bool> DeleteCoreAsync(string path, bool requireDirectory, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
         path = Normalize(path);
@@ -1493,6 +1504,7 @@ public sealed partial class NativeVault : IDisposable
         var parentId = parentChain[^1];
         var live = await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false)
             ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), path);
+        if (requireDirectory && !live.IsDirectory) return false;
         var node = live.Node.NodePath;
         ForgetVersions(ContentsPath(node));
         if (await IsAmbiguousShortenedNodeAsync(node, cancellationToken).ConfigureAwait(false))
@@ -1517,6 +1529,7 @@ public sealed partial class NativeVault : IDisposable
             await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
             ForgetRawName(parentId, name, node);
         }
+        return true;
     }
 
     private async Task DeleteDirectoryNodeRecursiveAsync(
@@ -1680,6 +1693,8 @@ public sealed partial class NativeVault : IDisposable
         if (isDirectory)
         {
             var movedId = await ReadDirectoryIdAsync(live.MarkerPath, cancellationToken).ConfigureAwait(false);
+            if (binding.ExpectedObjectId is { Length: > 0 } expectedDirId && !string.Equals(movedId, expectedDirId, StringComparison.Ordinal))
+                throw new StorageConflictException(oldPath, "directory replaced");
             if (movedId.Length > 0 && newChain.Contains(movedId))
                 throw new IOException(Loc.F("「{0}」をそのフォルダー自身の中へ移動できません。", oldName));
         }
@@ -1689,6 +1704,11 @@ public sealed partial class NativeVault : IDisposable
         ForgetVersions(ContentsPath(target.NodePath));
         if (!source.Shortened && !target.Shortened)
         {
+            if (!isDirectory
+                && binding.ExpectedObjectId is { Length: > 0 } expectedObjId
+                && found.ObjectId is { Length: > 0 }
+                && !string.Equals(found.ObjectId, expectedObjId, StringComparison.Ordinal))
+                throw new StorageConflictException(oldPath, "another item");
             // One name entry, renamed or moved in one step (bound to the version chosen and to its replacing, when given).
             var moved = await MoveStoredAsync(source.NodePath, target.NodePath, isDirectory ? binding with { ExpectedVersion = null } : binding, found, oldPath, returnEntry, cancellationToken).ConfigureAwait(false);
             ForgetRawName(oldParentId, oldName, source.NodePath);
@@ -1706,9 +1726,16 @@ public sealed partial class NativeVault : IDisposable
         StorageEntry? movedEntry;
         try
         {
+            var moving = (binding.Bound || (!isDirectory && binding.ExpectedObjectId is { Length: > 0 }))
+                ? await _storage.FindAsync(payload, cancellationToken).ConfigureAwait(false) ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), oldPath)
+                : found;
+            if (!isDirectory
+                && binding.ExpectedObjectId is { Length: > 0 } expectedShortenedObjId
+                && moving.ObjectId is { Length: > 0 }
+                && !string.Equals(moving.ObjectId, expectedShortenedObjId, StringComparison.Ordinal))
+                throw new StorageConflictException(oldPath, "another item");
             if (targetIsFolder) await _storage.CreateDirectoryAsync(target.NodePath, cancellationToken).ConfigureAwait(false);
             if (target.Shortened) await _storage.WriteAllBytesAsync(In(target.NodePath, "name.c9s"), Encoding.UTF8.GetBytes(target.EncryptedName), cancellationToken).ConfigureAwait(false);
-            var moving = binding.Bound ? await _storage.FindAsync(payload, cancellationToken).ConfigureAwait(false) ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), oldPath) : found;
             movedEntry = await MoveStoredAsync(payload, targetPayload, isDirectory ? binding with { ExpectedVersion = null } : binding, moving, oldPath, returnEntry, cancellationToken).ConfigureAwait(false);
         }
         catch
@@ -1768,7 +1795,9 @@ public sealed partial class NativeVault : IDisposable
         string? targetParentId = null,
         CancellationToken cancellationToken = default,
         string? existingPath = null,
-        bool filesOnly = true)
+        bool filesOnly = true,
+        string? expectedSourceObjectId = null,
+        string? expectedSourceVersion = null)
     {
         ThrowIfDisposed();
         source = Normalize(source);
@@ -1784,7 +1813,7 @@ public sealed partial class NativeVault : IDisposable
         {
             // Step 2: Server-side Move or Copy source -> destination (0 bytes transferred; rejects directory if filesOnly).
             // Check only the canonical NFC destination node when Step 1 just vacated it so a shadowed NFD twin never blocks Step 2.
-            var step2Binding = new ChangeBinding(targetParentId, FilesOnly: filesOnly);
+            var step2Binding = new ChangeBinding(targetParentId, expectedSourceVersion, FilesOnly: filesOnly, ExpectedObjectId: expectedSourceObjectId);
             var canonicalOnly = string.Equals(toSetAside, destination, StringComparison.Ordinal);
             if (move)
                 _ = await MoveReturningEntryAsync(source, destination, step2Binding, returnEntry: false, cancellationToken, canonicalDestinationOnly: canonicalOnly).ConfigureAwait(false);

@@ -367,6 +367,7 @@ public sealed class NativeVaultBackend : IVaultBackend
             vaultPath = await ResolvePrefixAsync(vaultPath, cancellationToken).ConfigureAwait(false);
             await EnsureParentsAsync(vaultPath, cancellationToken).ConfigureAwait(false);
             await vault.EnsureDirectoryAsync(vaultPath, cancellationToken).ConfigureAwait(false);
+            var dirId = await vault.DirectoryIdAsync(vaultPath, cancellationToken).ConfigureAwait(false);
             lock (_indexSync)
             {
                 ++_mutationEpoch;
@@ -377,7 +378,7 @@ public sealed class NativeVaultBackend : IVaultBackend
                     InvalidateListedDirectory(Parent(vaultPath));
                     Index.Entries.TryRemove(vaultPath, out _);
                 }
-                Index.Entries[vaultPath] = new VaultEntry(vaultPath, true, 0, DateTimeOffset.UtcNow);
+                Index.Entries[vaultPath] = new VaultEntry(vaultPath, true, 0, DateTimeOffset.UtcNow, ObjectId: dirId);
             }
         }
         finally { _changeLock.Release(); }
@@ -433,14 +434,73 @@ public sealed class NativeVaultBackend : IVaultBackend
         finally { _changeLock.Release(); }
     }
 
-    public async Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteDirectoryFromSyncRootAsync(string vaultPath, CancellationToken cancellationToken = default)
+    {
+        await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var existing = await FindExistingAsync(vaultPath, cancellationToken).ConfigureAwait(false);
+            if (existing is null)
+            {
+                var normalizedMissing = NativeVault.Normalize(vaultPath);
+                lock (_indexSync)
+                {
+                    ++_mutationEpoch;
+                    foreach (var key in Index.Entries.Keys.Where(key => key.Equals(normalizedMissing, StringComparison.OrdinalIgnoreCase) || key.StartsWith(normalizedMissing + "/", StringComparison.OrdinalIgnoreCase)).ToArray())
+                        Index.Entries.TryRemove(key, out _);
+                    InvalidateListedSubtreeLocked(normalizedMissing);
+                    InvalidateListedDirectory(Parent(normalizedMissing));
+                }
+                return true;
+            }
+            if (!existing.IsDirectory)
+            {
+                var normalizedFile = NativeVault.Normalize(existing.Path);
+                lock (_indexSync)
+                    InvalidateListedDirectory(Parent(normalizedFile));
+                return false;
+            }
+            bool deleted;
+            try
+            {
+                deleted = await vault.DeleteEmptyDirectoryAsync(existing.Path, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                deleted = true;
+            }
+            if (!deleted)
+            {
+                var normalizedPath = NativeVault.Normalize(existing.Path);
+                lock (_indexSync)
+                    InvalidateListedDirectory(Parent(normalizedPath));
+                return false;
+            }
+            var normalized = NativeVault.Normalize(existing.Path);
+            lock (_indexSync)
+            {
+                ++_mutationEpoch;
+                foreach (var entry in Index.Entries.Values.Where(e => e.Path.Equals(normalized, StringComparison.Ordinal) || e.Path.StartsWith(normalized + "/", StringComparison.Ordinal)).ToArray())
+                    Index.Entries.TryRemove(entry.Path, out _);
+                InvalidateListedSubtreeLocked(normalized);
+                InvalidateListedDirectory(Parent(normalized));
+            }
+            return true;
+        }
+        finally { _changeLock.Release(); }
+    }
+
+    public Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) =>
+        DeleteEmptyDirectoryAsync(vaultPath, expectedObjectId: null, cancellationToken);
+
+    public async Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, string? expectedObjectId, CancellationToken cancellationToken = default)
     {
         await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (await FindExistingAsync(vaultPath, cancellationToken).ConfigureAwait(false) is not { IsDirectory: true } existing)
                 return false;
-            var deleted = await vault.DeleteEmptyDirectoryAsync(existing.Path, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var deleted = await vault.DeleteEmptyDirectoryAsync(existing.Path, expectedDirectoryId: expectedObjectId, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (deleted)
             {
                 var normalized = NativeVault.Normalize(existing.Path);
@@ -458,6 +518,9 @@ public sealed class NativeVaultBackend : IVaultBackend
         }
         finally { _changeLock.Release(); }
     }
+
+    public Task<string?> DirectoryObjectIdAsync(string vaultPath, CancellationToken cancellationToken = default) =>
+        vault.DirectoryIdAsync(vaultPath, cancellationToken);
 
     public async Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken cancellationToken = default)
     {
@@ -488,12 +551,18 @@ public sealed class NativeVaultBackend : IVaultBackend
     }
 
     public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default) =>
-        MoveCoreAsync(oldPath, newPath, null, cancellationToken);
+        MoveCoreAsync(oldPath, newPath, expectedVersion: null, expectedSourceObjectId: null, expectedSourceVersion: null, cancellationToken);
+
+    public Task<bool> MoveAsync(string oldPath, string newPath, string? expectedSourceObjectId, string? expectedSourceVersion, CancellationToken cancellationToken = default) =>
+        MoveCoreAsync(oldPath, newPath, expectedVersion: null, expectedSourceObjectId, expectedSourceVersion, cancellationToken);
 
     public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken cancellationToken = default) =>
-        MoveCoreAsync(source, target, expectedVersion, cancellationToken);
+        MoveCoreAsync(source, target, expectedVersion, expectedSourceObjectId: null, expectedSourceVersion: null, cancellationToken);
 
-    private async Task<bool> MoveCoreAsync(string oldPath, string newPath, string? expectedVersion, CancellationToken cancellationToken)
+    public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, string? expectedSourceObjectId, string? expectedSourceVersion, CancellationToken cancellationToken = default) =>
+        MoveCoreAsync(source, target, expectedVersion, expectedSourceObjectId, expectedSourceVersion, cancellationToken);
+
+    private async Task<bool> MoveCoreAsync(string oldPath, string newPath, string? expectedVersion, string? expectedSourceObjectId, string? expectedSourceVersion, CancellationToken cancellationToken)
     {
         await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -503,7 +572,7 @@ public sealed class NativeVaultBackend : IVaultBackend
             var candidateNew = NativeVault.Normalize(newPath);
             var isCaseOnlyRequest = string.Equals(candidateOld, candidateNew, StringComparison.OrdinalIgnoreCase);
             NativeVault.Entry? existing;
-            if (expectedVersion is null && !isCaseOnlyRequest)
+            if (expectedVersion is null && !isCaseOnlyRequest && expectedSourceVersion is null)
             {
                 existing = await vault.FindAsync(candidateOld, cancellationToken).ConfigureAwait(false)
                     ?? await FindExistingAsync(oldPath, cancellationToken).ConfigureAwait(false);
@@ -523,6 +592,34 @@ public sealed class NativeVaultBackend : IVaultBackend
                     InvalidateListedDirectory(Parent(candidateOld));
                 }
                 return false;
+            }
+            if (existing.IsDirectory)
+            {
+                if (expectedSourceObjectId is { Length: > 0 })
+                {
+                    var liveDirId = await vault.DirectoryIdAsync(existing.Path, cancellationToken).ConfigureAwait(false);
+                    if (!string.Equals(liveDirId, expectedSourceObjectId, StringComparison.Ordinal))
+                    {
+                        var normalizedMismatch = NativeVault.Normalize(existing.Path);
+                        lock (_indexSync)
+                        {
+                            InvalidateListedSubtreeLocked(normalizedMismatch);
+                            InvalidateListedDirectory(Parent(normalizedMismatch));
+                        }
+                        return false;
+                    }
+                }
+            }
+            else
+            {
+                if ((expectedSourceObjectId is { Length: > 0 } && existing.ObjectId is { Length: > 0 } && !string.Equals(existing.ObjectId, expectedSourceObjectId, StringComparison.Ordinal))
+                    || (expectedSourceVersion is { Length: > 0 } && existing.Version is { Length: > 0 } && !string.Equals(existing.Version, expectedSourceVersion, StringComparison.Ordinal)))
+                {
+                    var normalizedMismatch = NativeVault.Normalize(existing.Path);
+                    lock (_indexSync)
+                        InvalidateListedDirectory(Parent(normalizedMismatch));
+                    return false;
+                }
             }
             oldPath = existing.Path;
             var initialOldPath = NativeVault.Normalize(oldPath);
@@ -564,9 +661,22 @@ public sealed class NativeVaultBackend : IVaultBackend
             await EnsureParentsAsync(newPath, cancellationToken).ConfigureAwait(false);
             if (expectedVersion is null)
             {
+                var sourceBinding = (expectedSourceObjectId is { Length: > 0 } || (!existing.IsDirectory && expectedSourceVersion is { Length: > 0 }))
+                    ? new ChangeBinding(ExpectedVersion: existing.IsDirectory ? null : expectedSourceVersion, ExpectedObjectId: expectedSourceObjectId)
+                    : ChangeBinding.None;
                 try
                 {
-                    await vault.MoveAsync(oldPath, newPath, cancellationToken).ConfigureAwait(false);
+                    await vault.MoveAsync(oldPath, newPath, sourceBinding, cancellationToken).ConfigureAwait(false);
+                }
+                catch (StorageConflictException)
+                {
+                    var normalizedOld = NativeVault.Normalize(oldPath);
+                    lock (_indexSync)
+                    {
+                        InvalidateListedDirectory(Parent(normalizedOld));
+                        if (existing.IsDirectory) InvalidateListedSubtreeLocked(normalizedOld);
+                    }
+                    return false;
                 }
                 catch (Exception error) when (error is FileNotFoundException or StorageItemGoneException or Google.DriveApiException { StatusCode: System.Net.HttpStatusCode.NotFound })
                 {
@@ -609,13 +719,25 @@ public sealed class NativeVaultBackend : IVaultBackend
                     oldPath = liveExisting.Path;
                     existing = liveExisting;
                     if (!string.Equals(oldPath, newPath, StringComparison.Ordinal))
-                        await vault.MoveAsync(oldPath, newPath, cancellationToken).ConfigureAwait(false);
+                    {
+                        try { await vault.MoveAsync(oldPath, newPath, sourceBinding, cancellationToken).ConfigureAwait(false); }
+                        catch (StorageConflictException)
+                        {
+                            var normalizedOld = NativeVault.Normalize(oldPath);
+                            lock (_indexSync)
+                            {
+                                InvalidateListedDirectory(Parent(normalizedOld));
+                                if (existing.IsDirectory) InvalidateListedSubtreeLocked(normalizedOld);
+                            }
+                            return false;
+                        }
+                    }
                 }
             }
             else
             {
                 if (await FindExistingAsync(newPath, cancellationToken).ConfigureAwait(false) is not { IsDirectory: false } target) return false;
-                try { await vault.ReplaceAsync(oldPath, newPath, move: true, expectedVersion, cancellationToken: cancellationToken, existingPath: target.Path).ConfigureAwait(false); }
+                try { await vault.ReplaceAsync(oldPath, newPath, move: true, expectedVersion, cancellationToken: cancellationToken, existingPath: target.Path, expectedSourceObjectId: expectedSourceObjectId, expectedSourceVersion: expectedSourceVersion).ConfigureAwait(false); }
                 catch (StorageConflictException) { return false; }
                 lock (_indexSync)
                 {

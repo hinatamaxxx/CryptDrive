@@ -3679,8 +3679,17 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     [Fact]
     public async Task SameHandle_MoveFile_after_remote_Rev2_update_preserves_ContractB_and_ContractC()
     {
-        var (backend, _) = CreateTestBackend();
-        await using (backend)
+        using var drive = new MemoryDrive();
+        var location = VaultStorage.GoogleDriveLocation("rev2-move-" + Guid.NewGuid().ToString("N"));
+        var rawKey = RandomNumberGenerator.GetBytes(64);
+        using var storage = new DriveVaultStorage(drive.Api(), MemoryDrive.RootId, location)
+        {
+            PageTokenFile = Path.Combine(_root, "rev2-move-page-token.txt")
+        };
+        using (var format = new CryptomatorFormat(rawKey))
+            await storage.CreateDirectoryAsync(format.DirectoryPath(""));
+        using var vault = new NativeVault(storage, rawKey);
+        await using var backend = new NativeVaultBackend(vault);
         {
             using (var seedRead = new MemoryStream(Encoding.UTF8.GetBytes("read-rev1-initial")))
                 await backend.PutFileAsync("read-a.txt", seedRead);
@@ -6217,23 +6226,24 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             FileAttributes.Archive | FileAttributes.SparseFile | FileAttributes.ReparsePoint | FileAttributes.Offline | recallOnDataAccess; // 0x403620
         const FileAttributes hydratedPlaceholderAttrs = FileAttributes.Archive | FileAttributes.ReparsePoint;
 
-        // 1. Dehydrated cloud-only placeholder (0 local bytes) whose IN_SYNC bit was cleared after SyncRoot unregistration
-        // must NOT be reported as unsent (and must not even need IsInSyncPlaceholder).
+        // 1. Clean IN_SYNC dehydrated placeholder returns false (not unsent), while partially hydrated dirty
+        // placeholders carrying RecallOnDataAccess|Offline with IN_SYNC cleared MUST be reported as unsent.
         var inSyncChecked = 0;
-        Assert.False(CloudFilesProvider.IsUnsentReparseFile(dehydratedStubAttrs, linkTarget: null, () => { inSyncChecked++; return false; }));
-        Assert.False(CloudFilesProvider.IsUnsentReparseFile(FileAttributes.ReparsePoint | FileAttributes.Offline, linkTarget: null, () => { inSyncChecked++; return false; }));
-        Assert.False(CloudFilesProvider.IsUnsentReparseFile(FileAttributes.ReparsePoint | recallOnDataAccess, linkTarget: null, () => { inSyncChecked++; return false; }));
-        Assert.Equal(0, inSyncChecked);
+        Assert.False(CloudFilesProvider.IsUnsentReparseFile(dehydratedStubAttrs, linkTarget: null, () => { inSyncChecked++; return true; }));
+        Assert.True(CloudFilesProvider.IsUnsentReparseFile(dehydratedStubAttrs, linkTarget: null, () => { inSyncChecked++; return false; }));
+        Assert.True(CloudFilesProvider.IsUnsentReparseFile(FileAttributes.ReparsePoint | FileAttributes.Offline, linkTarget: null, () => { inSyncChecked++; return false; }));
+        Assert.True(CloudFilesProvider.IsUnsentReparseFile(FileAttributes.ReparsePoint | recallOnDataAccess, linkTarget: null, () => { inSyncChecked++; return false; }));
+        Assert.Equal(4, inSyncChecked);
 
-        // 2. Symbolic links (linkTarget != null) are skipped as before.
+        // 2. Symbolic links (linkTarget != null) are skipped without probing IN_SYNC.
         Assert.False(CloudFilesProvider.IsUnsentReparseFile(hydratedPlaceholderAttrs, linkTarget: @"C:\somewhere", () => { inSyncChecked++; return false; }));
-        Assert.Equal(0, inSyncChecked);
+        Assert.Equal(4, inSyncChecked);
 
         // 3. Hydrated placeholder (neither Offline nor RecallOnDataAccess) MUST check IsInSyncPlaceholder.
         Assert.True(CloudFilesProvider.IsUnsentReparseFile(hydratedPlaceholderAttrs, linkTarget: null, () => { inSyncChecked++; return false; }));
-        Assert.Equal(1, inSyncChecked);
+        Assert.Equal(5, inSyncChecked);
         Assert.False(CloudFilesProvider.IsUnsentReparseFile(hydratedPlaceholderAttrs, linkTarget: null, () => { inSyncChecked++; return true; }));
-        Assert.Equal(2, inSyncChecked);
+        Assert.Equal(6, inSyncChecked);
 
         // 4. Plain local file (no ReparsePoint), even if manually marked FileAttributes.Offline, is STILL flagged as unsent by HasUnsentFiles.
         var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "plain-offline-check")).FullName;
@@ -9450,6 +9460,123 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             Assert.True(completed.KeptSources >= 1, "Locally modified source file must be counted as kept and NOT recycled.");
             Assert.True(File.Exists(srcFile), "Source file modified concurrently during upload must NOT be deleted.");
             Assert.Equal("modified-concurrently-during-upload-v2", await File.ReadAllTextAsync(srcFile));
+        }
+    }
+
+    [Fact]
+    public async Task AuditRemediation_High3_Med1_OpenHandle_SourceFileAndDirectory_IdentityBinding()
+    {
+        var (backend, _) = CreateTestBackend();
+        await using var ownedBackend = backend;
+        await using (var draftStream = new MemoryStream("draft-A"u8.ToArray()))
+            await backend.PutFileAsync("draft.tmp", draftStream);
+        await using (var reportStream = new MemoryStream("report-orig"u8.ToArray()))
+            await backend.PutFileAsync("report.txt", reportStream);
+        await backend.AddDirectoryAsync("F1");
+
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "HandleIdentity", cts.Token);
+
+        // (a) Stale open file handle MoveFile(replace: true):
+        //     Open handle on draft.tmp (A), remotely replace draft.tmp with unrelated file B,
+        //     then MoveFile through A's handle MUST NOT replace report.txt with B!
+        var fileHandleA = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\draft.tmp", DokanFileAccess.GenericRead | DokanFileAccess.Delete, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, fileHandleA));
+
+        await backend.DeleteAsync("draft.tmp");
+        await using (var otherStream = new MemoryStream("unrelated-B"u8.ToArray()))
+            await backend.PutFileAsync("draft.tmp", otherStream);
+
+        var staleReplaceStatus = ops.MoveFile(@"\draft.tmp", @"\report.txt", replace: true, fileHandleA);
+        Assert.NotEqual(DokanResult.Success, staleReplaceStatus);
+        ops.Cleanup(@"\draft.tmp", fileHandleA);
+        ops.CloseFile(@"\draft.tmp", fileHandleA);
+
+        using (var reportRead = new MemoryStream())
+        {
+            await backend.ReadFileAsync("report.txt", reportRead);
+            Assert.Equal("report-orig", Encoding.UTF8.GetString(reportRead.ToArray()));
+        }
+        using (var draftRead = new MemoryStream())
+        {
+            await backend.ReadFileAsync("draft.tmp", draftRead);
+            Assert.Equal("unrelated-B", Encoding.UTF8.GetString(draftRead.ToArray()));
+        }
+
+        // (b) Stale open directory handle MoveFile & delete-on-close (Cleanup):
+        //     Open directory handle on F1 (dirId D1), remotely replace F1 with new empty folder F2 (dirId D2),
+        //     then MoveFile, DeleteDirectory, and Cleanup(DeletePending=true) through F1's handle MUST NOT mutate or delete F2!
+        var dirHandle1 = new FakeFileInfo { IsDirectory = true };
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\F1", DokanFileAccess.GenericRead | DokanFileAccess.Delete, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Directory, dirHandle1));
+        var dirId1 = await backend.DirectoryObjectIdAsync("F1");
+        Assert.False(string.IsNullOrEmpty(dirId1));
+
+        await backend.DeleteEmptyDirectoryAsync("F1");
+        await backend.AddDirectoryAsync("F1");
+        var dirId2 = await backend.DirectoryObjectIdAsync("F1");
+        Assert.False(string.IsNullOrEmpty(dirId2));
+        Assert.NotEqual(dirId1, dirId2);
+
+        Assert.NotEqual(DokanResult.Success, ops.MoveFile(@"\F1", @"\F1-moved", replace: false, dirHandle1));
+        Assert.NotEqual(DokanResult.Success, ops.DeleteDirectory(@"\F1", dirHandle1));
+
+        dirHandle1.DeletePending = true;
+        ops.Cleanup(@"\F1", dirHandle1);
+        ops.CloseFile(@"\F1", dirHandle1);
+
+        Assert.Equal(dirId2, await backend.DirectoryObjectIdAsync("F1"));
+        Assert.Null(await backend.DirectoryObjectIdAsync("F1-moved"));
+    }
+
+    [Fact]
+    public async Task Round2_OrdinaryFileRename_EnforcesSourceObjectId_AndAllowsWriteThenRename()
+    {
+        var (backend, _) = CreateTestBackend();
+        await using var ownedBackend = backend;
+        await using (var fileA = new MemoryStream("file-A"u8.ToArray()))
+            await backend.PutFileAsync("source.txt", fileA);
+        await using (var editSeed = new MemoryStream("edit-v1"u8.ToArray()))
+            await backend.PutFileAsync("edit.txt", editSeed);
+
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "OrdinaryRenameId", cts.Token);
+
+        // (a) Open file A, swap remote path to unrelated file B, then rename through A's handle to unused moved.txt:
+        //     MUST reject with FileNotFound and leave B untouched at source.txt.
+        var handleA = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\source.txt", DokanFileAccess.GenericRead | DokanFileAccess.Delete, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, handleA));
+
+        await backend.DeleteAsync("source.txt");
+        await using (var fileB = new MemoryStream("unrelated-B"u8.ToArray()))
+            await backend.PutFileAsync("source.txt", fileB);
+
+        Assert.Equal(DokanResult.FileNotFound, ops.MoveFile(@"\source.txt", @"\moved.txt", replace: false, handleA));
+        ops.Cleanup(@"\source.txt", handleA);
+        ops.CloseFile(@"\source.txt", handleA);
+
+        Assert.Null(await backend.CurrentFileAsync("moved.txt"));
+        using (var sourceRead = new MemoryStream())
+        {
+            await backend.ReadFileAsync("source.txt", sourceRead);
+            Assert.Equal("unrelated-B", Encoding.UTF8.GetString(sourceRead.ToArray()));
+        }
+
+        // (b) Legitimate write + flush + rename on the same open handle MUST still succeed.
+        var editHandle = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\edit.txt", DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite | DokanFileAccess.Delete, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, editHandle));
+        var updatedBytes = "edit-v2-updated"u8.ToArray();
+        Assert.Equal(DokanResult.Success, ops.WriteFile(@"\edit.txt", updatedBytes, out var written, 0, editHandle));
+        Assert.Equal(updatedBytes.Length, written);
+        Assert.Equal(DokanResult.Success, ops.FlushFileBuffers(@"\edit.txt", editHandle));
+        Assert.Equal(DokanResult.Success, ops.MoveFile(@"\edit.txt", @"\edit-renamed.txt", replace: false, editHandle));
+        ops.Cleanup(@"\edit-renamed.txt", editHandle);
+        ops.CloseFile(@"\edit-renamed.txt", editHandle);
+
+        Assert.Null(await backend.CurrentFileAsync("edit.txt"));
+        using (var renamedRead = new MemoryStream())
+        {
+            await backend.ReadFileAsync("edit-renamed.txt", renamedRead);
+            Assert.Equal("edit-v2-updated", Encoding.UTF8.GetString(renamedRead.ToArray()));
         }
     }
 

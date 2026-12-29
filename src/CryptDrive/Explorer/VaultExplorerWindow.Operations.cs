@@ -2935,7 +2935,11 @@ public sealed partial class VaultExplorerWindow
             CommitRename();
             var ctrl = ((ModifiersForTesting?.Invoke() ?? Keyboard.Modifiers) & ModifierKeys.Control) != 0;
             StartBand(e.GetPosition(_band), ctrl);
-            _band.CaptureMouse();
+            if (!_band.CaptureMouse())
+            {
+                EndBand();
+                return;
+            }
             _list.Focus();
             e.Handled = true;
         };
