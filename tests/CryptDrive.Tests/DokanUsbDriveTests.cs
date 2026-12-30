@@ -1159,6 +1159,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         private long _rangeBytes;
         public int RangeReads => Volatile.Read(ref _rangeReads);
         public long RangeBytes => Volatile.Read(ref _rangeBytes);
+        public Func<int, CancellationToken, ValueTask>? OnBeforeRangeRead { get; set; }
         public void Reset() { Interlocked.Exchange(ref _rangeReads, 0); Interlocked.Exchange(ref _rangeBytes, 0); }
 
         public string Location => inner.Location;
@@ -1189,7 +1190,11 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             public async ValueTask<int> ReadAtAsync(long offset, Memory<byte> destination, CancellationToken cancellationToken, Action<int>? received = null)
             {
                 if (offset > 0 || destination.Length > CryptomatorFormat.HeaderSize)
-                    Interlocked.Increment(ref owner._rangeReads);
+                {
+                    var callNumber = Interlocked.Increment(ref owner._rangeReads);
+                    if (owner.OnBeforeRangeRead is { } hook)
+                        await hook(callNumber, cancellationToken).ConfigureAwait(false);
+                }
                 var n = await inner.ReadAtAsync(offset, destination, cancellationToken, received);
                 Interlocked.Add(ref owner._rangeBytes, n);
                 return n;
@@ -1226,18 +1231,71 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             countingStorage.Reset();
 
             // 16 concurrent 1 MiB reads across 0..16 MiB must coalesce in NativeVault's single-layer read-ahead (far fewer than 16 storage reads).
+            // Use 16 dedicated OS threads with a deterministic slice-0 head-start barrier so 2-vCPU CI runners never serialize
+            // Task.Run items in LIFO reverse order (15..0) before concurrent readers overlap in NativeVault.Reads.
+            using var ready = new CountdownEvent(concurrentSlices);
+            using var slice0Gate = new ManualResetEventSlim(false);
             using var startGate = new ManualResetEventSlim(false);
-            var tasks = Enumerable.Range(0, concurrentSlices).Select(index => Task.Run(() =>
+            var secondReadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            countingStorage.OnBeforeRangeRead = async (callNumber, ct) =>
             {
-                startGate.Wait(cts.Token);
-                var buf = new byte[sliceSize];
-                var offset = (long)index * sliceSize;
-                var status = ops.ReadFile("\\video.mp4", buf, out var read, offset, info);
-                return (Index: index, Status: status, Read: read, Data: buf);
-            })).ToArray();
+                if (callNumber == 1)
+                {
+                    startGate.Set();
+                    try { await secondReadEntered.Task.WaitAsync(TimeSpan.FromMilliseconds(500), ct).ConfigureAwait(false); }
+                    catch (TimeoutException) { }
+                }
+                else
+                {
+                    secondReadEntered.TrySetResult();
+                }
+            };
 
-            startGate.Set();
-            var results = await Task.WhenAll(tasks);
+            var results = new (int Index, NtStatus Status, int Read, byte[] Data)[concurrentSlices];
+            var errors = new Exception?[concurrentSlices];
+            var threads = new Thread[concurrentSlices];
+            for (var i = 0; i < concurrentSlices; i++)
+            {
+                var index = i;
+                var thread = new Thread(() =>
+                {
+                    try
+                    {
+                        ready.Signal();
+                        if (index == 0) slice0Gate.Wait(cts.Token);
+                        else startGate.Wait(cts.Token);
+                        var buf = new byte[sliceSize];
+                        var offset = (long)index * sliceSize;
+                        var status = ops.ReadFile("\\video.mp4", buf, out var read, offset, info);
+                        results[index] = (Index: index, Status: status, Read: read, Data: buf);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors[index] = ex;
+                    }
+                })
+                {
+                    IsBackground = true,
+                    Name = $"DokanReadCoalesce-{index}"
+                };
+                threads[index] = thread;
+                thread.Start();
+            }
+
+            try
+            {
+                ready.Wait(cts.Token);
+                slice0Gate.Set();
+                foreach (var thread in threads) thread.Join();
+            }
+            finally
+            {
+                startGate.Set();
+                countingStorage.OnBeforeRangeRead = null;
+            }
+
+            foreach (var err in errors)
+                if (err is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(err).Throw();
 
             foreach (var r in results)
             {
