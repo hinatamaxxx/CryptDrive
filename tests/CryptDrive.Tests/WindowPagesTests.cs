@@ -326,7 +326,9 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
                 Assert.Contains("更新は Microsoft Store から自動で配信されます。", updates);
                 Assert.Contains("Microsoft Store で確認", updates);
                 Assert.DoesNotContain(updates, text => text.Contains("自動でインストール"));
-                Assert.Empty(All<System.Windows.Controls.Primitives.ToggleButton>(window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth)));
+                var updateToggles = All<System.Windows.Controls.Primitives.ToggleButton>(window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth));
+                if (store) Assert.Empty(updateToggles);
+                else Assert.All(updateToggles, toggle => Assert.Equal("StoreUpdatePreviewToggle", System.Windows.Automation.AutomationProperties.GetAutomationId(toggle)));
                 var updateButtons = All<Button>(window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth)).Select(Words).ToList();
                 if (store) Assert.Contains("更新を確認", updateButtons);
                 else Assert.DoesNotContain("更新を確認", updateButtons);
@@ -483,6 +485,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
         Google.GoogleAuth.ClientFileForTesting.Value = hasClient ? clientJson : Path.Combine(_root, "missing-client.json");
         Google.GoogleAccount.SignedInForTesting.Value = null;
         Google.GoogleAccounts.ForTesting.Value = new Google.GoogleAccountRegistry(null, null);
+        Windows.MsixPackage.KindForTesting.Value = Windows.PackageKind.Store;
         Windows.StoreLicense.LicensedForTesting.Value = false;
         VaultCatalog.ExperimentalFeaturesForTesting.Value = false;
         try
@@ -525,6 +528,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
         }
         finally
         {
+            Windows.MsixPackage.KindForTesting.Value = null;
             Windows.StoreLicense.LicensedForTesting.Value = null;
             Google.GoogleAuth.ClientFileForTesting.Value = null;
             Google.GoogleAccounts.ForTesting.Value = null;
@@ -4189,6 +4193,7 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
         }
         finally
         {
+            Windows.MsixPackage.KindForTesting.Value = null;
             Windows.StoreLicense.LicensedForTesting.Value = null;
             Reset();
         }
@@ -4291,6 +4296,156 @@ public sealed class WindowPagesTests(Xunit.Abstractions.ITestOutputHelper output
         yield return root;
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
             foreach (var inner in AllLogicalDescendants(child)) yield return inner;
+    }
+
+    [Fact]
+    public void StoreUpdateCard_locks_primary_button_width_and_zero_horizontal_shift_across_languages()
+    {
+        Directory.CreateDirectory(_root);
+        AppSettings.PathForTesting.Value = Path.Combine(_root, "update-width-settings.json");
+        new AppSettings().Save();
+        Windows.MsixPackage.KindForTesting.Value = Windows.PackageKind.Store;
+        Windows.StoreLicense.LicensedForTesting.Value = true;
+        VaultCatalog.ExperimentalFeaturesForTesting.Value = false;
+        try
+        {
+            OnSta(() =>
+            {
+                try
+                {
+                    foreach (var lang in new[] { "ja", "en", "de", "fr" })
+                    {
+                        Loc.SetForTesting(lang);
+                        Windows.StorePackageUpdater.ResetForTesting();
+                        var window = NewWindow();
+                        try
+                        {
+                            (double PrimaryWidth, double StoreX) Measure(string primaryId)
+                            {
+                                var page = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                                page.Measure(new Size(page.Width, double.PositiveInfinity));
+                                page.Arrange(new Rect(0, 0, page.Width, page.DesiredSize.Height));
+                                page.UpdateLayout();
+                                var card = Assert.IsType<Border>(FindByAutomationId<DependencyObject>(page, "StoreUpdateCard"));
+                                var primary = Assert.IsType<Button>(FindByAutomationId<DependencyObject>(card, primaryId));
+                                var storeBtn = Assert.IsType<Button>(FindByAutomationId<DependencyObject>(card, "OpenMicrosoftStoreButton"));
+                                return (primary.ActualWidth, storeBtn.TranslatePoint(new Point(0, 0), card).X);
+                            }
+
+                            var idle = Measure("StoreCheckUpdateButton");
+                            Windows.StorePackageUpdater.SimulateExternalUpdateBlockedForTesting("9.9.9");
+                            var pending = Measure("StoreInstallUpdateButton");
+
+                            Assert.Equal(idle.PrimaryWidth, pending.PrimaryWidth);
+                            Assert.Equal(idle.StoreX, pending.StoreX);
+                        }
+                        finally
+                        {
+                            Windows.StorePackageUpdater.ResetForTesting();
+                            window.AllowClose = true;
+                            window.Close();
+                        }
+                    }
+
+                    // Non-Store preview toggle carries an accessible UIA Name.
+                    Loc.SetForTesting("ja");
+                    Windows.MsixPackage.KindForTesting.Value = Windows.PackageKind.None;
+                    var devWin = NewWindow();
+                    try
+                    {
+                        var page = devWin.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        var toggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(
+                            FindByAutomationId<DependencyObject>(page, "StoreUpdatePreviewToggle"));
+                        Assert.Equal(Loc.T("更新動作のテストモード（開発・確認用）"), AutomationProperties.GetName(toggle));
+                    }
+                    finally
+                    {
+                        devWin.AllowClose = true;
+                        devWin.Close();
+                    }
+                }
+                finally
+                {
+                    Loc.SetForTesting(Loc.Source);
+                }
+            });
+        }
+        finally
+        {
+            Windows.StorePackageUpdater.ResetForTesting();
+            Windows.StoreLicense.LicensedForTesting.Value = null;
+            Windows.MsixPackage.KindForTesting.Value = null;
+            VaultCatalog.ExperimentalFeaturesForTesting.Value = null;
+            Reset();
+        }
+    }
+
+    [Fact]
+    public void SisterOAuthPreviewToggle_switches_unconfigured_sister_preview_and_restores_state_without_touching_disk()
+    {
+        Directory.CreateDirectory(_root);
+        AppSettings.PathForTesting.Value = Path.Combine(_root, "sister-preview-settings.json");
+        new AppSettings().Save();
+        var clientJson = Path.Combine(_root, "real-google-client.json");
+        var originalJson = """{"installed":{"client_id":"real-client.apps.googleusercontent.com","project_id":"real-proj","client_secret":"real-secret"}}""";
+        File.WriteAllText(clientJson, originalJson);
+        Google.GoogleAuth.ClientFileForTesting.Value = clientJson;
+        Google.GoogleAccount.SignedInForTesting.Value = null;
+        Google.GoogleAccounts.ForTesting.Value = new Google.GoogleAccountRegistry(null, null);
+        Windows.MsixPackage.KindForTesting.Value = Windows.PackageKind.None;
+        Windows.StoreLicense.LicensedForTesting.Value = false;
+        VaultCatalog.ExperimentalFeaturesForTesting.Value = false;
+        try
+        {
+            OnSta(() =>
+            {
+                Loc.SetForTesting(Loc.Source);
+                var window = NewWindow();
+                try
+                {
+                    // Before preview: real client is configured -> OnboardingImportSisterClientButton is not shown.
+                    Assert.True(Google.GoogleAuth.HasClient);
+                    var beforePage = window.BuildPageForTesting(CryptDriveWindow.Page.Account, CryptDriveWindow.DefaultWidth);
+                    Assert.Null(FindByAutomationId<DependencyObject>(beforePage, "OnboardingImportSisterClientButton"));
+                    var toggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(
+                        FindByAutomationId<DependencyObject>(beforePage, "SisterOAuthPreviewToggle"));
+                    Assert.Equal(Loc.T("OAuth・姉妹アプリ連携のテストモード（開発・確認用）"), AutomationProperties.GetName(toggle));
+
+                    // Turn preview ON -> SisterAvailableUnconfigured -> OnboardingImportSisterClientButton is visible!
+                    toggle.IsChecked = true;
+                    var onPage = window.BuildPageForTesting(CryptDriveWindow.Page.Account, CryptDriveWindow.DefaultWidth);
+                    Assert.False(Google.GoogleAuth.HasClient);
+                    Assert.NotNull(FindByAutomationId<DependencyObject>(onPage, "OnboardingImportSisterClientButton"));
+                    Assert.NotNull(FindByAutomationId<DependencyObject>(onPage, "ImportSisterGoogleClientButton"));
+                    Assert.NotNull(FindByAutomationId<DependencyObject>(onPage, "SisterOAuthPreviewStartupDialogButton"));
+                    Assert.NotNull(FindByAutomationId<DependencyObject>(onPage, "SisterOAuthPreviewWizardButton"));
+
+                    // Turn preview OFF -> restores real client untouched on disk!
+                    var toggleOn = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(
+                        FindByAutomationId<DependencyObject>(onPage, "SisterOAuthPreviewToggle"));
+                    toggleOn.IsChecked = false;
+                    var restoredPage = window.BuildPageForTesting(CryptDriveWindow.Page.Account, CryptDriveWindow.DefaultWidth);
+                    Assert.True(Google.GoogleAuth.HasClient);
+                    Assert.Equal("real-proj", Google.GoogleAuth.ClientProject);
+                    Assert.Null(FindByAutomationId<DependencyObject>(restoredPage, "OnboardingImportSisterClientButton"));
+                    Assert.Equal(originalJson, File.ReadAllText(clientJson));
+                }
+                finally
+                {
+                    window.AllowClose = true;
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            Google.GoogleAuth.ClientFileForTesting.Value = null;
+            Google.GoogleAccounts.ForTesting.Value = null;
+            Windows.StoreLicense.LicensedForTesting.Value = null;
+            Windows.MsixPackage.KindForTesting.Value = null;
+            VaultCatalog.ExperimentalFeaturesForTesting.Value = null;
+            Reset();
+        }
     }
 
     public void Dispose()

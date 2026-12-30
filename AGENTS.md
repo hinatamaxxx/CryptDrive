@@ -75,7 +75,7 @@ CryptDrive.exe status | Out-String
 | `transport: none` | Google 未接続 |
 | `google-client: yes (project …)` | 自分の Google API キーが登録済み |
 | `google-sign-in: yes` / `no` | Google へログイン済みかどうか（直下に各アカウントごとの `- google-account: <メール>: <状態>` として `Active` や `NeedsReauth (…)` 等の `GoogleAccountState` 値を出力） |
-| `vaults: N` | 登録済みの保管庫数と一覧 |
+| `vaults: N` | 登録済みの保管庫数と一覧（各保管庫の `auto-unlock`・`explorer`・`cli-mode: on/off` を表示） |
 
 すでに完了しているステップは飛ばし、残りの手順だけを進めます。
 
@@ -115,9 +115,9 @@ CryptDrive は開発者サーバーや共有キーを持たず、利用者自身
 
 | 項目 | あるべき状態 | 理由 |
 | --- | --- | --- |
-| プロジェクト | 利用者の Google アカウントが所有する専用プロジェクト（例: `CryptDrive`） | 割り当てと権限を他用途と分けるため |
+| プロジェクト | 利用者の Google アカウントが所有する専用プロジェクト（新規作成時の推奨名: `CryptDrive - PlainDrive`、ID 案: `cryptdrive-plaindrive-<英数字>`。既存の `CryptDrive - PlainDrive`／`CryptDrive`／`PlainDrive` プロジェクトがあれば再利用推奨） | 割り当てと権限を他用途と分けるため（Google Cloud の制約上、プロジェクト名に `/` は使用不可） |
 | API | Google Drive API が有効 | 保管庫の読み書きに必須 |
-| ブランディング | アプリ名 `CryptDrive`、サポートメール・連絡先メール、ホームページ `https://hinatamaxxx.github.io/CryptDrive/`、プライバシー ポリシー `https://hinatamaxxx.github.io/CryptDrive/privacy.html`、承認済みドメイン `hinatamaxxx.github.io` | これらを保存しないと「アプリを公開」が有効にならないため |
+| ブランディング | アプリ名 `CryptDrive / PlainDrive`（姉妹アプリ `PlainDrive` とも同じ OAuth キーを自然なログイン画面表示で共用できる推奨名）、サポートメール・連絡先メール、ホームページ `https://hinatamaxxx.github.io/CryptDrive/`、プライバシー ポリシー `https://hinatamaxxx.github.io/CryptDrive/privacy.html`、承認済みドメイン `hinatamaxxx.github.io` | これらを保存しないと「アプリを公開」が有効にならないため |
 | 対象（Audience） | ユーザーの種類「外部」、公開ステータス「本番環境」 | 「テスト中」だと 403 エラーや 7 日失効が起きるため |
 | データアクセス（スコープ） | `https://www.googleapis.com/auth/drive` のみ（`openid`・`email` は自動要求のため追加不要。正は `src/CryptDrive/Google/GoogleAuth.cs` の `Scopes`） | 既存の Cryptomator 保管庫も読み書きするため |
 | クライアント | 種類「デスクトップ アプリ」（「AI 搭載エージェントに使用する」はオフ） | `http://127.0.0.1:<空きポート>` と PKCE で認証を受け取るため |
@@ -128,9 +128,9 @@ CryptDrive は開発者サーバーや共有キーを持たず、利用者自身
 
 利用者自身が進める場合は [docs/google-api-setup-guide.md](docs/google-api-setup-guide.md)（Web 版：`https://hinatamaxxx.github.io/CryptDrive/google-api-setup-guide.html`）を案内します。エージェントが進める手順は次のとおりです。
 
-1. **プロジェクト作成と API 有効化**：`gcloud` が導入・ログイン済みならコマンドで作成できます。なければコンソールで作成します。
+1. **プロジェクト作成と API 有効化**：まず既存の `CryptDrive - PlainDrive`・`CryptDrive`・`PlainDrive` プロジェクトがないか確認し、新規作成する場合のみ作成します。`gcloud` が導入・ログイン済みならコマンドで作成できます。なければコンソールで作成します。
    ```powershell
-   gcloud projects create <プロジェクトID> --name="CryptDrive"
+   gcloud projects create <プロジェクトID> --name="CryptDrive - PlainDrive"
    gcloud services enable drive.googleapis.com --project=<プロジェクトID>
    ```
 2. **Google Auth Platform の設定**（CLI 非対応のためブラウザー操作または利用者への案内）：
@@ -163,7 +163,7 @@ CryptDrive.exe sign-in | Out-String
 ブラウザーで Google 同意画面が開いたら、利用者に次の操作を依頼します。
 
 1. 保管庫用の Google アカウントを選ぶ。
-2. 「このアプリは Google で確認されていません」と出たら**「詳細」→「CryptDrive（安全ではないページ）に移動」→「Google ドライブ権限にチェックして次へ」**を押す（Google ドライブのチェックは外さない）。
+2. 「このアプリは Google で確認されていません」と出たら**「詳細」→「CryptDrive / PlainDrive（安全ではないページ）に移動」→「Google ドライブ権限にチェックして次へ」**を押す（Google ドライブのチェックは外さない）。
 
 完了後、`CryptDrive.exe status | Out-String` で `transport: Google Drive API (own client, …)`、`google-sign-in: yes`、および `- google-account: <メール>: Active` が表示されることを確認します。
 
@@ -195,6 +195,20 @@ CryptDrive.exe sign-in | Out-String
 - **外観と言語**：「全般」の「表示と言語」でライト／ダーク／自動と 12 言語を即時切り替えできます。
 - **CryptDrive エクスプローラー**：保管庫カードの「CryptDriveで開く」、通知領域アイコンの左ダブルクリック、または `CryptDrive.exe explore [保管庫名]` で開きます。ドラッグ＆ドロップで一時コピーなしの暗号化アップロード、保管庫内の 0 バイト即時移動・コピー、「PCへ保存…」による復号書き出し、Ctrl+F 検索（索引は AES-256-GCM でローカル保護）、項目チェックボックス有効時の追加的な範囲選択、非楽観的な削除進捗、および転送中の OS 標準保護（スリープ抑止・空き容量／Drive 容量チェック・シャットダウン警告）と使用中ファイル保護を備えています。
 - **1 クリック即時ロック**：保管庫のロックは転送中・ファイル使用中でなければ確認画面なしで即座に完了し、自動解錠キーは保持されます（キーを消したい場合は自動解錠スイッチをオフにするか、保管庫／アカウントを削除します）。
+
+### CLI・自動バックアップ専用モード（`CliMode`・v1.1.12〜）
+
+スクリプト連携・定期バックアップ・AI エージェントからの安全なファイル受け渡しに使う保管庫は、利用者が CryptDrive の対象保管庫「設定」画面で **「CLI・自動バックアップ専用モード」を明示的にオン** にします（既定はオフであり、通常の個人保管庫は CLI からの読み書きをすべて拒否します）。
+
+- **前提条件**：製品版ライセンス（`FullLicense`）有効、対象保管庫の自動解錠がオン（DPAPI 保護鍵がこの PC に保存済み）、かつ対象保管庫の `cli-mode: on`（Windows エクスプローラー非表示・ローカル SSD 消費 0 バイト・Dokan ドライバー不要。アプリ内「CryptDriveで開く」は引き続き利用可能）。コマンド引数に平文パスワードを渡す必要はありません。
+- **主なサブコマンド**（`CryptDrive.exe status` で `cli-mode: on` の保管庫のみ対象）：
+  - `CryptDrive.exe ls <vault>[:<path>] [--recursive] [--json]` — 保管庫内の一覧を取得
+  - `CryptDrive.exe put <local-path> <vault>:<remote-path> [--skip-unchanged]` — ローカルファイル／フォルダーを暗号化して直接アップロード
+  - `CryptDrive.exe get <vault>:<remote-path> <local-path>` — ファイルを復号してローカルへ取得
+  - `CryptDrive.exe mv <vault>:<src-path> [<vault>:]<dst-path>` — 保管庫内の移動・名前変更（ダウンロード 0 バイト）
+  - `CryptDrive.exe rm <vault>:<remote-path>` — ファイルをごみ箱移動、または空フォルダーを安全削除（`rm` 実行前は必ず利用者へ確認すること）
+
+関連ドキュメント：[検証設計（verification.html）](https://hinatamaxxx.github.io/CryptDrive/verification.html) / [バージョン履歴（changelog.html）](https://hinatamaxxx.github.io/CryptDrive/changelog.html) / [VERIFY.md](https://github.com/hinatamaxxx/CryptDrive/blob/main/VERIFY.md) / [CHANGELOG.md](https://github.com/hinatamaxxx/CryptDrive/blob/main/CHANGELOG.md)
 
 ---
 

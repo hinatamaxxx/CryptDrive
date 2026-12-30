@@ -82,8 +82,9 @@ catch (Exception error)
 static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool virtualUsb, CancellationToken stop, Action<CloudFilesProvider?> changed)
 {
     // Exclusive mount mode: TrayApplication is the sole authority deciding virtualUsb vs. deferred Explorer Sync.
-    var usbWanted = virtualUsb;
-    var explorer = !usbWanted && vault.ExplorerSync && vault.SyncFolder.Length > 0;
+    var cliMode = vault.CliMode;
+    var usbWanted = !cliMode && virtualUsb;
+    var explorer = !cliMode && !usbWanted && vault.ExplorerSync && vault.SyncFolder.Length > 0;
     var syncRoot = explorer ? Path.GetFullPath(vault.SyncFolder) : "";
     using var wake = new SemaphoreSlim(0);
     // (an event raised from a snapshot of its handlers can still reach this one after the bridge ended: neon M-06)
@@ -108,15 +109,16 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
     byte[]? key = null;
     try
     {
-        if (usbWanted && vault.SyncFolder.Length > 0)
+        if ((usbWanted || cliMode) && vault.SyncFolder.Length > 0)
         {
             var formerSyncRoot = Path.GetFullPath(vault.SyncFolder);
             if (ShellSyncRootRegistration.IsRegistered(formerSyncRoot))
             {
                 try { await Task.Run(() => LockedExplorerFolder.HideWhileLocked(formerSyncRoot, vault.Name, vault.Id)); }
-                catch (Exception error) { Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not hide former Explorer sync root before virtual USB mode: {AppLog.Describe(error)}"); }
+                catch (Exception error) { Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not hide former Explorer sync root: {AppLog.Describe(error)}"); }
             }
         }
+        if (cliMode) return;
         Console.WriteLine($"Waiting for {AppLog.Redacted(vault.Id)} to be unlocked.");
         // Whether the vault's Explorer folder was taken out of Explorer for this time locked (at start too: a registration
         // left by an earlier run, or by one that ended abruptly, does not stay in the navigation pane while locked).
@@ -504,11 +506,35 @@ static string[] WithFullPaths(string[] args)
         return resolved;
     }
 #endif
-    if (args.Length < 2 || args[0].ToLowerInvariant() is not ("settings" or "register-google")) return args;
-    var full = (string[])args.Clone();
-    try { full[1] = Path.GetFullPath(args[1]); }
-    catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { }
-    return full;
+    if (args.Length >= 2)
+    {
+        var cmd = args[0].ToLowerInvariant();
+        if (cmd is "settings" or "register-google")
+        {
+            var full = (string[])args.Clone();
+            try { full[1] = Path.GetFullPath(args[1]); }
+            catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { }
+            return full;
+        }
+        if (cmd is "put" or "get")
+        {
+            var targetPositional = cmd == "put" ? 0 : 1;
+            var positional = 0;
+            for (var i = 1; i < args.Length; i++)
+            {
+                if (args[i].StartsWith('-')) continue;
+                if (positional == targetPositional)
+                {
+                    var full = (string[])args.Clone();
+                    try { full[i] = Path.GetFullPath(args[i]); }
+                    catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { }
+                    return full;
+                }
+                positional++;
+            }
+        }
+    }
+    return args;
 }
 
 /// <summary>Whether the vault can be read now: Google Drive answers (signed in), with the very session the bridge admitted.</summary>
@@ -571,7 +597,7 @@ internal partial class Program
             : args[0] == "tray" ? TrayStartMode.Hidden : TrayStartMode.Window;
 
     /// <summary>
-    /// Strips dev-only launch flags (<c>--dev-relaunch</c>, <c>--dev-clean</c>, <c>--dev-experimental</c>, <c>--dev-no-dokan</c>, <c>--dev-license=*</c>) from
+    /// Strips dev-only launch flags (<c>--dev-relaunch</c>, <c>--dev-clean</c>, <c>--dev-sandbox</c>, <c>--dev-experimental</c>, <c>--dev-no-dokan</c>, <c>--dev-license=*</c>) from
     /// <paramref name="args"/> in all builds, and applies them only in non-Store dev builds without Store identity.
     /// </summary>
     internal static string[] ApplyDevLaunchFlags(string[] args, bool hasStoreIdentity, bool storeBuild)
@@ -582,6 +608,7 @@ internal partial class Program
 #if !STORE_BUILD
         var devRelaunch = false;
         var devClean = false;
+        var devSandbox = false;
         var devExperimental = false;
         var devNoDokan = false;
         string? devLicense = null;
@@ -591,6 +618,7 @@ internal partial class Program
             var arg = args[i];
             var isDevFlag = arg.Equals("--dev-relaunch", StringComparison.OrdinalIgnoreCase)
                 || arg.Equals("--dev-clean", StringComparison.OrdinalIgnoreCase)
+                || arg.Equals("--dev-sandbox", StringComparison.OrdinalIgnoreCase)
                 || arg.Equals("--dev-experimental", StringComparison.OrdinalIgnoreCase)
                 || arg.Equals("--dev-no-dokan", StringComparison.OrdinalIgnoreCase)
                 || arg.StartsWith("--dev-license=", StringComparison.OrdinalIgnoreCase);
@@ -615,6 +643,10 @@ internal partial class Program
             else if (arg.Equals("--dev-clean", StringComparison.OrdinalIgnoreCase))
             {
                 devClean = true;
+            }
+            else if (arg.Equals("--dev-sandbox", StringComparison.OrdinalIgnoreCase))
+            {
+                devSandbox = true;
             }
             else if (arg.Equals("--dev-experimental", StringComparison.OrdinalIgnoreCase))
             {
@@ -670,6 +702,14 @@ internal partial class Program
                 try { File.WriteAllText(Path.Combine(cleanDir, CleanTestOwnershipMarkerFile), "CryptDrive --dev-clean sandbox"); }
                 catch (Exception) { }
                 Environment.SetEnvironmentVariable(SandboxDirVariable, cleanDir);
+            }
+            else if (devSandbox)
+            {
+                var devProfileDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "CryptDrive-DevProfile");
+                Directory.CreateDirectory(devProfileDir);
+                Environment.SetEnvironmentVariable(SandboxDirVariable, devProfileDir);
             }
         }
 #endif
@@ -1076,6 +1116,26 @@ internal partial class Program
             }
 #endif
 
+            case "ls":
+                await RunCliLsAsync(args, stdout, stderr, CancellationToken.None);
+                return 0;
+
+            case "put":
+                await RunCliPutAsync(args, stdout, stderr, CancellationToken.None);
+                return 0;
+
+            case "get":
+                await RunCliGetAsync(args, stdout, stderr, CancellationToken.None);
+                return 0;
+
+            case "mv":
+                await RunCliMvAsync(args, stdout, stderr, CancellationToken.None);
+                return 0;
+
+            case "rm":
+                await RunCliRmAsync(args, stdout, stderr, CancellationToken.None);
+                return 0;
+
             case "help" or "--help" or "-h":
                 PrintHelp(stdout);
                 return 0;
@@ -1167,7 +1227,7 @@ internal partial class Program
         foreach (var vault in settings.Vaults)
         {
             stdout.WriteLine($"- {vault.Name}: {vault.DrivePath}; auto-unlock: {(CryptDrive.Upload.NativeUnlock.IsAutoUnlockEnabled(vault) ? "on (key kept on this PC, DPAPI)" : "off")}; " +
-                             $"explorer: {(vault.ExplorerSync ? vault.SyncFolder : "no")}");
+                             $"explorer: {(vault.ExplorerSync && !vault.CliMode ? vault.SyncFolder : "no")}; cli-mode: {(vault.CliMode ? "on" : "off")}");
         }
     }
 
@@ -1192,8 +1252,521 @@ internal partial class Program
             cryptdrive add-drive-vault <location> [--shared] [--account <address>]   add a vault from Google Drive to CryptDrive
                                             (--shared: a vault another Google account owns, or one in a shared drive; --account:
                                             which signed-in account's Drive, needed when several are signed in)
+            cryptdrive ls <vault>[:<path>] [<path>] [--recursive] [--json]   list encrypted vault entries (CLI-mode vaults only)
+            cryptdrive put <local-path> <vault>:<remote-path> [--skip-unchanged]   encrypt & upload a local file or folder (CLI-mode vaults only)
+            cryptdrive get <vault>:<remote-path> <local-path>   download & decrypt a file or folder from a CLI-mode vault
+            cryptdrive mv <vault>:<src-path> [<vault>:]<dst-path>   move or rename an item inside a CLI-mode vault
+            cryptdrive rm <vault>:<remote-path>   safely trash a file or delete an empty folder inside a CLI-mode vault
             """;
         stdout.WriteLine(help);
+    }
+
+    private sealed record CliLsEntry(string Name, string Path, bool IsDirectory, long Size, string LastWriteTimeUtc);
+
+    private static (string VaultSpec, string RemotePath, bool HasColon, string RawRemote) ParseVaultPathArg(string arg)
+    {
+        var colon = arg.IndexOf(':');
+        if (colon < 0)
+            return (arg.Trim(), "", false, "");
+        var vaultSpec = arg[..colon].Trim();
+        var rawRemote = arg[(colon + 1)..];
+        return (vaultSpec, NormalizeCliRemotePath(rawRemote), true, rawRemote);
+    }
+
+    private static string NormalizeCliRemotePath(string rawPath)
+    {
+        var replaced = rawPath.Replace('\\', '/').Trim();
+        var trimmed = replaced.Trim('/');
+        if (trimmed.Length == 0) return "";
+        var segments = trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var seg in segments)
+        {
+            if (seg is "." or "..")
+                throw new ArgumentException($"Invalid remote path segment '{seg}' in '{rawPath}'.");
+        }
+        return NativeVault.Normalize(string.Join('/', segments));
+    }
+
+    private static CryptDrive.Upload.VaultProfile ResolveCliVaultProfile(string vaultSpec)
+    {
+        if (string.IsNullOrWhiteSpace(vaultSpec))
+            throw new ArgumentException("Vault name or ID is required.");
+        var vaults = CryptDrive.Upload.AppSettings.Load().Vaults;
+        var byId = vaults.FirstOrDefault(v => string.Equals(v.Id, vaultSpec, StringComparison.Ordinal));
+        if (byId is not null) return byId;
+        var byNameInsensitive = vaults.Where(v => string.Equals(v.Name, vaultSpec, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (byNameInsensitive.Count == 1) return byNameInsensitive[0];
+        if (byNameInsensitive.Count > 1)
+        {
+            var exact = byNameInsensitive.Where(v => string.Equals(v.Name, vaultSpec, StringComparison.Ordinal)).ToList();
+            if (exact.Count == 1) return exact[0];
+            throw new InvalidOperationException($"Multiple vaults match '{vaultSpec}'. Specify the exact vault name or ID.");
+        }
+        throw new InvalidOperationException($"Vault '{vaultSpec}' was not found.");
+    }
+
+    private static async Task<NativeVaultBackend> OpenCliVaultAsync(string vaultSpec, TextWriter stderr, CancellationToken ct)
+    {
+        await RefreshLicenseForCliAsync(stderr).ConfigureAwait(false);
+        if (!StoreLicense.IsLicensed)
+            throw new InvalidOperationException("CLI vault access requires the CryptDrive full license.");
+
+        var vault = ResolveCliVaultProfile(vaultSpec);
+        if (!vault.CliMode)
+            throw new InvalidOperationException($"CLI access is disabled for vault '{vault.Name}'. Turn on 'CLI / Automated Backup Mode' in the vault's settings in CryptDrive.");
+
+        CryptDrive.Google.GoogleAccountSession? session = null;
+        if (VaultStorage.IsGoogleDrive(vault.EncryptedFolder) && !VaultStorage.IsRegistered(vault.EncryptedFolder))
+        {
+            session = CryptDrive.Upload.VaultAccounts.BridgeSession(vault)
+                ?? throw new InvalidOperationException($"The Google account for vault '{vault.Name}' is not signed in. Sign in from CryptDrive first.");
+            _ = session.CaptureAdmission();
+        }
+
+        var key = CryptDrive.Upload.NativeUnlock.Key(vault);
+        if (key is null)
+            throw new InvalidOperationException($"Vault '{vault.Name}' does not have automatic unlock enabled on this PC. Unlock it once in CryptDrive with automatic unlock turned on.");
+
+        IVaultStorage? storage = null;
+        try
+        {
+            storage = session is not null
+                ? VaultStorage.Open(vault.EncryptedFolder, session)
+                : VaultStorage.Open(vault.EncryptedFolder);
+            return new NativeVaultBackend(new NativeVault(storage, key));
+        }
+        catch
+        {
+            storage?.Dispose();
+            throw;
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    private static async Task RunCliLsAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        var recursive = false;
+        var json = false;
+        var positional = new List<string>();
+        for (var i = 1; i < args.Length; i++)
+        {
+            var a = args[i];
+            if (a.Equals("--recursive", StringComparison.OrdinalIgnoreCase) || a.Equals("-r", StringComparison.OrdinalIgnoreCase))
+                recursive = true;
+            else if (a.Equals("--json", StringComparison.OrdinalIgnoreCase))
+                json = true;
+            else if (a.StartsWith('-'))
+                throw new ArgumentException($"Unknown option for ls: {a}");
+            else
+                positional.Add(a);
+        }
+        if (positional.Count is < 1 or > 2)
+            throw new ArgumentException("ls requires: <vault>[:<path>] [<path>] [--recursive] [--json]");
+
+        var (vaultSpec, parsedPath, hasColon, _) = ParseVaultPathArg(positional[0]);
+        var remotePath = positional.Count == 2
+            ? (hasColon && parsedPath.Length > 0
+                ? throw new ArgumentException("Specify the remote path either after ':' or as a second argument, not both.")
+                : NormalizeCliRemotePath(positional[1]))
+            : parsedPath;
+
+        await using var backend = await OpenCliVaultAsync(vaultSpec, stderr, ct).ConfigureAwait(false);
+        var results = new List<CliLsEntry>();
+
+        if (remotePath.Length > 0)
+        {
+            var target = await backend.Vault.FindNowAsync(remotePath, ct).ConfigureAwait(false)
+                ?? throw new FileNotFoundException($"Remote path not found: {remotePath}", remotePath);
+            if (!target.IsDirectory)
+            {
+                results.Add(new CliLsEntry(
+                    target.Name,
+                    target.Path,
+                    false,
+                    target.Size,
+                    DateTime.SpecifyKind(target.ModifiedUtc, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
+            }
+            else
+            {
+                await CollectCliLsAsync(backend, target.Path, recursive, results, ct).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            await CollectCliLsAsync(backend, "", recursive, results, ct).ConfigureAwait(false);
+        }
+
+        if (json)
+        {
+            var serialized = System.Text.Json.JsonSerializer.Serialize(
+                results,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            stdout.WriteLine(serialized);
+        }
+        else
+        {
+            foreach (var entry in results)
+                stdout.WriteLine($"{(entry.IsDirectory ? "dir" : "file")}\t{entry.Size}\t{entry.LastWriteTimeUtc}\t{entry.Path}");
+        }
+    }
+
+    private static async Task CollectCliLsAsync(
+        NativeVaultBackend backend,
+        string startDir,
+        bool recursive,
+        List<CliLsEntry> output,
+        CancellationToken ct)
+    {
+        var queue = new Queue<string>();
+        queue.Enqueue(startDir);
+        while (queue.TryDequeue(out var dir))
+        {
+            var children = await backend.ListChildrenNowAsync(dir, ct).ConfigureAwait(false);
+            foreach (var child in children.OrderBy(e => e.Path, StringComparer.Ordinal))
+            {
+                var slash = child.Path.LastIndexOf('/');
+                var name = slash >= 0 ? child.Path[(slash + 1)..] : child.Path;
+                output.Add(new CliLsEntry(
+                    name,
+                    child.Path,
+                    child.IsDirectory,
+                    child.PlaintextSize,
+                    child.ModifiedUtc.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
+                if (recursive && child.IsDirectory)
+                    queue.Enqueue(child.Path);
+            }
+        }
+    }
+
+    private static async Task RunCliPutAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        var skipUnchanged = false;
+        var positional = new List<string>();
+        for (var i = 1; i < args.Length; i++)
+        {
+            var a = args[i];
+            if (a.Equals("--skip-unchanged", StringComparison.OrdinalIgnoreCase))
+                skipUnchanged = true;
+            else if (a.StartsWith('-'))
+                throw new ArgumentException($"Unknown option for put: {a}");
+            else
+                positional.Add(a);
+        }
+        if (positional.Count != 2)
+            throw new ArgumentException("put requires: <local-path> <vault>:<remote-path> [--skip-unchanged]");
+
+        var localPath = Path.GetFullPath(positional[0]);
+        var (vaultSpec, remotePath, hasColon, rawRemote) = ParseVaultPathArg(positional[1]);
+        if (!hasColon || vaultSpec.Length == 0)
+            throw new ArgumentException("Destination must use <vault>:<remote-path> syntax.");
+
+        var longLocal = FileHandles.LongPath(localPath);
+        if (FileHandles.HasReparsePointInChain(localPath))
+            throw new IOException($"Refusing to read through a reparse point or symbolic link: {localPath}");
+
+        FileAttributes rootAttrs;
+        try { rootAttrs = File.GetAttributes(longLocal); }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new FileNotFoundException($"Local path not found: {localPath}", localPath);
+        }
+        if ((rootAttrs & FileAttributes.ReparsePoint) != 0)
+            throw new IOException($"Refusing to upload a reparse point or symbolic link: {localPath}");
+
+        await using var backend = await OpenCliVaultAsync(vaultSpec, stderr, ct).ConfigureAwait(false);
+        var uploaded = 0;
+        var skipped = 0;
+
+        if ((rootAttrs & FileAttributes.Directory) == 0)
+        {
+            var fileName = Path.GetFileName(localPath);
+            string targetRemote;
+            if (remotePath.Length == 0)
+            {
+                targetRemote = fileName;
+            }
+            else if (rawRemote.EndsWith('/') || rawRemote.EndsWith('\\'))
+            {
+                targetRemote = remotePath + "/" + fileName;
+            }
+            else
+            {
+                var probe = await backend.Vault.FindNowAsync(remotePath, ct).ConfigureAwait(false);
+                targetRemote = probe is { IsDirectory: true } ? remotePath + "/" + fileName : remotePath;
+            }
+
+            if (await PutCliFileAsync(backend, localPath, targetRemote, skipUnchanged, ct).ConfigureAwait(false))
+                uploaded++;
+            else
+                skipped++;
+        }
+        else
+        {
+            if (remotePath.Length > 0)
+                await backend.AddDirectoryAsync(remotePath, ct).ConfigureAwait(false);
+
+            var queue = new Queue<(string LocalDir, string RemoteDir)>();
+            queue.Enqueue((localPath, remotePath));
+            var enumOptions = new EnumerationOptions { RecurseSubdirectories = false, AttributesToSkip = 0 };
+            while (queue.TryDequeue(out var cur))
+            {
+                var dirInfo = new DirectoryInfo(FileHandles.LongPath(cur.LocalDir));
+                foreach (var entry in dirInfo.EnumerateFileSystemInfos("*", enumOptions).OrderBy(e => e.Name, StringComparer.Ordinal))
+                {
+                    if ((entry.Attributes & FileAttributes.ReparsePoint) != 0 || entry.LinkTarget is not null)
+                    {
+                        stderr.WriteLine($"Skipping reparse point: {entry.FullName}");
+                        continue;
+                    }
+                    var childRemote = cur.RemoteDir.Length == 0 ? entry.Name : cur.RemoteDir + "/" + entry.Name;
+                    if (entry is DirectoryInfo subDir)
+                    {
+                        await backend.AddDirectoryAsync(childRemote, ct).ConfigureAwait(false);
+                        queue.Enqueue((subDir.FullName, childRemote));
+                    }
+                    else if (entry is FileInfo)
+                    {
+                        if (await PutCliFileAsync(backend, entry.FullName, childRemote, skipUnchanged, ct).ConfigureAwait(false))
+                            uploaded++;
+                        else
+                            skipped++;
+                    }
+                }
+            }
+        }
+
+        stdout.WriteLine($"put: {uploaded} uploaded, {skipped} skipped");
+    }
+
+    private static async Task<bool> PutCliFileAsync(
+        NativeVaultBackend backend,
+        string localFile,
+        string remotePath,
+        bool skipUnchanged,
+        CancellationToken ct)
+    {
+        var longFile = FileHandles.LongPath(localFile);
+        if ((File.GetAttributes(longFile) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException($"Refusing to upload a reparse point or symbolic link: {localFile}");
+        var localInfo = new FileInfo(longFile);
+        var existing = await backend.Vault.FindNowAsync(remotePath, ct).ConfigureAwait(false);
+        if (existing is { IsDirectory: true })
+            throw new IOException($"Remote path '{remotePath}' is a directory.");
+        if (skipUnchanged && existing is { IsDirectory: false }
+            && existing.Size == localInfo.Length
+            && Math.Abs((DateTime.SpecifyKind(existing.ModifiedUtc, DateTimeKind.Utc) - localInfo.LastWriteTimeUtc).TotalSeconds) <= 2.0)
+        {
+            return false;
+        }
+        VaultEntry? expectedEntry = existing is { IsDirectory: false }
+            ? new VaultEntry(existing.Path, false, existing.Size, new DateTimeOffset(DateTime.SpecifyKind(existing.ModifiedUtc, DateTimeKind.Utc)), existing.Version, existing.ObjectId)
+            : null;
+        await using var stream = new FileStream(longFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536, useAsync: true);
+        await backend.PutVersionAsync(remotePath, stream, expectedEntry, localInfo.LastWriteTimeUtc, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    private static string SafeCliLocalChildPath(string baseDir, string leafName)
+    {
+        if (string.IsNullOrWhiteSpace(leafName)
+            || leafName is "." or ".."
+            || leafName.IndexOfAny(['/', '\\', ':']) >= 0)
+            throw new IOException($"Unsafe remote entry name: '{leafName}'.");
+        var baseFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDir));
+        var combined = Path.GetFullPath(Path.Combine(baseFull, leafName));
+        if (!combined.StartsWith(baseFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new IOException($"Remote entry escapes destination directory: '{leafName}'.");
+        return combined;
+    }
+
+    private static async Task RunCliGetAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        var positional = new List<string>();
+        for (var i = 1; i < args.Length; i++)
+        {
+            if (args[i].StartsWith('-'))
+                throw new ArgumentException($"Unknown option for get: {args[i]}");
+            positional.Add(args[i]);
+        }
+        if (positional.Count != 2)
+            throw new ArgumentException("get requires: <vault>:<remote-path> <local-path>");
+
+        var (vaultSpec, remotePath, hasColon, _) = ParseVaultPathArg(positional[0]);
+        if (!hasColon || vaultSpec.Length == 0)
+            throw new ArgumentException("Source must use <vault>:<remote-path> syntax.");
+        var localPath = Path.GetFullPath(positional[1]);
+        if (FileHandles.HasReparsePointInChain(localPath))
+            throw new IOException($"Refusing to write through a reparse point or symbolic link: {localPath}");
+
+        await using var backend = await OpenCliVaultAsync(vaultSpec, stderr, ct).ConfigureAwait(false);
+        var downloaded = 0;
+
+        NativeVault.Entry? item = null;
+        if (remotePath.Length > 0)
+        {
+            item = await backend.Vault.FindNowAsync(remotePath, ct).ConfigureAwait(false)
+                ?? throw new FileNotFoundException($"Remote path not found: {remotePath}", remotePath);
+        }
+
+        if (item is { IsDirectory: false })
+        {
+            var destFile = Directory.Exists(FileHandles.LongPath(localPath))
+                ? SafeCliLocalChildPath(localPath, item.Name)
+                : localPath;
+            await WriteCliDownloadedFileAsync(backend, item.Path, destFile, DateTime.SpecifyKind(item.ModifiedUtc, DateTimeKind.Utc), ct).ConfigureAwait(false);
+            downloaded++;
+        }
+        else
+        {
+            var startRemote = item is null ? "" : item.Path;
+            Directory.CreateDirectory(FileHandles.LongPath(localPath));
+            var queue = new Queue<(string RemoteDir, string LocalDir)>();
+            queue.Enqueue((startRemote, localPath));
+            while (queue.TryDequeue(out var cur))
+            {
+                var children = await backend.ListChildrenNowAsync(cur.RemoteDir, ct).ConfigureAwait(false);
+                foreach (var child in children.OrderBy(e => e.Path, StringComparer.Ordinal))
+                {
+                    var slash = child.Path.LastIndexOf('/');
+                    var leaf = slash >= 0 ? child.Path[(slash + 1)..] : child.Path;
+                    var destChild = SafeCliLocalChildPath(cur.LocalDir, leaf);
+                    if (FileHandles.HasReparsePointInChain(destChild))
+                        throw new IOException($"Refusing to write through a reparse point or symbolic link: {destChild}");
+                    var longDest = FileHandles.LongPath(destChild);
+                    if (child.IsDirectory)
+                    {
+                        Directory.CreateDirectory(longDest);
+                        queue.Enqueue((child.Path, destChild));
+                    }
+                    else
+                    {
+                        await WriteCliDownloadedFileAsync(backend, child.Path, destChild, child.ModifiedUtc.UtcDateTime, ct).ConfigureAwait(false);
+                        downloaded++;
+                    }
+                }
+            }
+        }
+
+        stdout.WriteLine($"get: {downloaded} file(s) downloaded");
+    }
+
+    private static async Task WriteCliDownloadedFileAsync(
+        NativeVaultBackend backend,
+        string remotePath,
+        string destFile,
+        DateTime modifiedUtc,
+        CancellationToken ct)
+    {
+        if (FileHandles.HasReparsePointInChain(destFile))
+            throw new IOException($"Refusing to write through a reparse point or symbolic link: {destFile}");
+        if (Path.GetDirectoryName(destFile) is { Length: > 0 } parentDir)
+            Directory.CreateDirectory(FileHandles.LongPath(parentDir));
+        if (FileHandles.HasReparsePointInChain(destFile))
+            throw new IOException($"Refusing to write through a reparse point or symbolic link: {destFile}");
+
+        var longDest = FileHandles.LongPath(destFile);
+        await using (var fs = new FileStream(longDest, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+        {
+            await backend.ReadFileAsync(remotePath, fs, ct).ConfigureAwait(false);
+        }
+        File.SetLastWriteTimeUtc(longDest, modifiedUtc);
+    }
+
+    private static async Task RunCliMvAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        var positional = new List<string>();
+        for (var i = 1; i < args.Length; i++)
+        {
+            if (args[i].StartsWith('-'))
+                throw new ArgumentException($"Unknown option for mv: {args[i]}");
+            positional.Add(args[i]);
+        }
+        if (positional.Count != 2)
+            throw new ArgumentException("mv requires: <vault>:<src-path> [<vault>:]<dst-path>");
+
+        var (srcVault, srcPath, srcHasColon, _) = ParseVaultPathArg(positional[0]);
+        if (!srcHasColon || srcVault.Length == 0 || srcPath.Length == 0)
+            throw new ArgumentException("Source must use <vault>:<src-path> syntax.");
+
+        var (dstVault, dstPath, dstHasColon, _) = ParseVaultPathArg(positional[1]);
+        if (dstHasColon)
+        {
+            if (!string.Equals(dstVault, srcVault, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Moving items across different vaults is not supported.");
+        }
+        else
+        {
+            dstPath = NormalizeCliRemotePath(positional[1]);
+        }
+        if (dstPath.Length == 0)
+            throw new ArgumentException("Destination path is required.");
+
+        await using var backend = await OpenCliVaultAsync(srcVault, stderr, ct).ConfigureAwait(false);
+        var srcItem = await backend.Vault.FindNowAsync(srcPath, ct).ConfigureAwait(false)
+            ?? throw new FileNotFoundException($"Remote path not found: {srcPath}", srcPath);
+        var dstItem = await backend.Vault.FindNowAsync(dstPath, ct).ConfigureAwait(false);
+        if (dstItem is { IsDirectory: true })
+        {
+            dstPath = dstItem.Path + "/" + srcItem.Name;
+            dstItem = await backend.Vault.FindNowAsync(dstPath, ct).ConfigureAwait(false);
+        }
+
+        bool moved;
+        if (dstItem is { IsDirectory: false } && !srcItem.IsDirectory)
+        {
+            if (string.IsNullOrEmpty(dstItem.Version))
+                throw new InvalidOperationException($"Cannot safely replace '{dstItem.Path}': missing live version.");
+            moved = await backend.ReplaceAsync(srcItem.Path, dstItem.Path, dstItem.Version, srcItem.ObjectId, srcItem.Version, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            moved = await backend.MoveAsync(srcItem.Path, dstPath, srcItem.ObjectId, srcItem.Version, ct).ConfigureAwait(false);
+        }
+        if (!moved)
+            throw new IOException($"Could not move '{srcItem.Path}' to '{dstPath}'.");
+        stdout.WriteLine($"mv: {srcItem.Path} -> {dstPath}");
+    }
+
+    private static async Task RunCliRmAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        var positional = new List<string>();
+        for (var i = 1; i < args.Length; i++)
+        {
+            if (args[i].StartsWith('-'))
+                throw new ArgumentException($"Unknown option for rm: {args[i]}");
+            positional.Add(args[i]);
+        }
+        if (positional.Count != 1)
+            throw new ArgumentException("rm requires: <vault>:<remote-path>");
+
+        var (vaultSpec, remotePath, hasColon, _) = ParseVaultPathArg(positional[0]);
+        if (!hasColon || vaultSpec.Length == 0 || remotePath.Length == 0)
+            throw new ArgumentException("Target must use <vault>:<remote-path> syntax.");
+
+        await using var backend = await OpenCliVaultAsync(vaultSpec, stderr, ct).ConfigureAwait(false);
+        var item = await backend.Vault.FindNowAsync(remotePath, ct).ConfigureAwait(false)
+            ?? throw new FileNotFoundException($"Remote path not found: {remotePath}", remotePath);
+        if (item.IsDirectory)
+        {
+            var dirId = await backend.DirectoryObjectIdAsync(item.Path, ct).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(dirId))
+                throw new InvalidOperationException($"Cannot safely delete directory '{item.Path}': missing live directory ID.");
+            var deleted = await backend.DeleteEmptyDirectoryAsync(item.Path, dirId, ct).ConfigureAwait(false);
+            if (!deleted)
+                throw new IOException($"Could not delete directory '{item.Path}' (directory is not empty or changed).");
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(item.Version) || string.IsNullOrEmpty(item.ObjectId))
+                throw new InvalidOperationException($"Cannot safely delete '{item.Path}': missing live version or object ID.");
+            var deleted = await backend.DeleteVersionAsync(item.Path, item.Version, item.ObjectId, ct).ConfigureAwait(false);
+            if (!deleted)
+                throw new IOException($"Could not delete '{item.Path}' (version conflict).");
+        }
+        stdout.WriteLine($"rm: {item.Path}");
     }
 
 #if !STORE_BUILD

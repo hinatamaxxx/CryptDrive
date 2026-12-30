@@ -139,6 +139,94 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         }
     }
 
+    [Fact]
+    public void ApplyDevLaunchFlags_dev_sandbox_redirects_sandbox_dir_in_dev_build_and_strips_in_store_build()
+    {
+        var previousSandbox = Environment.GetEnvironmentVariable(Program.SandboxDirVariable);
+        var previousDev = Environment.GetEnvironmentVariable("CRYPTDRIVE_DEV_MODE");
+        try
+        {
+            Environment.SetEnvironmentVariable(Program.SandboxDirVariable, null);
+            Environment.SetEnvironmentVariable("CRYPTDRIVE_DEV_MODE", null);
+
+            // Store build strips --dev-sandbox without setting env vars.
+            var storeFiltered = Program.ApplyDevLaunchFlags(["gui", "--dev-sandbox"], hasStoreIdentity: true, storeBuild: true);
+            Assert.Equal(["gui"], storeFiltered);
+            Assert.Null(Environment.GetEnvironmentVariable(Program.SandboxDirVariable));
+
+            // Non-store dev build sets CRYPTDRIVE_SANDBOX_DIR to %LOCALAPPDATA%\CryptDrive-DevProfile.
+            var devFiltered = Program.ApplyDevLaunchFlags(["gui", "--dev-sandbox"], hasStoreIdentity: false, storeBuild: false);
+            Assert.Equal(["gui"], devFiltered);
+            var expected = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "CryptDrive-DevProfile");
+            Assert.Equal(expected, Environment.GetEnvironmentVariable(Program.SandboxDirVariable));
+            Assert.True(Directory.Exists(expected));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(Program.SandboxDirVariable, previousSandbox);
+            Environment.SetEnvironmentVariable("CRYPTDRIVE_DEV_MODE", previousDev);
+        }
+    }
+
+    [Fact]
+    public async Task Synthetic_autorun_and_icon_are_readable_directly_but_hidden_from_wildcard_root_listings()
+    {
+        var (backend, _) = CreateTestBackend();
+        await using (backend)
+        {
+            await backend.PutFileAsync("readme.txt", new MemoryStream(Encoding.UTF8.GetBytes("hello")));
+            using var ops = new VaultDokanOperations(backend, "IconVault", CancellationToken.None, "v-icon");
+
+            // 1. Wildcard FindFiles(@"\") and FindFilesWithPattern(@"\", "*.*") list ONLY real user entries (0 synthetic files).
+            var rootInfo = new FakeFileInfo { IsDirectory = true };
+            Assert.Equal(DokanResult.Success, ops.FindFiles(@"\", out var wildcardFiles, rootInfo));
+            Assert.Single(wildcardFiles);
+            Assert.Equal("readme.txt", wildcardFiles[0].FileName);
+            Assert.Equal(DokanResult.Success, ops.FindFilesWithPattern(@"\", "*.*", out var starDotStar, rootInfo));
+            Assert.Single(starDotStar);
+
+            // 2. Exact-name FindFilesWithPattern finds synthetic autorun.inf and .cryptdrive-volume.ico with ReadOnly|Hidden|System.
+            Assert.Equal(DokanResult.Success, ops.FindFilesWithPattern(@"\", "autorun.inf", out var autorunMatch, rootInfo));
+            Assert.Single(autorunMatch);
+            Assert.Equal("autorun.inf", autorunMatch[0].FileName);
+            Assert.Equal(FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System, autorunMatch[0].Attributes);
+
+            Assert.Equal(DokanResult.Success, ops.FindFilesWithPattern(@"\", ".cryptdrive-volume.ico", out var iconMatch, rootInfo));
+            Assert.Single(iconMatch);
+            Assert.True(iconMatch[0].Length > 0);
+            Assert.Equal(FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System, iconMatch[0].Attributes);
+
+            // 3. Direct CreateFile + GetFileInformation + ReadFile on \autorun.inf returns the exact autorun snippet.
+            var autorunHandle = new FakeFileInfo();
+            Assert.Equal(DokanResult.Success, ops.CreateFile(@"\autorun.inf", DokanFileAccess.ReadData, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, autorunHandle));
+            Assert.Equal(DokanResult.Success, ops.GetFileInformation(@"\autorun.inf", out var autorunStat, autorunHandle));
+            Assert.Equal(FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System, autorunStat.Attributes);
+            var buf = new byte[256];
+            Assert.Equal(DokanResult.Success, ops.ReadFile(@"\autorun.inf", buf, out var autorunRead, 0, autorunHandle));
+            Assert.Equal("[autorun]\r\nicon=.cryptdrive-volume.ico,0\r\n", Encoding.ASCII.GetString(buf, 0, autorunRead));
+            ops.Cleanup(@"\autorun.inf", autorunHandle);
+            ops.CloseFile(@"\autorun.inf", autorunHandle);
+
+            // 4. Direct read on \.cryptdrive-volume.ico returns valid ICO header bytes (00 00 01 00).
+            var iconHandle = new FakeFileInfo();
+            Assert.Equal(DokanResult.Success, ops.CreateFile(@"\.cryptdrive-volume.ico", DokanFileAccess.ReadData, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, iconHandle));
+            var icoHeader = new byte[4];
+            Assert.Equal(DokanResult.Success, ops.ReadFile(@"\.cryptdrive-volume.ico", icoHeader, out var icoRead, 0, iconHandle));
+            Assert.Equal(4, icoRead);
+            Assert.Equal(new byte[] { 0x00, 0x00, 0x01, 0x00 }, icoHeader);
+            ops.Cleanup(@"\.cryptdrive-volume.ico", iconHandle);
+            ops.CloseFile(@"\.cryptdrive-volume.ico", iconHandle);
+
+            // 5. Write/create/delete on synthetic files returns AccessDenied.
+            var writeAttempt = new FakeFileInfo();
+            Assert.Equal(DokanResult.AccessDenied, ops.CreateFile(@"\autorun.inf", DokanFileAccess.WriteData, FileShare.None, FileMode.Open, FileOptions.None, FileAttributes.Normal, writeAttempt));
+            Assert.Equal(DokanResult.AccessDenied, ops.CreateFile(@"\autorun.inf", DokanFileAccess.ReadData, FileShare.Read, FileMode.Create, FileOptions.None, FileAttributes.Normal, writeAttempt));
+            Assert.Equal(DokanResult.AccessDenied, ops.DeleteFile(@"\autorun.inf", writeAttempt));
+        }
+    }
+
     // ---------------------------------------------------------------- 2. VaultDokanOperations in-memory against real NativeVaultBackend
 
     [Fact]
@@ -172,7 +260,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             ops.CloseFile("\\", rootInfo);
 
             var callsAfterRoot = ops.DirectoryListCalls;
-            foreach (var missing in new[] { "\\desktop.ini", "\\Thumbs.db", "\\autorun.inf", "\\missing.txt" })
+            foreach (var missing in new[] { "\\desktop.ini", "\\Thumbs.db", "\\folder.jpg", "\\missing.txt" })
             {
                 var probe = new FakeFileInfo();
                 Assert.Equal(DokanResult.FileNotFound, ops.CreateFile(missing, DokanFileAccess.ReadData, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, probe));
@@ -9577,6 +9665,65 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         {
             await backend.ReadFileAsync("edit-renamed.txt", renamedRead);
             Assert.Equal("edit-v2-updated", Encoding.UTF8.GetString(renamedRead.ToArray()));
+        }
+    }
+
+    [Fact]
+    public async Task V1112_Dokan_FindFilesWithPattern_PathNotFound_CaseCollision_And_UnversionedDeleteSafety()
+    {
+        var dir = Path.Combine(_root, "v1112-dokan");
+        Directory.CreateDirectory(dir);
+        var rawKey = RandomNumberGenerator.GetBytes(64);
+        var storage = new LocalVaultStorage(dir);
+        using (var format = new CryptomatorFormat(rawKey.ToArray()))
+            storage.CreateDirectory(format.DirectoryPath(""));
+        using var vault = new NativeVault(storage, rawKey);
+        await vault.WriteAsync("Foo", new MemoryStream("A"u8.ToArray()));
+        await vault.WriteAsync("foo", new MemoryStream("bbb"u8.ToArray()));
+        await vault.WriteAsync("keep.txt", new MemoryStream("keep"u8.ToArray()));
+
+        await using var backend = new NativeVaultBackend(vault);
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "V1112Dokan", cts.Token);
+
+        // 1. FindFilesWithPattern on non-existent directory returns PathNotFound (never Success with empty list).
+        var missingInfo = new FakeFileInfo { IsDirectory = true };
+        Assert.Equal(DokanResult.PathNotFound, ops.FindFilesWithPattern(@"\no-such-dir", "*", out var missingEntries, missingInfo));
+        Assert.Empty(missingEntries);
+
+        // 2. Case-colliding directory lists both Foo and foo via ByExactName parity, and rejects unmatched third casing "FOO".
+        var rootInfo = new FakeFileInfo { IsDirectory = true };
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\", DokanFileAccess.ReadData, FileShare.ReadWrite, FileMode.Open, FileOptions.None, FileAttributes.Directory, rootInfo));
+        Assert.Equal(DokanResult.Success, ops.FindFilesWithPattern(@"\", "*", out var entries, rootInfo));
+        ops.Cleanup(@"\", rootInfo);
+        ops.CloseFile(@"\", rootInfo);
+        Assert.Contains(entries, e => e.FileName == "Foo" && e.Length == 1);
+        Assert.Contains(entries, e => e.FileName == "foo" && e.Length == 3);
+        var thirdCaseInfo = new FakeFileInfo();
+        Assert.Equal(DokanResult.FileNotFound, ops.CreateFile(@"\FOO", DokanFileAccess.ReadData, FileShare.ReadWrite, FileMode.Open, FileOptions.None, FileAttributes.Normal, thirdCaseInfo));
+
+        // 3. Cleanup with DeletePending when Revision is null never invokes unversioned DeleteAsync.
+        var unversionedDeleteCalls = 0;
+        var nullRevBackend = new UnversionedDeleteGuardBackend(backend, () => Interlocked.Increment(ref unversionedDeleteCalls));
+        using var ops2 = new VaultDokanOperations(nullRevBackend, "V1112NullRev", cts.Token);
+        var delInfo = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops2.CreateFile(@"\keep.txt", DokanFileAccess.Delete | DokanFileAccess.ReadAttributes, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, delInfo));
+        delInfo.DeletePending = true;
+        ops2.Cleanup(@"\keep.txt", delInfo);
+        ops2.CloseFile(@"\keep.txt", delInfo);
+        Assert.Equal(0, unversionedDeleteCalls);
+        Assert.NotNull(await backend.CurrentFileAsync("keep.txt"));
+    }
+
+    private sealed class UnversionedDeleteGuardBackend(IVaultBackend inner, Action onUnversionedDelete) : ForwardingVaultBackend(inner)
+    {
+        public override async Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken ct = default) =>
+            (await base.ListChildrenAsync(directory, ct)).Select(e => e.IsDirectory ? e : e with { Revision = null }).ToList();
+
+        public override Task DeleteAsync(string vaultPath, CancellationToken ct = default)
+        {
+            onUnversionedDelete();
+            return base.DeleteAsync(vaultPath, ct);
         }
     }
 

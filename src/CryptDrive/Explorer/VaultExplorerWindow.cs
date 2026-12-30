@@ -2994,7 +2994,7 @@ public sealed partial class VaultExplorerWindow : Window
             LastSearchMillisecondsForTesting = watch.Elapsed.TotalMilliseconds;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) when (error is IOException or HttpRequestException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or HttpRequestException or TaskCanceledException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidOperationException)
         {
             if (token.IsCancellationRequested || pane.Location != location) return;
             Console.Error.WriteLine($"The search did not finish: {AppLog.Describe(error)}");

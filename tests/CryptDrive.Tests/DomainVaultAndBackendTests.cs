@@ -737,6 +737,338 @@ public sealed class DriveVaultStorageTests : IDisposable
         Assert.Equal(data[^100..], tail);
     }
 
+    [Fact]
+    public void V1112_Ce01_Ce03_NameBounds_SurrogateSafety_And_AsidePreservation()
+    {
+        Assert.True(NativeVault.IsSafeName(new string('a', 255)));
+        Assert.False(NativeVault.IsSafeName(new string('a', 256)));
+        Assert.False(Windows.CloudFilesProvider.IsShowableName(new string('a', 256)));
+
+        static void AssertValidUtf16(string s)
+        {
+            Assert.True(s.Length is > 0 and <= 255, $"len={s.Length}");
+            for (var i = 0; i < s.Length; i++)
+            {
+                if (char.IsHighSurrogate(s[i]))
+                {
+                    Assert.True(i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]), "split high surrogate");
+                    i++;
+                }
+                else
+                {
+                    Assert.False(char.IsLowSurrogate(s[i]), "unpaired low surrogate");
+                }
+            }
+        }
+
+        var emojiName = string.Concat(Enumerable.Repeat("😀", 125)) + ".txt"; // 254 chars
+        var mark = " (conflict)";
+        var first = Windows.ConflictNames.Free(emojiName, mark, _ => false);
+        AssertValidUtf16(first);
+        Assert.Contains(mark, first);
+        Assert.EndsWith(".txt", first);
+        var second = Windows.ConflictNames.Free(emojiName, mark, n => n == first);
+        AssertValidUtf16(second);
+        Assert.Contains($"{mark} (2)", second);
+
+        var dotFile = "." + new string('x', 254);
+        var dotConflict = Windows.ConflictNames.Free(dotFile, mark, _ => false);
+        AssertValidUtf16(dotConflict);
+        Assert.StartsWith(".", dotConflict);
+        Assert.EndsWith(mark, dotConflict);
+
+        var longExt = "a." + new string('e', 252);
+        var extConflict = Windows.ConflictNames.Free(longExt, mark, _ => false);
+        AssertValidUtf16(extConflict);
+        Assert.EndsWith(mark, extConflict);
+
+        var uniq = Upload.TransferQueue.UniqueName(emojiName, isDirectory: false, n => n == emojiName);
+        AssertValidUtf16(uniq);
+        Assert.EndsWith(" (2).txt", uniq);
+
+        var longWithTrailingDot = new string('b', 254) + "...txt";
+        var local = Upload.TransferQueue.FreeLocalName(_root, longWithTrailingDot, isDirectory: false);
+        var leaf = Path.GetFileName(local);
+        AssertValidUtf16(leaf);
+        Assert.NotEqual('.', leaf[^1]);
+        Assert.NotEqual(' ', leaf[^1]);
+
+        var aside = NativeVault.MakeAsideName(emojiName, new DateTime(2026, 12, 30, 1, 2, 3, DateTimeKind.Utc));
+        AssertValidUtf16(aside);
+        var parsed = Explorer.VaultExplorerWindow.ParseAside(aside);
+        Assert.NotNull(parsed);
+        Assert.EndsWith(".txt", parsed!.Value.Name);
+    }
+
+    [Fact]
+    public async Task V1112_Ce04_TrashRetry_RevalidatesVersion_And_AbortsWhenModifiedOrAlreadyTrashed()
+    {
+        var drive = new MemoryDrive();
+        var storage = Storage(drive);
+        await storage.WriteAllBytesAsync("f.c9r", "v1"u8.ToArray());
+        var targetEntry = (await storage.FindAsync("f.c9r"))!;
+        var item = drive.Items.Values.Single(x => x.Name == "f.c9r");
+
+        // Case 1: First trash PATCH returns 503 while Device B concurrently overwrites v1 -> v2; retry must abort with Conflict.
+        var trashCalls = 0;
+        drive.Intercept = (req, id, body) =>
+        {
+            if (req.Method == HttpMethod.Patch && id == item.Id && body is not null && body.Contains("\"trashed\":true", StringComparison.Ordinal))
+            {
+                if (++trashCalls == 1)
+                {
+                    drive.Overwrite(item.Id, "v2-from-device-b"u8.ToArray());
+                    return MemoryDrive.ServerError();
+                }
+            }
+            return null;
+        };
+
+        var result = await storage.MutateAsync(StorageTarget.Of("f.c9r", targetEntry), new StorageMutation.Delete(), CancellationToken.None);
+        Assert.Equal(MutationOutcome.Conflict, result.Outcome);
+        Assert.Equal(1, trashCalls);
+        Assert.False(item.Trashed);
+        Assert.Equal("v2-from-device-b", Encoding.UTF8.GetString(item.Content));
+
+        // Case 2: First trash PATCH actually trashed the item on Drive before connection dropped; retry sees Trashed==true and skips sending a second PATCH.
+        drive.Intercept = null;
+        var entry2 = (await storage.FindAsync("f.c9r"))!;
+        var trashCalls2 = 0;
+        drive.Intercept = (req, id, body) =>
+        {
+            if (req.Method == HttpMethod.Patch && id == item.Id && body is not null && body.Contains("\"trashed\":true", StringComparison.Ordinal))
+            {
+                if (++trashCalls2 == 1)
+                {
+                    item.Trashed = true;
+                    item.Version++;
+                    return MemoryDrive.Dropped();
+                }
+            }
+            return null;
+        };
+        var result2 = await storage.MutateAsync(StorageTarget.Of("f.c9r", entry2), new StorageMutation.Delete(), CancellationToken.None);
+        Assert.Equal(MutationOutcome.Applied, result2.Outcome);
+        Assert.Equal(1, trashCalls2);
+        Assert.True(item.Trashed);
+    }
+
+    [Fact]
+    public async Task V1112_Ce05_LocalVaultStorage_RejectsUnreadableQuestionMarkVersion_And_DirectoryVersionConflict()
+    {
+        var dir = Path.Combine(_root, "ce05-local");
+        Directory.CreateDirectory(dir);
+        var local = new LocalVaultStorage(dir);
+        local.WriteAllBytes("a.c9r", "hello"u8.ToArray());
+        local.CreateDirectory("sub");
+
+        await Assert.ThrowsAsync<StorageFileChangedException>(() => local.OpenReadSessionAsync("a.c9r", "?", CancellationToken.None));
+        await Assert.ThrowsAsync<StorageFileChangedException>(() => local.OpenReadSessionAsync("a.c9r", "noid:5:123:?", CancellationToken.None));
+
+        var delQuestion = await local.MutateAsync(new StorageTarget("a.c9r", null, null, "a.c9r", "?"), new StorageMutation.Delete(), CancellationToken.None);
+        Assert.Equal(MutationOutcome.Conflict, delQuestion.Outcome);
+        var delColonQ = await local.MutateAsync(new StorageTarget("a.c9r", null, null, "a.c9r", "noid:5:123:?"), new StorageMutation.Delete(), CancellationToken.None);
+        Assert.Equal(MutationOutcome.Conflict, delColonQ.Outcome);
+        Assert.True(local.FileExists("a.c9r"));
+
+        var dirWithVer = await local.MutateAsync(new StorageTarget("sub", null, null, "sub", "v1"), new StorageMutation.Delete(), CancellationToken.None);
+        Assert.Equal(MutationOutcome.Conflict, dirWithVer.Outcome);
+        Assert.True(local.DirectoryExists("sub"));
+    }
+
+    [Fact]
+    public async Task V1112_ConcurrentOverwriteRescue_EmptyFolderTrashRace_And_GroupChildrenSlashFilter()
+    {
+        var drive = new MemoryDrive();
+        var storage = Storage(drive);
+        await storage.WriteAllBytesAsync("note.c9r", "v1-base"u8.ToArray());
+        var baseEntry = (await storage.FindAsync("note.c9r"))!;
+        var fileItem = drive.Items.Values.Single(x => x.Name == "note.c9r");
+
+        // 1. Simulate Device B overwriting right as Device A's version-bound PATCH lands -> revisions.list rescues Device B's edit!
+        var injected = false;
+        drive.Intercept = (req, id, _) =>
+        {
+            if (!injected && req.Method == HttpMethod.Patch && id == fileItem.Id && req.RequestUri!.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
+            {
+                injected = true;
+                drive.Overwrite(fileItem.Id, "v2-device-b"u8.ToArray());
+            }
+            return null;
+        };
+        var writeResult = await storage.MutateAsync(
+            StorageTarget.Of("note.c9r", baseEntry),
+            new StorageMutation.Write(9, null, s => s.WriteAsync("v2-dev-a!"u8.ToArray()).AsTask()),
+            CancellationToken.None);
+        drive.Intercept = null;
+        Assert.Equal(MutationOutcome.Applied, writeResult.Outcome);
+        Assert.Equal("v2-dev-a!", Encoding.UTF8.GetString(fileItem.Content));
+        var siblings = drive.Children(MemoryDrive.RootId).Where(c => c.Name == "note.c9r").ToList();
+        Assert.Equal(2, siblings.Count);
+        Assert.Contains(siblings, s => Encoding.UTF8.GetString(s.Content) == "v2-device-b");
+
+        // 1b. LIVE-GDRIVE-01: Google Drive v3 orders revisions.list by modifiedTime ascending, NOT upload commit order.
+        // Verify headIndex == 0 ([r_A, r_base, r_B]) and headIndex == 1 ([r_base, r_A, r_B]) both rescue Device B's edit,
+        // while a normal sequential 3-revision history (v1 -> v2 -> v3) creates ZERO spurious conflict copies.
+        var tBase = new DateTime(2026, 6, 1, 10, 0, 0, DateTimeKind.Utc);
+        foreach (var (fileName, modA, modB) in new[]
+        {
+            ("live-head0.c9r", tBase.AddMinutes(-10), tBase.AddMinutes(5)), // headIndex == 0 out of 3
+            ("live-head1.c9r", tBase.AddMinutes(2), tBase.AddMinutes(5)),   // headIndex == 1 out of 3
+        })
+        {
+            var created = drive.Add(MemoryDrive.RootId, fileName, folder: false, "v1-base"u8.ToArray(), tBase);
+            storage.Forget(fileName);
+            var entry = (await storage.FindAsync(fileName))!;
+            var fired = false;
+            drive.Intercept = (req, id, _) =>
+            {
+                if (!fired && req.Method == HttpMethod.Patch && id == created.Id && req.RequestUri!.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
+                {
+                    fired = true;
+                    drive.Overwrite(created.Id, "v2-device-b-newer-mtime"u8.ToArray(), modB);
+                }
+                return null;
+            };
+            var res = await storage.MutateAsync(
+                StorageTarget.Of(fileName, entry),
+                new StorageMutation.Write(17, modA, s => s.WriteAsync("v2-device-a-older"u8.ToArray()).AsTask()),
+                CancellationToken.None);
+            drive.Intercept = null;
+            Assert.Equal(MutationOutcome.Applied, res.Outcome);
+            Assert.Equal("v2-device-a-older", Encoding.UTF8.GetString(created.Content));
+            var copies = drive.Children(MemoryDrive.RootId).Where(c => c.Name == fileName).ToList();
+            Assert.Equal(2, copies.Count);
+            Assert.Contains(copies, s => Encoding.UTF8.GetString(s.Content) == "v2-device-b-newer-mtime");
+        }
+
+        // Negative control: normal sequential 3-revision history (v1 -> v2 -> v3) without concurrent overwrite creates zero siblings.
+        var seq = drive.Add(MemoryDrive.RootId, "seq-three.c9r", folder: false, "seq-v1"u8.ToArray(), tBase);
+        drive.Overwrite(seq.Id, "seq-v2"u8.ToArray(), tBase.AddMinutes(1));
+        storage.Forget("seq-three.c9r");
+        var seqEntry = (await storage.FindAsync("seq-three.c9r"))!;
+        var seqRes = await storage.MutateAsync(
+            StorageTarget.Of("seq-three.c9r", seqEntry),
+            new StorageMutation.Write(6, tBase.AddMinutes(2), s => s.WriteAsync("seq-v3"u8.ToArray()).AsTask()),
+            CancellationToken.None);
+        Assert.Equal(MutationOutcome.Applied, seqRes.Outcome);
+        Assert.Single(drive.Children(MemoryDrive.RootId), c => c.Name == "seq-three.c9r");
+
+        // 1c. Revision-set-subtraction regressions (Stage 5E):
+        // (i) base -> B -> A where B.ModifiedUtc < base.ModifiedUtc (ascending order [B, base, A]): B must be rescued 100%.
+        {
+            var f = drive.Add(MemoryDrive.RootId, "revset-b-older.c9r", folder: false, "v1-base"u8.ToArray(), tBase);
+            storage.Forget("revset-b-older.c9r");
+            var entry = (await storage.FindAsync("revset-b-older.c9r"))!;
+            var fired = false;
+            drive.Intercept = (req, id, _) =>
+            {
+                if (!fired && req.Method == HttpMethod.Patch && id == f.Id && req.RequestUri!.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
+                {
+                    fired = true;
+                    drive.Overwrite(f.Id, "v2-device-b-older-than-base"u8.ToArray(), tBase.AddMinutes(-10));
+                }
+                return null;
+            };
+            var res = await storage.MutateAsync(
+                StorageTarget.Of("revset-b-older.c9r", entry),
+                new StorageMutation.Write(10, tBase.AddMinutes(5), s => s.WriteAsync("v3-dev-a!!"u8.ToArray()).AsTask()),
+                CancellationToken.None);
+            drive.Intercept = null;
+            Assert.True(fired);
+            Assert.Equal(MutationOutcome.Applied, res.Outcome);
+            var copies = drive.Children(MemoryDrive.RootId).Where(c => c.Name == "revset-b-older.c9r").ToList();
+            Assert.Equal(2, copies.Count);
+            Assert.Contains(copies, s => Encoding.UTF8.GetString(s.Content) == "v2-device-b-older-than-base");
+            Assert.Contains(copies, s => Encoding.UTF8.GetString(s.Content) == "v3-dev-a!!");
+        }
+
+        // (ii) old -> base -> B -> A with ascending order [old, A, base, B]: B must be rescued 100% and old must NOT be rescued.
+        {
+            var f = drive.Add(MemoryDrive.RootId, "revset-old-a-base-b.c9r", folder: false, "v0-old-history"u8.ToArray(), tBase.AddMinutes(-30));
+            drive.Overwrite(f.Id, "v1-base"u8.ToArray(), tBase);
+            storage.Forget("revset-old-a-base-b.c9r");
+            var entry = (await storage.FindAsync("revset-old-a-base-b.c9r"))!;
+            var fired = false;
+            drive.Intercept = (req, id, _) =>
+            {
+                if (!fired && req.Method == HttpMethod.Patch && id == f.Id && req.RequestUri!.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
+                {
+                    fired = true;
+                    drive.Overwrite(f.Id, "v2-device-b-newest"u8.ToArray(), tBase.AddMinutes(10));
+                }
+                return null;
+            };
+            var res = await storage.MutateAsync(
+                StorageTarget.Of("revset-old-a-base-b.c9r", entry),
+                new StorageMutation.Write(13, tBase.AddMinutes(-10), s => s.WriteAsync("v3-device-a!!"u8.ToArray()).AsTask()),
+                CancellationToken.None);
+            drive.Intercept = null;
+            Assert.True(fired);
+            Assert.Equal(MutationOutcome.Applied, res.Outcome);
+            var copies = drive.Children(MemoryDrive.RootId).Where(c => c.Name == "revset-old-a-base-b.c9r").ToList();
+            Assert.Equal(2, copies.Count);
+            Assert.Contains(copies, s => Encoding.UTF8.GetString(s.Content) == "v2-device-b-newest");
+            Assert.Contains(copies, s => Encoding.UTF8.GetString(s.Content) == "v3-device-a!!");
+            Assert.DoesNotContain(copies, s => Encoding.UTF8.GetString(s.Content) == "v0-old-history");
+        }
+
+        // (iii) Sequential r1 -> r2 -> r3 where r3.ModifiedUtc < r1.ModifiedUtc: ZERO sibling copies!
+        {
+            var f = drive.Add(MemoryDrive.RootId, "revset-seq-older-r3.c9r", folder: false, "seq-r1"u8.ToArray(), tBase);
+            drive.Overwrite(f.Id, "seq-r2"u8.ToArray(), tBase.AddMinutes(5));
+            storage.Forget("revset-seq-older-r3.c9r");
+            var entry = (await storage.FindAsync("revset-seq-older-r3.c9r"))!;
+            var res = await storage.MutateAsync(
+                StorageTarget.Of("revset-seq-older-r3.c9r", entry),
+                new StorageMutation.Write(6, tBase.AddMinutes(-20), s => s.WriteAsync("seq-r3"u8.ToArray()).AsTask()),
+                CancellationToken.None);
+            Assert.Equal(MutationOutcome.Applied, res.Outcome);
+            var copies = drive.Children(MemoryDrive.RootId).Where(c => c.Name == "revset-seq-older-r3.c9r").ToList();
+            Assert.Single(copies);
+            Assert.Equal("seq-r3", Encoding.UTF8.GetString(copies[0].Content));
+        }
+
+        // 2. Empty-folder trash race: child arrives right after TrashAsync -> UntrashAsync rescues folder and returns false!
+        await storage.CreateDirectoryAsync("empty-race");
+        var folderItem = drive.Items.Values.Single(x => x.Name == "empty-race");
+        var raceTriggered = false;
+        drive.Intercept = (req, id, body) =>
+        {
+            if (!raceTriggered && req.Method == HttpMethod.Patch && id == folderItem.Id && body is not null && body.Contains("\"trashed\":true", StringComparison.Ordinal))
+            {
+                raceTriggered = true;
+                drive.Add(folderItem.Id, "late-child.c9r", folder: false, "child"u8.ToArray());
+            }
+            return null;
+        };
+        Assert.False(await storage.DeleteEmptyDirectoryAsync("empty-race"));
+        drive.Intercept = null;
+        Assert.False(folderItem.Trashed);
+
+        // 3. GroupChildren filters names containing '/' while HasLiveChildAsync refuses deleting a folder holding one.
+        await storage.CreateDirectoryAsync("slash-dir");
+        var slashDir = drive.Items.Values.Single(x => x.Name == "slash-dir");
+        drive.Add(slashDir.Id, "bad/name.c9r", folder: false, "x"u8.ToArray());
+        storage.Forget("slash-dir");
+        Assert.Empty(await storage.ListAsync("slash-dir"));
+        Assert.False(await storage.DeleteEmptyDirectoryAsync("slash-dir"));
+        Assert.False(slashDir.Trashed);
+
+        // 4. NativeVault.ReplaceAsync case-only move (source == existingPath) moves directly without set-aside/delete.
+        var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64);
+        var localVaultDir = Path.Combine(_root, "case-replace");
+        Directory.CreateDirectory(localVaultDir);
+        var localStorage = new LocalVaultStorage(localVaultDir);
+        using (var fmt = new CryptomatorFormat(key.ToArray())) localStorage.CreateDirectory(fmt.DirectoryPath(""));
+        using var vault = new NativeVault(localStorage, key);
+        await vault.WriteAsync("foo.txt", new MemoryStream("payload"u8.ToArray()));
+        var existing = (await vault.FindAsync("foo.txt"))!;
+        await vault.ReplaceAsync("foo.txt", "FOO.txt", move: true, expectedVersion: existing.Version, existingPath: "foo.txt");
+        Assert.Null(await vault.FindAsync("foo.txt"));
+        Assert.NotNull(await vault.FindAsync("FOO.txt"));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); }
@@ -2923,7 +3255,7 @@ public sealed class AstraDeepAudit6FixesTests : IDisposable
     {
         var vaultDir = Directory.CreateDirectory(Path.Combine(_root, "x1-vault")).FullName;
         var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "x1-sync")).FullName;
-        var key = RandomNumberGenerator.GetBytes(64);
+        var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64);
         using var vault = new NativeVault(vaultDir, key);
         await using var backend = new NativeVaultBackend(vault);
 
@@ -3005,7 +3337,7 @@ public sealed class AstraDeepAudit6FixesTests : IDisposable
     public async Task X2_native_vault_does_not_delete_directory_whose_cipher_folder_has_dirid_c9r_subfolder()
     {
         using var drive = new MemoryDrive();
-        var key = RandomNumberGenerator.GetBytes(64);
+        var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64);
         using IVaultStorage storage = CreateDriveStorage(drive);
         using var vault = new NativeVault(storage, key);
         await vault.CreateDirectoryAsync("sub");
@@ -3026,7 +3358,7 @@ public sealed class AstraDeepAudit6FixesTests : IDisposable
     public async Task X2_native_vault_does_not_treat_name_c9s_subfolder_as_empty_marker_on_create_or_delete()
     {
         var vaultDir = Directory.CreateDirectory(Path.Combine(_root, "x2-name-c9s")).FullName;
-        var key = RandomNumberGenerator.GetBytes(64);
+        var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64);
         using var format = new CryptomatorFormat(key);
         var longDirName = LongName("dir-x2");
         var encrypted = format.EncryptName(longDirName, "") + ".c9r";
@@ -3068,7 +3400,7 @@ public sealed class AstraDeepAudit6FixesTests : IDisposable
     public async Task X3_local_unversioned_shortened_file_deletes_preserve_unexpected_siblings_in_c9s_container()
     {
         var vaultDir = Directory.CreateDirectory(Path.Combine(_root, "x3-local")).FullName;
-        var key = RandomNumberGenerator.GetBytes(64);
+        var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64);
         using IVaultStorage storage = new LocalVaultStorage(vaultDir);
         using var vault = new NativeVault(storage, key);
 
@@ -3112,7 +3444,7 @@ public sealed class AstraDeepAudit6FixesTests : IDisposable
     public async Task X3_ambiguous_c9s_node_with_both_dir_c9r_and_contents_c9r_is_refused_and_preserved()
     {
         var vaultDir = Directory.CreateDirectory(Path.Combine(_root, "x3-ambiguous")).FullName;
-        var key = RandomNumberGenerator.GetBytes(64);
+        var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64);
         using IVaultStorage storage = new LocalVaultStorage(vaultDir);
         using var vault = new NativeVault(storage, key);
 
@@ -3144,7 +3476,7 @@ public sealed class AstraDeepAudit6FixesTests : IDisposable
     public async Task X3_direct_delete_of_ambiguous_c9s_node_does_not_delete_referenced_folder_children()
     {
         var vaultDir = Directory.CreateDirectory(Path.Combine(_root, "x3-ambiguous-direct")).FullName;
-        var key = RandomNumberGenerator.GetBytes(64);
+        var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64);
         using IVaultStorage storage = new LocalVaultStorage(vaultDir);
         using var vault = new NativeVault(storage, key);
 
@@ -3216,7 +3548,7 @@ public sealed class AstraDeepAudit6FixesTests : IDisposable
     public async Task X3_drive_unversioned_shortened_file_delete_preserves_siblings_and_cleans_up_clean_c9s()
     {
         using var drive = new MemoryDrive();
-        var key = RandomNumberGenerator.GetBytes(64);
+        var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64);
         using IVaultStorage storage = CreateDriveStorage(drive);
         using var vault = new NativeVault(storage, key);
 

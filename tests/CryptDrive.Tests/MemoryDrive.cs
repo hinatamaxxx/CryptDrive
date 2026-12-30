@@ -31,6 +31,8 @@ internal sealed partial class MemoryDrive : HttpMessageHandler
         public long Version = 1;
         /// <summary>The revisions of a file's content Drive still keeps (headRevisionId → bytes), and the newest.</summary>
         public readonly Dictionary<string, byte[]> Revisions = new(StringComparer.Ordinal);
+        /// <summary>Client-supplied modifiedTime of each revision (used by Drive v3 revisions.list ascending order).</summary>
+        public readonly Dictionary<string, DateTime> RevisionModified = new(StringComparer.Ordinal);
         public string? Head;
     }
 
@@ -79,6 +81,7 @@ internal sealed partial class MemoryDrive : HttpMessageHandler
     {
         var revision = "rev" + Interlocked.Increment(ref _revision);
         item.Revisions[revision] = item.Content.ToArray();
+        item.RevisionModified[revision] = item.Modified;
         item.Head = revision;
     }
 
@@ -88,18 +91,22 @@ internal sealed partial class MemoryDrive : HttpMessageHandler
         lock (Items)
         {
             var item = Items[id];
-            foreach (var revision in item.Revisions.Keys.Where(revision => revision != item.Head).ToArray()) item.Revisions.Remove(revision);
+            foreach (var revision in item.Revisions.Keys.Where(revision => revision != item.Head).ToArray())
+            {
+                item.Revisions.Remove(revision);
+                item.RevisionModified.Remove(revision);
+            }
         }
     }
 
     /// <summary>Another program writes new content into the file in place (as Drive's web or another sync client may).</summary>
-    public void Overwrite(string id, byte[] content)
+    public void Overwrite(string id, byte[] content, DateTime? modified = null)
     {
         lock (Items)
         {
             var item = Items[id];
             item.Content = content;
-            item.Modified = DateTime.UtcNow;
+            item.Modified = modified ?? DateTime.UtcNow;
             item.Version++;
             NewRevision(item);
             Changes.Add(id);
@@ -341,6 +348,22 @@ internal sealed partial class MemoryDrive : HttpMessageHandler
                 var metadata = JsonNode.Parse(body!)!;
                 return Answer(Json(Add((string)metadata["parents"]![0]!, (string)metadata["name"]!, true)));
             }
+            if (path.EndsWith("/revisions", StringComparison.Ordinal) && request.Method == HttpMethod.Get)
+            {
+                var revFileId = Uri.UnescapeDataString(path.Split('/')[^2]);
+                if (!Items.TryGetValue(revFileId, out var revFile) || revFile.IsFolder) return Error(HttpStatusCode.NotFound, "notFound");
+                if (OmitRevisions) return Error(HttpStatusCode.Forbidden, "forbidden");
+                var revs = new JsonArray(revFile.Revisions
+                    .OrderBy(pair => revFile.RevisionModified.GetValueOrDefault(pair.Key, revFile.Modified))
+                    .Select(pair => (JsonNode)new JsonObject
+                    {
+                        ["id"] = pair.Key,
+                        ["size"] = pair.Value.Length.ToString(),
+                        ["modifiedTime"] = revFile.RevisionModified.GetValueOrDefault(pair.Key, revFile.Modified).ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                        ["md5Checksum"] = OmitChecksums ? null : Convert.ToHexString(System.Security.Cryptography.MD5.HashData(pair.Value)).ToLowerInvariant()
+                    }).ToArray());
+                return Answer(new JsonObject { ["revisions"] = revs });
+            }
             string? revision = null;
             if (path.IndexOf("/revisions/", StringComparison.Ordinal) is var at and > 0)
             {
@@ -354,7 +377,12 @@ internal sealed partial class MemoryDrive : HttpMessageHandler
                 Interlocked.Increment(ref MediaRequests);
                 var content = found.Content;
                 if (revision is not null && !found.Revisions.TryGetValue(revision, out content)) return Error(HttpStatusCode.NotFound, "revisionNotFound");
-                var range = request.Headers.Range!.Ranges.Single();
+                if (request.Headers.Range is null)
+                {
+                    Interlocked.Add(ref ContentBytesRead, content!.Length);
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content.ToArray()) };
+                }
+                var range = request.Headers.Range.Ranges.Single();
                 var from = (int)range.From!.Value;
                 if (from >= content!.Length) return new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable) { Content = new StringContent("{}") };
                 var to = (int)Math.Min(range.To!.Value, content.Length - 1);
@@ -466,6 +494,9 @@ internal static class TestPaths
             if (File.Exists(Path.Combine(dir.FullName, "CryptDrive.slnx"))) return dir.FullName;
         throw new InvalidOperationException("Repository root (CryptDrive.slnx) not found.");
     }
+
+    internal static string FindUiVisualContractPath() =>
+        Path.Combine(FindRepoRoot(), "tests", "CryptDrive.Tests", "Fixtures", "ui-visual-contract.json");
 
     internal static string FindGoldenVectorsPath()
     {

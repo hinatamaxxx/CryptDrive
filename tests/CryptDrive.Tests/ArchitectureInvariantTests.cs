@@ -1248,14 +1248,14 @@ public sealed class ArchitectureInvariantTests
         {
             if (!syncScript.Contains("ai-factory\\formal", StringComparison.Ordinal)
                 || !syncScript.Contains("Join-Path $SourceRepo 'formal'", StringComparison.Ordinal)
-                || !syncScript.Contains("exportedLeanCount -lt 13", StringComparison.Ordinal)
+                || !syncScript.Contains("exportedLeanCount -lt 11", StringComparison.Ordinal)
                 || !syncScript.Contains("formal\\golden-vectors.json", StringComparison.Ordinal)
                 || !syncScript.Contains("gh run watch", StringComparison.Ordinal)
                 || !syncScript.Contains("LEAN_KERNEL_AUDIT_PASS", StringComparison.Ordinal)
                 || !syncScript.Contains("GOLDEN_VECTORS_PARITY_PASS", StringComparison.Ordinal)
                 || !syncScript.Contains("select(.conclusion != \"success\")", StringComparison.Ordinal))
             {
-                issues.Add("Sync-PublicRepository.ps1 must fail-closed on >=13 formal/*.lean + golden-vectors.json export and watch post-push GitHub Actions step conclusions and proof logs");
+                issues.Add("Sync-PublicRepository.ps1 must fail-closed on >=11 formal/*.lean + golden-vectors.json export and watch post-push GitHub Actions step conclusions and proof logs");
             }
             var enableActionsIdx = syncScript.IndexOf("actions/permissions", StringComparison.Ordinal);
             var pushMainIdx = syncScript.IndexOf("push origin main", StringComparison.Ordinal);
@@ -1269,8 +1269,8 @@ public sealed class ArchitectureInvariantTests
 
         if (isExportedPublicTree)
         {
-            if (formalLeanCount < 13)
-                issues.Add($"exported public tree must bundle >= 13 formal/*.lean modules (found {formalLeanCount})");
+            if (formalLeanCount < 11)
+                issues.Add($"exported public tree must bundle >= 11 formal/*.lean modules (found {formalLeanCount})");
             if (!hasGoldenVectors)
                 issues.Add("exported public tree is missing formal/golden-vectors.json");
             if (!hasTheoremStatements)
@@ -1294,8 +1294,8 @@ public sealed class ArchitectureInvariantTests
         var syncScript = File.Exists(syncScriptPath) ? File.ReadAllText(syncScriptPath) : null;
 
         // Sabotage self-checks: ensure every past leak pattern is caught mechanically.
-        Assert.NotEmpty(PublicVerificationViolations(verifyYml?.Replace("core.longpaths true", ""), verifyMd, syncScript, false, 13, true, true));
-        Assert.NotEmpty(PublicVerificationViolations((verifyYml ?? "") + "\nif: ${{ hashFiles('formal/VerifyAll.lean') != '' }}", verifyMd, syncScript, false, 13, true, true));
+        Assert.NotEmpty(PublicVerificationViolations(verifyYml?.Replace("core.longpaths true", ""), verifyMd, syncScript, false, 11, true, true));
+        Assert.NotEmpty(PublicVerificationViolations((verifyYml ?? "") + "\nif: ${{ hashFiles('formal/VerifyAll.lean') != '' }}", verifyMd, syncScript, false, 11, true, true));
         Assert.NotEmpty(PublicVerificationViolations(verifyYml, verifyMd, syncScript, isExportedPublicTree: true, formalLeanCount: 0, hasGoldenVectors: false, hasTheoremStatements: false));
 
         var formalDir = Path.Combine(repoRoot, "formal");

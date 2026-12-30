@@ -494,7 +494,11 @@ public sealed partial class CryptDriveWindow
     private void BuildUpdates(AppSettings settings)
     {
         PageTitle(Loc.T("更新"));
-        _content.Children.Add(StoreUpdateCard());
+        _content.Children.Add(StoreUpdateCard(settings));
+#if !STORE_BUILD
+        if (StoreUpdatePreviewCard() is { } previewCard)
+            _content.Children.Add(previewCard);
+#endif
     }
 
     // ---------------------------------------------------------------- about

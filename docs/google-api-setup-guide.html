@@ -940,9 +940,9 @@ CryptDrive の参照情報（Web にアクセスできる場合は最新のセ�
 - 仕様: CryptDrive は外部ソフトを介さず、Google Drive API と直接通信します。作成するのはデスクトップ アプリ用の OAuth クライアント（対象＝外部・本番環境、審査不要・課金不要、スコープ＝ https://www.googleapis.com/auth/drive のみ）です。今回の作業は Google Cloud 上の OAuth クライアント作成と JSON のダウンロードまでで、CryptDrive 本体のインストールは行いません。
 
 既存プロジェクト・既存キーがある場合の判断と影響の説明（重要）:
-- すでに「CryptDrive」（または cryptdrive-*）プロジェクトが存在する場合: いきなり新規プロジェクトを作る前に、プロジェクト選択一覧に既存の CryptDrive（または cryptdrive-*）プロジェクトがないか確認してください。すでに存在していた場合は勝手に新規作成も削除もせず、必ず私に次のように確認してください。
+- すでに「CryptDrive - PlainDrive」「CryptDrive」（cryptdrive-*）または姉妹アプリ「PlainDrive」（plaindrive-*）プロジェクトが存在する場合: いきなり新規プロジェクトを作る前に、プロジェクト選択一覧に既存の CryptDrive - PlainDrive、CryptDrive（cryptdrive-*）、または PlainDrive（plaindrive-*）プロジェクトがないか確認してください。すでに存在していた場合は勝手に新規作成も削除もせず、必ず私に次のように確認してください。
   「すでに『&lt;プロジェクト名&gt;』（ID: &lt;プロジェクトID&gt;）が見つかりました。2 台目の PC 設定・JSON キー紛失時の再発行・途中再開のいずれでも、この既存プロジェクトをそのまま再利用するのがおすすめです（プロジェクト作成上限も消費しません）。① この既存プロジェクトを使って設定確認・キー発行を進めるか、② 新しく別プロジェクトを作るか、どちらにしますか？」
-  既存プロジェクトを使う場合は、下の状態 2〜7（Google Drive API 有効化・ブランディング・本番環境への公開漏れ〔テスト中のまま放置〕・スコープ https://www.googleapis.com/auth/drive）を順番に点検し、不足や未公開があれば自動で補完してください。
+  既存プロジェクトを使う場合は、下の状態 2〜7（Google Drive API 有効化・ブランディング・本番環境への公開漏れ〔テスト中のまま放置〕・スコープ https://www.googleapis.com/auth/drive）を順番に点検し、不足や未公開があれば自動で補完してください（必要に応じてブランディングのアプリ名を「CryptDrive / PlainDrive」へ更新することも提案してください）。
 - すでに OAuth クライアント（API 接続キー）がある場合／JSON キーを紛失した場合／削除した場合の影響: プロジェクト内にすでに「デスクトップ アプリ」の OAuth クライアント（CryptDrive 等）が存在する場合、勝手に削除せず、以下の事実と影響を私にわかりやすく説明したうえで方法 A・B のどちらにするか確認してください。
   - JSON キー紛失・再ダウンロード不可の仕様: Google Cloud の仕様上、作成直後のダイアログを閉じた後は同じ JSON（既存のクライアント シークレット）を再ダウンロードできません（1 台目の PC の CryptDrive に登録済みなら PC 内に設定が残っていますが、新しい PC 用や再登録用に新しい JSON が必要な場合は再発行が必要です）。
   - キー（OAuth クライアント）を削除した場合の影響: Google ドライブ上の暗号化保管庫のデータ（.c9r ファイル）やパスワード・回復キーは一切消えません（OAuth キーはあくまでアプリが Google ドライブへ接続するための通行証です）。ただし、既存の OAuth クライアントを削除すると、その古いキーを使ってすでにログインしている他の PC（1 台目の PC など）の接続・トークン更新が無効になり、その PC でも新しい JSON キーの再登録と再ログインが必要になります。
@@ -952,12 +952,12 @@ CryptDrive の参照情報（Web にアクセスできる場合は最新のセ�
   - ※ 既存クライアントの種類が誤って「ウェブ アプリケーション」等になっていた場合は CryptDrive では動かない（redirect_uri_mismatch になる）ため、種類「デスクトップ アプリ」のクライアントを新規作成してください。
 
 最初から最後まで自動で整える状態:
-1. プロジェクト: 既存の CryptDrive（または cryptdrive-*）プロジェクトがない場合（または私が新規作成を選んだ場合）に新しいプロジェクトを作成（名前: CryptDrive、ID の案: cryptdrive-&lt;好きな英数字&gt;）。親リソースは「組織なし」のままとし、$300 無料トライアルの開始ボタンは絶対に押さないでください。
+1. プロジェクト: 既存の CryptDrive - PlainDrive、CryptDrive（cryptdrive-*）、または PlainDrive（plaindrive-*）プロジェクトがない場合（または私が新規作成を選んだ場合）に新しいプロジェクトを作成（名前: CryptDrive - PlainDrive、ID の案: cryptdrive-plaindrive-&lt;好きな英数字&gt;）。親リソースは「組織なし」のままとし、$300 無料トライアルの開始ボタンは絶対に押さないでください。
 2. API: 「API とサービス」→「ライブラリ」で Google Drive API を有効にする（既存プロジェクトで「管理」表示なら有効化済み）。
-3. 「Google Auth Platform」のブランディング: アプリ名に「CryptDrive」を入力し、「ユーザー サポート メール」と「デベロッパーの連絡先情報」には、Google Cloud コンソールのプルダウンや画面に表示されている現在ログイン中の Google アカウントのメールアドレスを選択・入力する。ホームページに https://hinatamaxxx.github.io/CryptDrive/ 、プライバシー ポリシー リンクに https://hinatamaxxx.github.io/CryptDrive/privacy.html 、承認済みドメインに hinatamaxxx.github.io を入れて保存する（未入力だと「アプリを公開」が押せません）。
+3. 「Google Auth Platform」のブランディング: アプリ名に「CryptDrive / PlainDrive」（姉妹アプリ PlainDrive とも同じ JSON キーを自然なログイン画面表示で共用できる推奨名）を入力し、「ユーザー サポート メール」と「デベロッパーの連絡先情報」には、Google Cloud コンソールのプルダウンや画面に表示されている現在ログイン中の Google アカウントのメールアドレスを選択・入力する。ホームページに https://hinatamaxxx.github.io/CryptDrive/ 、プライバシー ポリシー リンクに https://hinatamaxxx.github.io/CryptDrive/privacy.html 、承認済みドメインに hinatamaxxx.github.io を入れて保存する（未入力だと「アプリを公開」が押せません）。
 4. 対象（Audience）: ユーザーの種類は「外部」。作成後、公開ステータスで「アプリを公開」→「確認」を押して「本番環境」にする（テスト中のままだと 7 日でログインが切れ、未登録ユーザーは 403 エラーになります。既存プロジェクトでテスト中のままだった場合も必ず本番環境へ切り替える）。審査申請は行わない。
 5. データ アクセス（スコープ）: https://www.googleapis.com/auth/drive のみを追加して保存する。ほかのスコープは追加しない。
-6. クライアント: 種類「デスクトップ アプリ」、名前「CryptDrive」（既存クライアントを残して追加する場合は「CryptDrive-2」等）。「このクライアントを AI 搭載エージェントに使用する」にはチェックを入れない。作成直後のダイアログを閉じるとシークレットがマスクされて再取得できなくなるため、必ず閉じる前に「JSON をダウンロード」を押し、Downloads フォルダーへの保存完了を確認してから閉じる。
+6. クライアント: 種類「デスクトップ アプリ」、名前「CryptDrive - PlainDrive」（または「CryptDrive / PlainDrive」。既存クライアントを残して追加する場合は「CryptDrive-2」等）。「このクライアントを AI 搭載エージェントに使用する」にはチェックを入れない。作成直後のダイアログを閉じるとシークレットがマスクされて再取得できなくなるため、必ず閉じる前に「JSON をダウンロード」を押し、Downloads フォルダーへの保存完了を確認してから閉じる。
 7. 請求先アカウント（支払い方法・クレジットカード）は登録しない。割り当ての引き上げも申請しない。
 
 想定トラブル・例外時の動き方:
@@ -992,7 +992,7 @@ CryptDrive の参照情報（Web にアクセスできる場合は最新のセ�
           <ol>
             <li>上のボタンで Google Cloud のプロジェクト作成画面を開きます。</li>
             <li><strong>初回のみ「ようこそ」画面が出た場合：</strong>保管庫を置く Google アカウントか確認し、<strong>「利用規約に同意します」にだけチェック</strong>して<strong>「同意して続行」</strong>を押します。</li>
-            <li><strong>プロジェクト名</strong>に <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-ja')">CryptDrive<span class="copy-chip-hint">コピー</span></button><span class="status-msg" id="msg-name1-ja">コピーしました</span> と入力します。</li>
+            <li><strong>プロジェクト名</strong>に <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-ja')\">CryptDrive - PlainDrive<span class="copy-chip-hint">コピー</span></button><span class="status-msg" id="msg-name1-ja">コピーしました</span> と入力します。</li>
             <li><strong>親リソース</strong>は<strong>「組織なし」のまま</strong>にし、左下の<strong>「作成」</strong>を押します。</li>
           </ol>
           <div class="screen-shot" aria-label="新しいプロジェクト画面の図解">
@@ -1002,7 +1002,7 @@ CryptDrive の参照情報（Web にアクセスできる場合は最新のセ�
             </div>
             <div class="screen-body">
               <div style="font-weight:600">新しいプロジェクト</div>
-              <div class="mock-field"><span class="mock-field-label">プロジェクト名 *</span>CryptDrive</div>
+              <div class="mock-field"><span class="mock-field-label">プロジェクト名 *</span>CryptDrive - PlainDrive</div>
               <div><span class="mock-field" style="display:inline-block; min-width:200px"><span class="mock-field-label">親リソース *</span>組織なし</span><span class="tag-ok">そのまま</span></div>
               <div><span class="mock-btn ring-target">作成</span><span class="tag-hit">← ここを押す</span></div>
             </div>
@@ -1021,11 +1021,11 @@ CryptDrive の参照情報（Web にアクセスできる場合は最新のセ�
             <a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. Google Drive API を開く</a>
           </div>
           <ol>
-            <li>上のボタンで Google Drive API ページを開き、画面左上のプロジェクト選択欄が <code>CryptDrive</code> になっているか確認します（反映まで数秒かかります）。</li>
+            <li>上のボタンで Google Drive API ページを開き、画面左上のプロジェクト選択欄が <code>CryptDrive - PlainDrive</code> になっているか確認します（反映まで数秒かかります）。</li>
             <li>青い<strong>「有効にする」</strong>を押します。</li>
           </ol>
           <div class="screen-shot" aria-label="Google Drive API 有効化画面の図解">
-            <div class="screen-topbar"><span>Google Cloud &nbsp;[ <strong>CryptDrive</strong> ▾ ]</span><span>API とサービス / ライブラリ</span></div>
+            <div class="screen-topbar"><span>Google Cloud &nbsp;[ <strong>CryptDrive - PlainDrive</strong> ▾ ]</span><span>API とサービス / ライブラリ</span></div>
             <div class="screen-body">
               <div style="font-weight:600">Google Drive API</div>
               <div><span class="mock-btn ring-target">有効にする</span><span class="tag-hit">← ここを押す（「管理」なら完了済み）</span></div>
@@ -1042,7 +1042,7 @@ CryptDrive の参照情報（Web にアクセスできる場合は最新のセ�
             <a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. 「ブランディング」画面を開く</a>
           </div>
           <ol>
-            <li>上のボタンで「ブランディング」を開きます。初回で<strong>「開始」</strong>と出たら、アプリ名 <code>CryptDrive</code> → サポートメールに自分の Gmail → 対象<strong>「外部」</strong> → 連絡先メールに自分の Gmail → 同意して「作成」を押し、左メニューの<strong>「ブランディング」</strong>へ進みます。</li>
+            <li>上のボタンで「ブランディング」を開きます。初回で<strong>「開始」</strong>と出たら、アプリ名 <code>CryptDrive / PlainDrive</code>（<code>CryptDrive / PlainDrive</code> にしておくと、姉妹アプリの CryptDrive と PlainDrive の両方で同じ JSON キーを自然なログイン画面表示のまま共用できます） → サポートメールに自分の Gmail → 対象<strong>「外部」</strong> → 連絡先メールに自分の Gmail → 同意して「作成」を押し、左メニューの<strong>「ブランディング」</strong>へ進みます。</li>
             <li>次の 3 つを貼り付けます（手順 4 の「アプリを公開」を有効にするために必要です）：
               <ul>
                 <li><strong>アプリケーションのホームページ：</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-ja')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">コピー</span></button><span class="status-msg" id="msg-hp-ja">コピーしました</span></li>
@@ -1127,7 +1127,7 @@ CryptDrive の参照情報（Web にアクセスできる場合は最新のセ�
           </div>
           <ol>
             <li>上のボタン（または左メニューの<strong>「クライアント」</strong>）を開き、<strong>「クライアントを作成」</strong>を押します。</li>
-            <li><strong>アプリケーションの種類</strong>で<strong>「デスクトップ アプリ」</strong>を選び、<strong>名前</strong>に <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-ja')">CryptDrive<span class="copy-chip-hint">コピー</span></button><span class="status-msg" id="msg-name6-ja">コピーしました</span> と入力します。</li>
+            <li><strong>アプリケーションの種類</strong>で<strong>「デスクトップ アプリ」</strong>を選び、<strong>名前</strong>に <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-ja')\">CryptDrive - PlainDrive<span class="copy-chip-hint">コピー</span></button><span class="status-msg" id="msg-name6-ja">コピーしました</span> と入力します。</li>
             <li><strong>「このクライアントを AI 搭載エージェントに使用する」にはチェックを入れません。</strong></li>
             <li><strong>「作成」</strong>を押し、表示されたウィンドウで<strong>閉じる前にすぐ「JSON をダウンロード」</strong>を押します（ダイアログを閉じると Google 側でクライアント シークレットがマスクされ再表示できなくなります）。</li>
             <li>CryptDrive へ戻り、ウィザードの <strong>「JSON ファイルを選択…」</strong>（またはトレイメニュー等の <strong>「JSON キーを選んでログイン…」</strong>）からその JSON を選べば完了です。</li>
@@ -1137,14 +1137,14 @@ CryptDrive の参照情報（Web にアクセスできる場合は最新のセ�
             <div class="screen-topbar"><span>Google Auth Platform / クライアント / クライアントの作成</span></div>
             <div class="screen-body">
               <div class="mock-field"><span class="mock-field-label">アプリケーションの種類 *</span>デスクトップ アプリ ▾</div>
-              <div class="mock-field"><span class="mock-field-label">名前 *</span>CryptDrive</div>
+              <div class="mock-field"><span class="mock-field-label">名前 *</span>CryptDrive - PlainDrive</div>
               <div class="mock-check-row"><span class="mock-box"></span><span>このクライアントを AI 搭載エージェントに使用する</span><span class="tag-hit">× チェックしない</span></div>
               <div><span class="mock-btn ring-target">作成</span><span class="tag-hit">← 押したあと「JSON をダウンロード」</span></div>
             </div>
           </div>
           <div class="callout">
             <strong>初回ログインで「このアプリは Google で確認されていません」と出た場合（正常）：</strong><br>
-            個人用キーのため初回のみ表示されます。左下の<strong>「詳細」</strong>→<strong>「CryptDrive（安全ではないページ）に移動」</strong>と進みます（※別アカウント追加時などに「詳細」がなく最初から赤い枠が出た場合は、赤枠内の<strong>「CryptDrive に移動（安全でないサイト）」</strong>をクリックします）。次のアクセス権限画面では、<strong>Google ドライブの項目に必ずチェックを入れて「次へ」</strong>を押してください。完了後は公式の完了ページ（オフライン時はローカル完了ページ）へ移動します。古い <code>127.0.0.1</code> タブを再読み込みして「接続が拒否されました」と出ても一時ポートを閉じた正常動作です。
+            個人用キーのため初回のみ表示されます。左下の<strong>「詳細」</strong>→<strong>「CryptDrive / PlainDrive（安全ではないページ）に移動」</strong>と進みます（※別アカウント追加時などに「詳細」がなく最初から赤い枠が出た場合は、赤枠内の<strong>「CryptDrive / PlainDrive に移動（安全でないサイト）」</strong>をクリックします）。次のアクセス権限画面では、<strong>Google ドライブの項目に必ずチェックを入れて「次へ」</strong>を押してください。完了後は公式の完了ページ（オフライン時はローカル完了ページ）へ移動します。古い <code>127.0.0.1</code> タブを再読み込みして「接続が拒否されました」と出ても一時ポートを閉じた正常動作です。
           </div>
           <div class="callout callout-danger">
             <strong>「エラー 403: access_denied（テスト中…）」と出た場合：</strong><br>
@@ -1216,9 +1216,9 @@ Reference information for CryptDrive (if you can access the web, check the lates
 - Spec: CryptDrive talks directly to the Google Drive API with no helper software. Create a Desktop app OAuth client with Audience = External and In production (no verification, no billing) and scope = https://www.googleapis.com/auth/drive only. This task only sets up the OAuth client in Google Cloud and downloads its JSON; do not install CryptDrive.
 
 Handling existing projects and existing OAuth keys (IMPORTANT):
-- If a "CryptDrive" (or cryptdrive-*) project already exists: Before creating a new project, check the project selector for an existing CryptDrive (or cryptdrive-*) project. If found, do NOT create a new one or delete it on your own—always ask me:
+- If a "CryptDrive - PlainDrive", "CryptDrive" (cryptdrive-*), or sister-app "PlainDrive" (plaindrive-*) project already exists: Before creating a new project, check the project selector for any existing CryptDrive - PlainDrive, CryptDrive (cryptdrive-*), or PlainDrive (plaindrive-*) project. If found, do NOT create a new one or delete it on your own—always ask me:
   "I found an existing project '&lt;Project Name&gt;' (ID: &lt;Project ID&gt;). Whether you are setting up a 2nd PC, re-issuing a lost JSON key, or resuming setup, reusing this existing project is recommended (and saves your project quota). Would you like to (1) reuse this existing project to verify settings and issue a key, or (2) create a brand-new project?"
-  If reusing the existing project, inspect items 2–7 below in order (Google Drive API enabled, Branding, Publishing status not left in Testing, scope https://www.googleapis.com/auth/drive) and automatically fix anything missing or unpublished.
+  If reusing the existing project, inspect items 2–7 below in order (Google Drive API enabled, Branding, Publishing status not left in Testing, scope https://www.googleapis.com/auth/drive) and automatically fix anything missing or unpublished (also offer to update Branding App name to "CryptDrive / PlainDrive" if desired).
 - If an OAuth client (API key) already exists / JSON key was lost / impact of deleting a key: If a "Desktop app" OAuth client (such as CryptDrive) already exists in the project, do NOT delete it automatically. Clearly explain the facts and impact below and let me choose Method A or Method B:
   - Lost JSON cannot be re-downloaded: By Google Cloud design, once the post-creation dialog is closed, the same JSON (existing client secret) cannot be downloaded again (a 1st PC where CryptDrive is already configured keeps its copy locally, but a new JSON must be issued for a 2nd PC or re-registration).
   - Impact of deleting an OAuth client: Your encrypted vault files (.c9r), password, and recovery key on Google Drive are NEVER deleted or rendered unreadable (the OAuth key is only an access pass for the app to connect to Google Drive). However, deleting an existing OAuth client invalidates tokens (invalid_client) on any other PCs already signed in with that old key, requiring re-registration of the new JSON and re-sign-in on those PCs.
@@ -1228,12 +1228,12 @@ Handling existing projects and existing OAuth keys (IMPORTANT):
   - Note: If an existing client has the wrong type (such as "Web application"), it will fail in CryptDrive with redirect_uri_mismatch, so create a new client of type "Desktop app".
 
 Target final state to complete end to end:
-1. Project: If no existing CryptDrive (or cryptdrive-*) project exists (or I chose to create a new one), create a new project (name: CryptDrive, suggested ID: cryptdrive-&lt;letters-and-digits&gt;). Keep Location as "No organization", and NEVER click the $300 free trial activation button.
+1. Project: If no existing CryptDrive - PlainDrive, CryptDrive (cryptdrive-*), or PlainDrive (plaindrive-*) project exists (or I chose to create a new one), create a new project (name: CryptDrive - PlainDrive, suggested ID: cryptdrive-plaindrive-&lt;letters-and-digits&gt;). Keep Location as "No organization", and NEVER click the $300 free trial activation button.
 2. API: Enable Google Drive API under "APIs &amp; Services" → "Library" (if an existing project already shows "Manage", it is already enabled).
-3. Branding under "Google Auth Platform": Set App name to "CryptDrive", and for both "User support email" and "Developer contact information", select or enter the email address of the currently signed-in Google account shown in the Google Cloud console dropdown/screen. Set Application home page to https://hinatamaxxx.github.io/CryptDrive/ , Privacy policy link to https://hinatamaxxx.github.io/CryptDrive/privacy.html , and Authorized domains to hinatamaxxx.github.io , then save (required before "Publish app" is enabled).
+3. Branding under "Google Auth Platform": Set App name to "CryptDrive / PlainDrive" (recommended so the exact same OAuth JSON key works across both sister apps CryptDrive and PlainDrive with natural sign-in branding), and for both "User support email" and "Developer contact information", select or enter the email address of the currently signed-in Google account shown in the Google Cloud console dropdown/screen. Set Application home page to https://hinatamaxxx.github.io/CryptDrive/ , Privacy policy link to https://hinatamaxxx.github.io/CryptDrive/privacy.html , and Authorized domains to hinatamaxxx.github.io , then save (required before "Publish app" is enabled).
 4. Audience: Set User type to "External". After creation, under Publishing status click "Publish app" → "Confirm" to switch to "In production" (leaving it in Testing causes 7-day token expiry and 403 errors for unlisted users; also switch to In production if an existing project was left in Testing). Do not submit for verification.
 5. Data access (scopes): Add only https://www.googleapis.com/auth/drive and save. Do not add any other scope.
-6. Client: Type "Desktop app", name "CryptDrive" (or "CryptDrive-2", etc. when adding alongside an existing client). Leave "Use this client for an AI-powered agent" unchecked. Because closing the post-creation dialog masks the secret permanently, click "Download JSON" before closing and confirm the file finished saving to Downloads before closing the dialog.
+6. Client: Type "Desktop app", name "CryptDrive - PlainDrive" (or "CryptDrive / PlainDrive", or "CryptDrive-2" when adding alongside an existing client). Leave "Use this client for an AI-powered agent" unchecked. Because closing the post-creation dialog masks the secret permanently, click "Download JSON" before closing and confirm the file finished saving to Downloads before closing the dialog.
 7. Do not attach a billing account (payment method / credit card) and do not request a quota increase.
 
 Handling console variations &amp; edge cases:
@@ -1268,7 +1268,7 @@ Ground rules:
           <ol>
             <li>Open the Create Project page using the button above.</li>
             <li><strong>First-time "Welcome" popup:</strong> confirm your Google account, check <strong>only the Terms of Service box</strong>, and click <strong>Agree and continue</strong>.</li>
-            <li>Enter Project name <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-en')">CryptDrive<span class="copy-chip-hint">Copy</span></button><span class="status-msg" id="msg-name1-en">Copied</span>, keep <strong>Location as "No organization"</strong>, and click <strong>Create</strong>.</li>
+            <li>Enter Project name <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-en')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Copy</span></button><span class="status-msg" id="msg-name1-en">Copied</span>, keep <strong>Location as "No organization"</strong>, and click <strong>Create</strong>.</li>
           </ol>
           <div class="screen-shot" aria-label="New Project screen diagram">
             <div class="screen-banner-trap">
@@ -1277,7 +1277,7 @@ Ground rules:
             </div>
             <div class="screen-body">
               <div style="font-weight:600">New Project</div>
-              <div class="mock-field"><span class="mock-field-label">Project name *</span>CryptDrive</div>
+              <div class="mock-field"><span class="mock-field-label">Project name *</span>CryptDrive - PlainDrive</div>
               <div><span class="mock-field" style="display:inline-block; min-width:200px"><span class="mock-field-label">Location *</span>No organization</span><span class="tag-ok">Keep default</span></div>
               <div><span class="mock-btn ring-target">Create</span><span class="tag-hit">← Click here</span></div>
             </div>
@@ -1296,7 +1296,7 @@ Ground rules:
             <a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. Open Google Drive API</a>
           </div>
           <ol>
-            <li>Open the Google Drive API page above and verify that <code>CryptDrive</code> is selected in the top-left project selector.</li>
+            <li>Open the Google Drive API page above and verify that <code>CryptDrive - PlainDrive</code> is selected in the top-left project selector.</li>
             <li>Click <strong>Enable</strong>.</li>
           </ol>
         </div>
@@ -1310,7 +1310,7 @@ Ground rules:
             <a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. Open Branding</a>
           </div>
           <ol>
-            <li>Open <strong>Branding</strong> above. If you see <strong>Get started</strong> first, enter App name <code>CryptDrive</code> → your Gmail → <strong>External</strong> → Contact email: your Gmail → Create, then open <strong>Branding</strong> from the left menu.</li>
+            <li>Open <strong>Branding</strong> above. If you see <strong>Get started</strong> first, enter App name <code>CryptDrive / PlainDrive</code> (naming it <code>CryptDrive / PlainDrive</code> lets you reuse the exact same OAuth JSON key across both sister apps, CryptDrive and PlainDrive, with natural sign-in branding) → your Gmail → <strong>External</strong> → Contact email: your Gmail → Create, then open <strong>Branding</strong> from the left menu.</li>
             <li>Paste these 3 values so Google enables "Publish app" in Step 4:
               <ul>
                 <li><strong>Application home page:</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-en')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">Copy</span></button><span class="status-msg" id="msg-hp-en">Copied</span></li>
@@ -1394,7 +1394,7 @@ Ground rules:
           </div>
           <ol>
             <li>Open <strong>Clients</strong> above and click <strong>Create client</strong>.</li>
-            <li>Choose Application type <strong>Desktop app</strong> and enter Name <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-en')">CryptDrive<span class="copy-chip-hint">Copy</span></button><span class="status-msg" id="msg-name6-en">Copied</span>.</li>
+            <li>Choose Application type <strong>Desktop app</strong> and enter Name <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-en')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Copy</span></button><span class="status-msg" id="msg-name6-en">Copied</span>.</li>
             <li><strong>Leave "Use this client for an AI-powered agent" unchecked.</strong></li>
             <li>Click <strong>Create</strong>, then click <strong>Download JSON immediately before closing the popup</strong> (Google masks the client secret once the creation dialog is closed and will not show it again).</li>
             <li>Return to CryptDrive, click <strong>"Select JSON file…"</strong> in the wizard (or <strong>"Select JSON key &amp; sign in…"</strong> from the tray menu), and select that JSON file.</li>
@@ -1404,7 +1404,7 @@ Ground rules:
             <div class="screen-topbar"><span>Google Auth Platform / Clients / Create OAuth client ID</span></div>
             <div class="screen-body">
               <div class="mock-field"><span class="mock-field-label">Application type *</span>Desktop app ▾</div>
-              <div class="mock-field"><span class="mock-field-label">Name *</span>CryptDrive</div>
+              <div class="mock-field"><span class="mock-field-label">Name *</span>CryptDrive - PlainDrive</div>
               <div class="mock-check-row"><span class="mock-box"></span><span>Use this client for an AI-powered agent</span><span class="tag-hit">× Leave UNCHECKED</span></div>
               <div><span class="mock-btn ring-target">Create</span><span class="tag-hit">← Click, then "Download JSON"</span></div>
             </div>
@@ -1481,9 +1481,9 @@ CryptDrive 参考信息（若可联网，请先查看最新配置指南 https://
 - 规格说明：CryptDrive 无需辅助软件，直接与 Google Drive API 通信。需创建“桌面应用”类型的 OAuth 客户端（目标受众 = 外部且为正式版/In production，无需审核、无需绑定付款，范围仅限 https://www.googleapis.com/auth/drive）。本次任务仅完成 Google Cloud 中的 OAuth 客户端配置并下载 JSON，请勿安装 CryptDrive 本体。
 
 遇到已有项目或已有 OAuth 密钥时的判断与影响说明（重要）：
-- 若已存在“CryptDrive”（或 cryptdrive-*）项目：新建项目前请先检查项目选择器中是否已有 CryptDrive（或 cryptdrive-*）项目。若已存在，请勿擅自新建或删除，必须向我确认：
+- 若已存在“CryptDrive - PlainDrive”、“CryptDrive”（cryptdrive-*）或姊妹应用“PlainDrive”（plaindrive-*）项目：在创建新项目前，请先检查项目选择器中是否已有这些项目。若已存在，切勿擅自新建或删除，务必先向我确认：
   “检测到已有项目‘&lt;项目名称&gt;’（ID：&lt;项目ID&gt;）。无论是配置第 2 台电脑、JSON 密钥丢失后重发，还是接着上次继续配置，都建议直接复用该现有项目（也可节省项目配额）。请问：① 复用此现有项目检查配置并签发密钥，还是 ② 新建一个项目？”
-  选择复用现有项目时，请按顺序核查下方第 2～7 项（Google Drive API 已启用、品牌信息、发布状态是否仍停留在测试中、权限范围 https://www.googleapis.com/auth/drive），如有缺失或未发布请自动补全。
+  选择复用现有项目时，请按顺序核查下方第 2～7 项（Google Drive API 已启用、品牌信息、发布状态是否仍停留在测试中、权限范围 https://www.googleapis.com/auth/drive），如有缺失或未发布请自动补全（如需要，也可一并建议将品牌宣传中的应用名称更新为“CryptDrive / PlainDrive”）。
 - 若已有 OAuth 客户端（API 连接密钥）／JSON 丢失／删除密钥的影响：若项目中已存在“桌面应用”OAuth 客户端（如 CryptDrive），请勿擅自删除，先向我清楚说明以下事实与影响，再让我选择方案 A 或方案 B：
   - 丢失 JSON 无法重复下载：按照 Google Cloud 机制，创建完成对话框关闭后将无法再次下载同一份 JSON（现有客户端密钥会被隐藏；第 1 台已配置的电脑本地仍保留配置，但新电脑或重新注册需重新签发新 JSON）。
   - 删除 OAuth 客户端的影响：Google 云端硬盘中的加密保险库文件（.c9r）、密码和恢复密钥绝对不会丢失或无法解密（OAuth 密钥只是连接通行证）。但删除旧客户端会导致正在使用旧密钥的其他电脑令牌失效（invalid_client），需在那些电脑上重新导入新 JSON 并重新登录。
@@ -1493,12 +1493,12 @@ CryptDrive 参考信息（若可联网，请先查看最新配置指南 https://
   - ※ 若已有客户端类型误选为“Web 应用”等，CryptDrive 会报 redirect_uri_mismatch 无法使用，请新建“桌面应用”类型客户端。
 
 需全程自动完成的最终状态：
-1. 项目：若不存在已有 CryptDrive（或 cryptdrive-*）项目（或我选择新建），则新建项目（名称：CryptDrive，建议 ID：cryptdrive-&lt;字母数字&gt;）。位置保持“无组织”，绝对不要点击 $300 免费试用激活按钮。
+1. 项目：若不存在现有 CryptDrive - PlainDrive、CryptDrive（cryptdrive-*）或 PlainDrive（plaindrive-*）项目（或我选择新建），则创建新项目（名称：CryptDrive - PlainDrive，建议 ID：cryptdrive-plaindrive-&lt;字母数字&gt;）。位置保持“无组织”，绝不点击 $300 免费试用激活按钮。
 2. API：在“API 和服务”→“库”中启用 Google Drive API（若现有项目已显示“管理”，说明已启用）。
-3. “Google Auth Platform”品牌设置：应用名称填“CryptDrive”；“用户支持电子邮件”和“开发者联系信息”均选择或填写 Google Cloud 控制台下拉菜单/页面中显示的当前登录 Google 账号邮箱。应用首页填 https://hinatamaxxx.github.io/CryptDrive/ ，隐私权政策链接填 https://hinatamaxxx.github.io/CryptDrive/privacy.html ，已获授权的网域填 hinatamaxxx.github.io 并保存（未填写将无法点击“发布应用”）。
+3. “Google Auth Platform”品牌设置：应用名称填“CryptDrive / PlainDrive”（推荐，可与姊妹应用 PlainDrive 共用同一份 OAuth JSON 密钥并自然显示登录名称）；“用户支持电子邮件”和“开发者联系信息”均选择或填写 Google Cloud 控制台下拉菜单/页面中显示的当前登录 Google 账号邮箱。应用首页填 https://hinatamaxxx.github.io/CryptDrive/ ，隐私权政策链接填 https://hinatamaxxx.github.io/CryptDrive/privacy.html ，已获授权的网域填 hinatamaxxx.github.io 并保存（未填写将无法点击“发布应用”）。
 4. 目标受众（Audience）：用户类型选“外部（External）”。创建后在发布状态点击“发布应用（Publish app）”→“确认（Confirm）”切换为“正式版（In production）”（停留在测试中会导致 7 天登录过期且未添加用户出现 403 错误；现有项目若仍为测试中也必须切换）。不要提交审核验证。
 5. 数据访问（范围）：仅添加 https://www.googleapis.com/auth/drive 并保存，不要添加其他范围。
-6. 客户端：类型选“桌面应用（Desktop app）”，名称填“CryptDrive”（保留旧客户端新增时可填“CryptDrive-2”等）。不要勾选“将此客户端用于 AI 驱动的代理”。创建对话框关闭后密钥将被永久隐藏，务必在关闭前点击“下载 JSON”并确认已保存至 Downloads 文件夹后再关闭。
+6. 客户端：类型选“桌面应用（Desktop app）”，名称填“CryptDrive - PlainDrive”（或“CryptDrive / PlainDrive”；保留旧客户端新增时可填“CryptDrive-2”等）。不要勾选“将此客户端用于 AI 驱动的代理”。创建对话框关闭后密钥将被永久隐藏，务必在关闭前点击“下载 JSON”并确认已保存至 Downloads 文件夹后再关闭。
 7. 不要关联结算账号（付款方式/信用卡），也不要申请提升配额。
 
 常见界面差异与异常处理：
@@ -1531,7 +1531,7 @@ CryptDrive 参考信息（若可联网，请先查看最新配置指南 https://
           <ol>
             <li>点击上方按钮打开新建项目页面（切勿点击页面顶部 $300 免费试用横幅）。</li>
             <li>首次出现“欢迎”弹窗时，仅勾选服务条款并点击<strong>同意并继续</strong>。</li>
-            <li>项目名称填写 <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-zh-Hans')">CryptDrive<span class="copy-chip-hint">复制</span></button><span class="status-msg" id="msg-name1-zh-Hans">已复制</span>，位置保持<strong>“无组织”</strong>，点击<strong>创建</strong>。</li>
+            <li>项目名称填写 <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-zh-Hans')\">CryptDrive - PlainDrive<span class="copy-chip-hint">复制</span></button><span class="status-msg" id="msg-name1-zh-Hans">已复制</span>，位置保持<strong>“无组织”</strong>，点击<strong>创建</strong>。</li>
           </ol>
           <div class="callout">
             <strong>浏览器登录了多个 Google 账号？</strong>多账号登录时 Google Cloud 可能会自动切换到其他账号（<code>?authuser=0</code> / <code>?authuser=1</code>）。请确认右上角头像，或在无痕/隐私窗口中仅登录目标 Google 账号后再操作。
@@ -1545,7 +1545,7 @@ CryptDrive 参考信息（若可联网，请先查看最新配置指南 https://
           <h2>启用 Google Drive API</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. 打开 Google Drive API</a></div>
           <ol>
-            <li>打开上方 Google Drive API 页面，确认左上角项目选择器已选中 <code>CryptDrive</code>。</li>
+            <li>打开上方 Google Drive API 页面，确认左上角项目选择器已选中 <code>CryptDrive - PlainDrive</code>。</li>
             <li>点击<strong>启用</strong>。</li>
           </ol>
         </div>
@@ -1557,7 +1557,7 @@ CryptDrive 参考信息（若可联网，请先查看最新配置指南 https://
           <h2>填写“品牌宣传（Branding）”并保存</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. 打开品牌宣传页面</a></div>
           <ol>
-            <li>打开上方“品牌宣传”页面。若首次出现“开始使用”，依次填写应用名称 <code>CryptDrive</code> → 您的 Gmail → 目标对象<strong>外部</strong> → 联系邮箱填写您的 Gmail → 创建，然后点击左侧菜单的<strong>品牌宣传</strong>。</li>
+            <li>打开上方“品牌宣传”页面。若首次出现“开始使用”，依次填写应用名称 <code>CryptDrive / PlainDrive</code>（设为 <code>CryptDrive / PlainDrive</code> 后，可在姊妹应用 CryptDrive 与 PlainDrive 间共用同一份 JSON 密钥并保持自然的登录界面显示） → 您的 Gmail → 目标对象<strong>外部</strong> → 联系邮箱填写您的 Gmail → 创建，然后点击左侧菜单的<strong>品牌宣传</strong>。</li>
             <li>粘贴以下 3 项（填写后步骤 4 才可点击“发布应用”）：
               <ul>
                 <li><strong>应用首页：</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-zh-Hans')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">复制</span></button><span class="status-msg" id="msg-hp-zh-Hans">已复制</span></li>
@@ -1616,7 +1616,7 @@ CryptDrive 参考信息（若可联网，请先查看最新配置指南 https://
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. 打开客户端页面</a></div>
           <ol>
             <li>打开上方<strong>客户端</strong>页面，点击<strong>创建客户端</strong>。</li>
-            <li>应用类型选择<strong>桌面应用（Desktop app）</strong>，名称输入 <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-zh-Hans')">CryptDrive<span class="copy-chip-hint">复制</span></button><span class="status-msg" id="msg-name6-zh-Hans">已复制</span>，<strong>不要勾选“用于 AI 代理”</strong>。</li>
+            <li>应用类型选择<strong>桌面应用（Desktop app）</strong>，名称输入 <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-zh-Hans')\">CryptDrive - PlainDrive<span class="copy-chip-hint">复制</span></button><span class="status-msg" id="msg-name6-zh-Hans">已复制</span>，<strong>不要勾选“用于 AI 代理”</strong>。</li>
             <li>点击<strong>创建</strong>后，请<strong>在关闭弹窗前立即点击“下载 JSON”</strong>（关闭弹窗后 Google 会隐藏客户端密钥且无法再次查看）。</li>
             <li>返回 CryptDrive，点击向导中的<strong>“选择 JSON 文件…”</strong>（或托盘菜单中的<strong>“选择 JSON 密钥并登录…”</strong>）并选中该文件。导入后系统会询问如何处理下载文件夹中的原文件（应用已备份至 <code>%APPDATA%\CryptDrive\google-client.json</code>）：由于 Google Cloud 无法重新下载同一份 JSON，如需自行备份请选择<strong>“保留文件”</strong>，仅在不想将其留在下载文件夹时才选择<strong>“删除已下载的 JSON”</strong>。日后如需切换或移除账号，可在“账号”标签页中各账号卡片右上角的 <code>⋯</code> 菜单中选择“退出登录…”或“移除账号…”。</li>
           </ol>
@@ -1688,9 +1688,9 @@ CryptDrive 參考資訊（若可連網，請先查看最新設定指南 https://
 - 規格：CryptDrive 不經輔助軟體，直接與 Google Drive API 通訊。請建立「電腦版應用程式」OAuth 用戶端（目標對象＝外部、正式版／In production，無須審查與付費，範圍僅限 https://www.googleapis.com/auth/drive）。本次作業僅涵蓋建立 OAuth 用戶端與下載 JSON，請勿安裝 CryptDrive 本體。
 
 遇到既有專案或既有 OAuth 金鑰時的判斷與影響說明（重要）：
-- 若已存在「CryptDrive」（或 cryptdrive-*）專案：建立新專案前請先檢查專案選擇清單。若已存在，切勿擅自新建或刪除，請務必詢問我：
+- 若已存在「CryptDrive - PlainDrive」、「CryptDrive」（cryptdrive-*）或姊妹應用「PlainDrive」（plaindrive-*）專案：在建立新專案前，請先檢查專案選擇器中是否已有這些專案。若已存在，切勿擅自新建或刪除，務必先向我確認：
   「已找到既有專案『&lt;專案名稱&gt;』（ID：&lt;專案ID&gt;）。無論是設定第 2 台電腦、遺失 JSON 重新發行或接續先前設定，皆建議直接沿用此既有專案（也能節省專案配額）。請問：① 沿用此既有專案檢查設定並發行金鑰，或 ② 新建另一個專案？」
-  沿用既有專案時，請依序檢查下方狀態 2～7（Google Drive API 啟用、品牌資訊、發布狀態是否仍停在測試中、範圍 https://www.googleapis.com/auth/drive），有缺漏或未發布請自動補齊。
+  沿用既有專案時，請依序檢查下方狀態 2～7（Google Drive API 啟用、品牌資訊、發布狀態是否仍停在測試中、範圍 https://www.googleapis.com/auth/drive），有缺漏或未發布請自動補齊（如需要，也可一併建議將品牌宣傳中的應用程式名稱更新為「CryptDrive / PlainDrive」）。
 - 若已有 OAuth 用戶端（API 連線金鑰）／遺失 JSON／刪除金鑰的影響：若專案內已存在「電腦版應用程式」OAuth 用戶端（如 CryptDrive），請勿擅自刪除，先清楚說明下列事實與影響並讓我選擇方式 A 或 B：
   - 遺失 JSON 無法重新下載：依 Google Cloud 規格，關閉建立對話方塊後即無法再次下載同一份 JSON（既有用戶端密鑰會被遮罩；第 1 台已設定的電腦本機仍保有設定，但新電腦或重新註冊需重新發行新 JSON）。
   - 刪除 OAuth 用戶端的影響：Google 雲端硬碟上的加密保管庫檔案（.c9r）、密碼與復原金鑰絕對不會遺失或無法解密（OAuth 金鑰僅為連線通行證）。但刪除舊用戶端會使其他使用舊金鑰登入的電腦權杖失效（invalid_client），屆時其他電腦需重新匯入新 JSON 並重新登入。
@@ -1700,12 +1700,12 @@ CryptDrive 參考資訊（若可連網，請先查看最新設定指南 https://
   - ※ 若既有用戶端類型誤設為「網路應用程式」等，CryptDrive 會發生 redirect_uri_mismatch 而無法運作，請新建「電腦版應用程式」類型。
 
 從頭到尾自動完成的最終狀態：
-1. 專案：若無既有 CryptDrive（或 cryptdrive-*）專案（或我選擇新建），建立新專案（名稱：CryptDrive，建議 ID：cryptdrive-&lt;英數字&gt;）。位置維持「無組織」，絕對不要點擊 $300 免費試用按鈕。
+1. 專案：若不存在既有 CryptDrive - PlainDrive、CryptDrive（cryptdrive-*）或 PlainDrive（plaindrive-*）專案（或我選擇新建），則建立新專案（名稱：CryptDrive - PlainDrive，建議 ID：cryptdrive-plaindrive-&lt;英數字&gt;）。位置維持「無機構」，切勿點擊 $300 免費試用按鈕。
 2. API：在「API 和服務」→「程式庫」啟用 Google Drive API（既有專案若顯示「管理」即已啟用）。
-3. 「Google Auth Platform」品牌設定：應用程式名稱填入「CryptDrive」；「使用者支援電子郵件」與「開發人員聯絡資訊」均選擇或輸入 Google Cloud 主控台下拉選單／畫面上顯示的目前登入 Google 帳戶信箱。首頁填 https://hinatamaxxx.github.io/CryptDrive/ 、隱私權政策連結填 https://hinatamaxxx.github.io/CryptDrive/privacy.html 、已授權網域填 hinatamaxxx.github.io 並儲存（未填寫將無法按下「發布應用程式」）。
+3. 「Google Auth Platform」品牌設定：應用程式名稱填入「CryptDrive / PlainDrive」（推薦，可與姊妹應用 PlainDrive 共用同一份 OAuth JSON 金鑰並自然顯示登入名稱）；「使用者支援電子郵件」與「開發人員聯絡資訊」均選擇或輸入 Google Cloud 主控台下拉選單／畫面上顯示的目前登入 Google 帳戶信箱。首頁填 https://hinatamaxxx.github.io/CryptDrive/ 、隱私權政策連結填 https://hinatamaxxx.github.io/CryptDrive/privacy.html 、已授權網域填 hinatamaxxx.github.io 並儲存（未填寫將無法按下「發布應用程式」）。
 4. 目標對象（Audience）：使用者類型設為「外部（External）」。建立後於發布狀態點選「發布應用程式（Publish app）」→「確認（Confirm）」切換為「正式版（In production）」（維持測試中會於 7 天失效且未登錄使用者會出現 403 錯誤；既有專案若仍為測試中也務必切換）。不要提交驗證審查。
 5. 資料存取（範圍）：僅新增 https://www.googleapis.com/auth/drive 並儲存，不要加入其他範圍。
-6. 用戶端：類型「電腦版應用程式（Desktop app）」，名稱「CryptDrive」（保留既有並新增時用「CryptDrive-2」等）。不要勾選「將此用戶端用於 AI 代理程式」。關閉對話方塊後密鑰會被遮罩，務必在關閉前按「下載 JSON」並確認已存入 Downloads 資料夾後再關閉。
+6. 用戶端：類型「電腦版應用程式（Desktop app）」，名稱「CryptDrive - PlainDrive」（或「CryptDrive / PlainDrive」；保留既有並新增時用「CryptDrive-2」等）。不要勾選「將此用戶端用於 AI 代理程式」。關閉對話方塊後密鑰會被遮罩，務必在關閉前按「下載 JSON」並確認已存入 Downloads 資料夾後再關閉。
 7. 不要連結帳單帳戶（付款方式／信用卡），也不要申請提高配額。
 
 常見畫面差異與例外處理：
@@ -1738,7 +1738,7 @@ CryptDrive 參考資訊（若可連網，請先查看最新設定指南 https://
           <ol>
             <li>點擊上方按鈕開啟建立專案畫面（切勿點擊上方 $300 免費試用橫幅）。</li>
             <li>首次顯示「歡迎」視窗時，僅勾選服務條款並點選<strong>同意並繼續</strong>。</li>
-            <li>專案名稱輸入 <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-zh-Hant')">CryptDrive<span class="copy-chip-hint">複製</span></button><span class="status-msg" id="msg-name1-zh-Hant">已複製</span>，位置維持<strong>「無機構」</strong>，點選<strong>建立</strong>。</li>
+            <li>專案名稱輸入 <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-zh-Hant')\">CryptDrive - PlainDrive<span class="copy-chip-hint">複製</span></button><span class="status-msg" id="msg-name1-zh-Hant">已複製</span>，位置維持<strong>「無機構」</strong>，點選<strong>建立</strong>。</li>
           </ol>
           <div class="callout">
             <strong>瀏覽器同時登入多個 Google 帳戶？</strong>多帳戶登入時 Google Cloud 可能會切換至其他帳戶（<code>?authuser=0</code> / <code>?authuser=1</code>）。請確認右上角頭像，或改以無痕／私密視窗僅登入目標 Google 帳戶後操作。
@@ -1752,7 +1752,7 @@ CryptDrive 參考資訊（若可連網，請先查看最新設定指南 https://
           <h2>啟用 Google Drive API</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. 開啟 Google Drive API</a></div>
           <ol>
-            <li>開啟上方 Google Drive API 頁面，確認左上角專案選擇器已切換為 <code>CryptDrive</code>。</li>
+            <li>開啟上方 Google Drive API 頁面，確認左上角專案選擇器已切換為 <code>CryptDrive - PlainDrive</code>。</li>
             <li>按下<strong>啟用</strong>。</li>
           </ol>
         </div>
@@ -1764,7 +1764,7 @@ CryptDrive 參考資訊（若可連網，請先查看最新設定指南 https://
           <h2>填寫「品牌宣傳（Branding）」並儲存</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. 開啟品牌宣傳頁面</a></div>
           <ol>
-            <li>開啟上方「品牌宣傳」頁面。若首次顯示「開始使用」，依序填寫應用程式名稱 <code>CryptDrive</code> → 您的 Gmail → 目標對象<strong>外部</strong> → 聯絡電子郵件填寫您的 Gmail → 建立，再點左側選單的<strong>品牌宣傳</strong>。</li>
+            <li>開啟上方「品牌宣傳」頁面。若首次顯示「開始使用」，依序填寫應用程式名稱 <code>CryptDrive / PlainDrive</code>（設為 <code>CryptDrive / PlainDrive</code> 後，可在姊妹應用 CryptDrive 與 PlainDrive 間共用同一份 JSON 金鑰並保持自然的登入畫面顯示） → 您的 Gmail → 目標對象<strong>外部</strong> → 聯絡電子郵件填寫您的 Gmail → 建立，再點左側選單的<strong>品牌宣傳</strong>。</li>
             <li>貼上以下 3 項（完成後步驟 4 才能點選「發布應用程式」）：
               <ul>
                 <li><strong>應用程式首頁：</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-zh-Hant')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">複製</span></button><span class="status-msg" id="msg-hp-zh-Hant">已複製</span></li>
@@ -1823,7 +1823,7 @@ CryptDrive 參考資訊（若可連網，請先查看最新設定指南 https://
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. 開啟用戶端頁面</a></div>
           <ol>
             <li>開啟上方<strong>用戶端</strong>頁面，點選<strong>建立用戶端</strong>。</li>
-            <li>應用程式類型選擇<strong>電腦版應用程式（Desktop app）</strong>，名稱輸入 <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-zh-Hant')">CryptDrive<span class="copy-chip-hint">複製</span></button><span class="status-msg" id="msg-name6-zh-Hant">已複製</span>，<strong>不要勾選「用於 AI 代理程式」</strong>。</li>
+            <li>應用程式類型選擇<strong>電腦版應用程式（Desktop app）</strong>，名稱輸入 <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-zh-Hant')\">CryptDrive - PlainDrive<span class="copy-chip-hint">複製</span></button><span class="status-msg" id="msg-name6-zh-Hant">已複製</span>，<strong>不要勾選「用於 AI 代理程式」</strong>。</li>
             <li>點選<strong>建立</strong>後，請<strong>在關閉視窗前立即按下「下載 JSON」</strong>（關閉對話方塊後 Google 會遮蔽用戶端密碼且無法再次檢視）。</li>
             <li>返回 CryptDrive，點選精靈中的<strong>「選擇 JSON 檔案…」</strong>（或系統匣選單中的<strong>「選擇 JSON 金鑰並登入…」</strong>）並選取該檔案。匯入後系統會詢問如何處理下載資料夾中的原檔（設定檔已備份至 <code>%APPDATA%\CryptDrive\google-client.json</code>）：由於 Google Cloud 無法重新下載同一份 JSON，若想保留備份請選<strong>「保留檔案」</strong>，僅在不想將其留在下載資料夾時才選<strong>「刪除已下載的 JSON」</strong>。日後如需切換或移除帳戶，請使用「帳戶」分頁中各帳戶卡片右上角的 <code>⋯</code> 選單（「登出…」「移除帳戶…」）。</li>
           </ol>
@@ -1895,9 +1895,9 @@ CryptDrive 참고 정보(웹에 접근할 수 있다면 최신 설정 가이드 
 - 사양: CryptDrive는 별도 보조 프로그램 없이 Google Drive API와 직접 통신합니다. 데스크톱 앱 OAuth 클라이언트(대상 = 외부·프로덕션, 심사 불필요·결제 불필요, 범위 = https://www.googleapis.com/auth/drive 만)를 생성합니다. 이번 작업은 Google Cloud의 OAuth 클라이언트 생성과 JSON 다운로드까지이며 CryptDrive 본체는 설치하지 마세요.
 
 기존 프로젝트·기존 키가 있을 때의 판단과 영향 설명(중요):
-- 이미 'CryptDrive'(또는 cryptdrive-*) 프로젝트가 있는 경우: 새 프로젝트를 바로 만들기 전에 프로젝트 선택 목록에 기존 CryptDrive(또는 cryptdrive-*) 프로젝트가 있는지 확인해 주세요. 이미 있다면 임의로 새로 만들거나 삭제하지 말고 반드시 다음처럼 확인해 주세요.
+- 이미 'CryptDrive - PlainDrive', 'CryptDrive'(cryptdrive-*) 또는 자매 앱 'PlainDrive'(plaindrive-*) 프로젝트가 있는 경우: 새 프로젝트를 만들기 전에 프로젝트 선택 목록에서 기존 CryptDrive - PlainDrive, CryptDrive(cryptdrive-*) 또는 PlainDrive(plaindrive-*) 프로젝트가 있는지 확인하세요. 이미 존재한다면 임의로 새로 만들거나 삭제하지 말고 반드시 저에게 다음과 같이 확인해 주세요:
   "이미 '&lt;프로젝트 이름&gt;'(ID: &lt;프로젝트 ID&gt;) 프로젝트가 있습니다. 두 번째 PC 설정·JSON 키 분실 재발급·중단 후 재개 어느 경우든 기존 프로젝트를 재사용하는 것을 권장합니다(프로젝트 생성 한도도 아낄 수 있습니다). ① 이 기존 프로젝트를 사용해 설정 점검 및 키 발급을 진행할까요, ② 새 프로젝트를 별도로 만들까요?"
-  기존 프로젝트를 사용할 때는 아래 2~7번 상태(Google Drive API 사용 설정, 브랜딩, 프로덕션 게시 누락[테스트 중 방치], 범위 https://www.googleapis.com/auth/drive)를 순서대로 점검해 누락이나 미게시 항목을 자동 보완해 주세요.
+  기존 프로젝트를 사용할 때는 아래 2~7번 상태(Google Drive API 사용 설정, 브랜딩, 프로덕션 게시 누락[테스트 중 방치], 범위 https://www.googleapis.com/auth/drive)를 순서대로 점검해 누락이나 미게시 항목을 자동 보완해 주세요 (원하는 경우 브랜딩 앱 이름을 'CryptDrive / PlainDrive'로 업데이트할지도 함께 안내해 주세요).
 - 이미 OAuth 클라이언트(API 연결 키)가 있는 경우 / JSON 키를 분실한 경우 / 삭제 시 영향: 프로젝트 안에 이미 '데스크톱 앱' OAuth 클라이언트(CryptDrive 등)가 있다면 임의로 삭제하지 말고, 아래 사실과 영향을 알기 쉽게 설명한 뒤 방법 A·B 중 선택하게 해 주세요.
   - JSON 키 분실 시 재다운로드 불가: Google Cloud 정책상 생성 직후 대화상자를 닫으면 같은 JSON(기존 클라이언트 보안 비밀번호)을 다시 다운로드할 수 없습니다(첫 번째 PC의 CryptDrive에는 설정이 남아 있지만 새 PC나 재등록용 JSON은 새로 발급해야 합니다).
   - 키(OAuth 클라이언트) 삭제 시 영향: Google 드라이브의 암호화 보관함 파일(.c9r)과 비밀번호·복구 키는 절대 삭제되거나 복호화 불가가 되지 않습니다(OAuth 키는 연결용 통행증일 뿐입니다). 다만 기존 클라이언트를 삭제하면 해당 구 키로 로그인된 다른 PC의 토큰이 무효화(invalid_client)되어 그 PC에서도 새 JSON 키 재등록 및 재로그인이 필요합니다.
@@ -1907,12 +1907,12 @@ CryptDrive 참고 정보(웹에 접근할 수 있다면 최신 설정 가이드 
   - ※ 기존 클라이언트 유형이 잘못되어('웹 애플리케이션' 등) 있다면 CryptDrive에서 redirect_uri_mismatch 오류가 발생하므로 '데스크톱 앱' 유형으로 새로 생성해 주세요.
 
 처음부터 끝까지 자동으로 맞출 최종 상태:
-1. 프로젝트: 기존 CryptDrive(또는 cryptdrive-*) 프로젝트가 없거나 제가 신규 생성을 선택한 경우 새 프로젝트 생성(이름: CryptDrive, ID 제안: cryptdrive-&lt;영숫자&gt;). 위치는 '조직 없음' 유지, $300 무료 체험 버튼은 절대 클릭하지 마세요.
+1. 프로젝트: 기존 CryptDrive - PlainDrive, CryptDrive(cryptdrive-*) 또는 PlainDrive(plaindrive-*) 프로젝트가 없거나 제가 새로 만들기를 선택한 경우 새 프로젝트를 생성(이름: CryptDrive - PlainDrive, ID 제안: cryptdrive-plaindrive-&lt;영문숫자&gt;). 위치는 '조직 없음'으로 두고 $300 무료 평가판 시작 버튼은 절대 누르지 마세요.
 2. API: 'API 및 서비스' → '라이브러리'에서 Google Drive API 사용 설정(기존 프로젝트에서 '관리'로 표시되면 이미 활성화된 상태).
-3. 'Google Auth Platform' 브랜딩: 앱 이름에 'CryptDrive' 입력, '사용자 지원 이메일'과 '개발자 연락처 정보'에는 Google Cloud 콘솔 드롭다운/화면에 표시된 현재 로그인 Google 계정 이메일을 선택·입력. 홈페이지 https://hinatamaxxx.github.io/CryptDrive/ , 개인정보처리방침 https://hinatamaxxx.github.io/CryptDrive/privacy.html , 승인된 도메인 hinatamaxxx.github.io 입력 후 저장(미입력 시 '앱 게시' 비활성).
+3. 'Google Auth Platform' 브랜딩: 앱 이름에 'CryptDrive / PlainDrive'(자매 앱 PlainDrive와도 동일한 OAuth JSON 키를 자연스러운 로그인 화면 표시로 함께 쓸 수 있는 권장 이름) 입력, '사용자 지원 이메일'과 '개발자 연락처 정보'에는 Google Cloud 콘솔 드롭다운/화면에 표시된 현재 로그인 Google 계정 이메일을 선택·입력. 홈페이지 https://hinatamaxxx.github.io/CryptDrive/ , 개인정보처리방침 https://hinatamaxxx.github.io/CryptDrive/privacy.html , 승인된 도메인 hinatamaxxx.github.io 입력 후 저장(미입력 시 '앱 게시' 비활성).
 4. 대상(Audience): 사용자 유형 '외부(External)'. 생성 후 게시 상태에서 '앱 게시(Publish app)' → '확인(Confirm)'을 눌러 '프로덕션(In production)'으로 전환(테스트 중이면 7일 후 만료되고 미등록 사용자는 403 오류 발생. 기존 프로젝트가 테스트 중이어도 반드시 전환). 심사(검증) 제출 금지.
 5. 데이터 액세스(범위): https://www.googleapis.com/auth/drive 만 추가하고 저장. 다른 범위는 추가하지 마세요.
-6. 클라이언트: 유형 '데스크톱 앱(Desktop app)', 이름 'CryptDrive'(기존 클라이언트 유지 추가 시 'CryptDrive-2' 등). '이 클라이언트를 AI 기반 에이전트에 사용' 체크 해제. 생성 직후 대화상자를 닫으면 보안 비밀번호가 가려지므로 닫기 전에 반드시 'JSON 다운로드'를 누르고 Downloads 폴더 저장 완료를 확인한 뒤 닫아 주세요.
+6. 클라이언트: 유형 '데스크톱 앱(Desktop app)', 이름 'CryptDrive - PlainDrive'(또는 'CryptDrive / PlainDrive', 기존 클라이언트 유지 추가 시 'CryptDrive-2' 등). '이 클라이언트를 AI 기반 에이전트에 사용' 체크 해제. 생성 직후 대화상자를 닫으면 보안 비밀번호가 가려지므로 닫기 전에 반드시 'JSON 다운로드'를 누르고 Downloads 폴더 저장 완료를 확인한 뒤 닫아 주세요.
 7. 결제 계정(결제 수단·신용카드)은 등록하지 말고 할당량 상향도 신청하지 마세요.
 
 콘솔 화면 차이 및 예외 상황 대처:
@@ -1945,7 +1945,7 @@ CryptDrive 참고 정보(웹에 접근할 수 있다면 최신 설정 가이드 
           <ol>
             <li>위 버튼으로 프로젝트 생성 화면을 엽니다(상단 $300 무료 평가판 배너는 누르지 마세요).</li>
             <li>최초 '시작하기' 창이 나오면 서비스 약관만 체크하고 <strong>동의 및 계속</strong>을 누릅니다.</li>
-            <li>프로젝트 이름에 <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-ko')">CryptDrive<span class="copy-chip-hint">복사</span></button><span class="status-msg" id="msg-name1-ko">복사됨</span>을 입력하고 위치는 <strong>조직 없음</strong>으로 둔 채 <strong>만들기</strong>를 누릅니다.</li>
+            <li>프로젝트 이름에 <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-ko')\">CryptDrive - PlainDrive<span class="copy-chip-hint">복사</span></button><span class="status-msg" id="msg-name1-ko">복사됨</span>을 입력하고 위치는 <strong>조직 없음</strong>으로 둔 채 <strong>만들기</strong>를 누릅니다.</li>
           </ol>
           <div class="callout">
             <strong>여러 Google 계정에 로그인되어 있나요?</strong> 브라우저에 여러 계정이 로그인되어 있으면 Google Cloud 콘솔이 다른 계정(<code>?authuser=0</code> / <code>?authuser=1</code>)으로 열릴 수 있습니다. 오른쪽 상단 프로필 아이콘을 확인하거나 시크릿(프라이빗) 창에서 대상 Google 계정만 로그인해 진행하세요.
@@ -1959,7 +1959,7 @@ CryptDrive 참고 정보(웹에 접근할 수 있다면 최신 설정 가이드 
           <h2>Google Drive API 사용 설정</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. Google Drive API 열기</a></div>
           <ol>
-            <li>위 Google Drive API 페이지를 열고 좌측 상단 프로젝트 선택기가 <code>CryptDrive</code>인지 확인합니다.</li>
+            <li>위 Google Drive API 페이지를 열고 좌측 상단 프로젝트 선택기가 <code>CryptDrive - PlainDrive</code>인지 확인합니다.</li>
             <li><strong>사용</strong>을 누릅니다.</li>
           </ol>
         </div>
@@ -1971,7 +1971,7 @@ CryptDrive 참고 정보(웹에 접근할 수 있다면 최신 설정 가이드 
           <h2>'브랜딩(Branding)' 입력 및 저장</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. 브랜딩 화면 열기</a></div>
           <ol>
-            <li>위 '브랜딩' 화면을 엽니다. '시작하기'가 보이면 앱 이름 <code>CryptDrive</code> → 본인 Gmail → 대상 <strong>외부</strong> → 연락처 Gmail → 만들기 순으로 진행한 뒤 왼쪽 메뉴의 <strong>브랜딩</strong>을 엽니다.</li>
+            <li>위 '브랜딩' 화면을 엽니다. '시작하기'가 보이면 앱 이름 <code>CryptDrive / PlainDrive</code> (<code>CryptDrive / PlainDrive</code>로 지정하면 자매 앱인 CryptDrive와 PlainDrive 모두에서 같은 JSON 키를 자연스러운 로그인 화면 표시로 재사용할 수 있습니다) → 본인 Gmail → 대상 <strong>외부</strong> → 연락처 Gmail → 만들기 순으로 진행한 뒤 왼쪽 메뉴의 <strong>브랜딩</strong>을 엽니다.</li>
             <li>4단계 '앱 게시' 활성화를 위해 다음 3개 값을 입력합니다:
               <ul>
                 <li><strong>애플리케이션 홈페이지:</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-ko')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">복사</span></button><span class="status-msg" id="msg-hp-ko">복사됨</span></li>
@@ -2030,7 +2030,7 @@ CryptDrive 참고 정보(웹에 접근할 수 있다면 최신 설정 가이드 
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. 클라이언트 화면 열기</a></div>
           <ol>
             <li>위 <strong>클라이언트</strong> 화면에서 <strong>클라이언트 만들기</strong>를 누릅니다.</li>
-            <li>애플리케이션 유형에서 <strong>데스크톱 앱(Desktop app)</strong>을 선택하고 이름에 <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-ko')">CryptDrive<span class="copy-chip-hint">복사</span></button><span class="status-msg" id="msg-name6-ko">복사됨</span>을 입력하며 <strong>AI 에이전트 옵션은 체크하지 않습니다</strong>.</li>
+            <li>애플리케이션 유형에서 <strong>데스크톱 앱(Desktop app)</strong>을 선택하고 이름에 <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-ko')\">CryptDrive - PlainDrive<span class="copy-chip-hint">복사</span></button><span class="status-msg" id="msg-name6-ko">복사됨</span>을 입력하며 <strong>AI 에이전트 옵션은 체크하지 않습니다</strong>.</li>
             <li><strong>만들기</strong>를 누른 뒤 <strong>팝업을 닫기 전에 즉시 'JSON 다운로드'</strong>를 클릭합니다(창을 닫으면 Google이 클라이언트 보안 비밀번호를 마스킹하여 다시 볼 수 없습니다).</li>
             <li>CryptDrive로 돌아와 마법사의 <strong>'JSON 파일 선택…'</strong>(또는 트레이 메뉴의 <strong>'JSON 키 선택 및 로그인…'</strong>)으로 파일을 선택합니다. 가져오기 후 다운로드 폴더의 원본 JSON 처리 여부를 묻는 창이 표시됩니다(사본은 <code>%APPDATA%\CryptDrive\google-client.json</code>에 저장 완료). Google Cloud에서는 같은 JSON을 다시 다운로드할 수 없으므로 백업을 남기려면 <strong>'유지하기'</strong>를, 다운로드 폴더에 남겨 두고 싶지 않은 경우에만 <strong>'원본 JSON 파일 삭제'</strong>를 선택하세요. 나중에 계정을 전환·제거하려면 '계정' 탭의 각 계정 카드 오른쪽 상단 <code>⋯</code> 메뉴('로그아웃…' / '계정 제거…')를 사용하세요.</li>
           </ol>
@@ -2102,9 +2102,9 @@ Información de referencia de CryptDrive (si tienes acceso web, consulta primero
 - Especificación: CryptDrive se comunica directamente con la API de Google Drive sin software auxiliar. Crea un cliente OAuth de tipo Aplicación de escritorio (Público = Externo y En producción, sin verificación ni facturación; alcance = solo https://www.googleapis.com/auth/drive). Esta tarea solo cubre el cliente OAuth en Google Cloud y la descarga del JSON; no instales CryptDrive.
 
 Cómo actuar si ya existen un proyecto o claves OAuth (IMPORTANTE):
-- Si ya existe un proyecto «CryptDrive» (o cryptdrive-*): Antes de crear un proyecto nuevo, revisa el selector de proyectos. Si existe, NO crees otro ni lo elimines por tu cuenta; pregúntame siempre:
+- Si ya existe un proyecto «CryptDrive - PlainDrive», «CryptDrive» (cryptdrive-*) o de la app hermana «PlainDrive» (plaindrive-*): antes de crear uno nuevo, revisa el selector de proyectos. Si encuentras alguno, NO crees uno nuevo ni lo borres por tu cuenta; pregúntame siempre:
   «Encontré el proyecto existente "&lt;Nombre&gt;" (ID: &lt;ID&gt;). Tanto para configurar un segundo PC, reemitir un JSON perdido o retomar la configuración, se recomienda reutilizar este proyecto (además ahorra tu cuota de proyectos). ¿Prefieres (1) reutilizar este proyecto para revisar la configuración y emitir una clave, o (2) crear un proyecto nuevo?»
-  Si se reutiliza, verifica en orden los pasos 2–7 (API de Google Drive habilitada, Marca, estado de publicación no dejado en Pruebas, alcance https://www.googleapis.com/auth/drive) y completa automáticamente lo que falte.
+  Si se reutiliza, verifica en orden los pasos 2–7 (API de Google Drive habilitada, Marca, estado de publicación no dejado en Pruebas, alcance https://www.googleapis.com/auth/drive) y completa automáticamente lo que falte (ofrece también actualizar el Nombre de la app en Desarrollo de la marca a «CryptDrive / PlainDrive» si lo deseo).
 - Si ya existe un cliente OAuth / se perdió el JSON / impacto de eliminarlo: Si ya hay un cliente OAuth de «Aplicación de escritorio» (como CryptDrive), NO lo elimines automáticamente. Explícame primero con claridad estos hechos y déjame elegir entre el Método A y el Método B:
   - El JSON perdido no se puede volver a descargar: Por diseño de Google Cloud, al cerrar el diálogo de creación ya no es posible volver a descargar el mismo JSON (el secreto queda enmascarado; un primer PC ya configurado mantiene sus datos localmente, pero para un segundo PC o re-registro hace falta emitir un nuevo JSON).
   - Impacto de eliminar un cliente OAuth: Tus archivos cifrados (.c9r), contraseña y clave de recuperación en Google Drive NUNCA se borran ni dejan de descifrarse (la clave OAuth es solo un pase de conexión). Sin embargo, eliminar el cliente invalida los tokens (invalid_client) en otros PC que usen esa clave antigua, obligando a registrar el nuevo JSON e iniciar sesión de nuevo allí.
@@ -2114,12 +2114,12 @@ Cómo actuar si ya existen un proyecto o claves OAuth (IMPORTANTE):
   - Nota: Si el cliente existente tiene un tipo incorrecto (como «Aplicación web»), fallará con redirect_uri_mismatch en CryptDrive; crea uno nuevo de tipo «Aplicación de escritorio».
 
 Estado final a configurar automáticamente de principio a fin:
-1. Proyecto: Si no existe ningún proyecto CryptDrive (o cryptdrive-*) o elegí crear uno nuevo, créalo (nombre: CryptDrive, ID sugerido: cryptdrive-&lt;letras-y-dígitos&gt;). Mantén Ubicación en «Sin organización» y NUNCA pulses el botón de prueba gratuita de $300.
+1. Proyecto: Si no existe ningún proyecto CryptDrive - PlainDrive, CryptDrive (cryptdrive-*) ni PlainDrive (plaindrive-*) (o elijo crear uno nuevo), crea uno nuevo (nombre: CryptDrive - PlainDrive, ID sugerido: cryptdrive-plaindrive-&lt;caracteres&gt;). Deja la ubicación en «Sin organización» y NUNCA pulses el botón de prueba gratuita de $300.
 2. API: Habilita Google Drive API en «APIs y servicios» → «Biblioteca» (si aparece «Administrar», ya está habilitada).
-3. Marca (Branding) en «Google Auth Platform»: Nombre de la aplicación «CryptDrive»; en «Correo electrónico de asistencia al usuario» y «Información de contacto del desarrollador», selecciona o escribe el correo de la cuenta de Google conectada que figura en la consola. Página principal https://hinatamaxxx.github.io/CryptDrive/ , Política de privacidad https://hinatamaxxx.github.io/CryptDrive/privacy.html y Dominios autorizados hinatamaxxx.github.io , y guarda (necesario para activar «Publicar aplicación»).
+3. Marca (Branding) en «Google Auth Platform»: Nombre de la aplicación «CryptDrive / PlainDrive» (recomendado para reutilizar la misma clave JSON en ambas apps hermanas CryptDrive y PlainDrive con marca natural al iniciar sesión); en «Correo electrónico de asistencia al usuario» y «Información de contacto del desarrollador», selecciona o escribe el correo de la cuenta de Google conectada que figura en la consola. Página principal https://hinatamaxxx.github.io/CryptDrive/ , Política de privacidad https://hinatamaxxx.github.io/CryptDrive/privacy.html y Dominios autorizados hinatamaxxx.github.io , y guarda (necesario para activar «Publicar aplicación»).
 4. Público (Audience): Tipo de usuario «Externo (External)». Tras crearlo, en Estado de publicación pulsa «Publicar aplicación (Publish app)» → «Confirmar (Confirm)» para pasar a «En producción (In production)» (en Pruebas los tokens caducan a los 7 días y usuarios no listados reciben error 403; cámbialo también si un proyecto existente seguía en Pruebas). No envíes a verificación.
 5. Acceso a datos (alcances): Añade únicamente https://www.googleapis.com/auth/drive y guarda. No añadas ningún otro alcance.
-6. Cliente: Tipo «Aplicación de escritorio (Desktop app)», nombre «CryptDrive» (o «CryptDrive-2», etc. si añades junto a uno existente). Deja desmarcada «Usar este cliente para un agente impulsado por IA». Antes de cerrar el diálogo de creación (que oculta el secreto permanentemente), pulsa «Descargar JSON» y verifica que terminó de guardarse en Descargas antes de cerrar.
+6. Cliente: Tipo «Aplicación de escritorio (Desktop app)», nombre «CryptDrive - PlainDrive» (o «CryptDrive / PlainDrive», o «CryptDrive-2» si añades junto a uno existente). Deja desmarcada «Usar este cliente para un agente impulsado por IA». Antes de cerrar el diálogo de creación (que oculta el secreto permanentemente), pulsa «Descargar JSON» y verifica que terminó de guardarse en Descargas antes de cerrar.
 7. No vincules cuenta de facturación ni método de pago, y no solicites aumento de cuota.
 
 Variaciones de consola y casos especiales:
@@ -2152,7 +2152,7 @@ Reglas de ejecución:
           <ol>
             <li>Abre la página para crear proyecto con el botón de arriba (NO hagas clic en el banner de prueba gratuita de $300).</li>
             <li>Si aparece la ventana de «Bienvenido» por primera vez, marca solo los Términos de Servicio y pulsa <strong>Aceptar y continuar</strong>.</li>
-            <li>En Nombre del proyecto escribe <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-es')">CryptDrive<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-name1-es">Copiado</span>, mantén Ubicación en <strong>Sin organización</strong> y pulsa <strong>Crear</strong>.</li>
+            <li>En Nombre del proyecto escribe <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-es')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-name1-es">Copiado</span>, mantén Ubicación en <strong>Sin organización</strong> y pulsa <strong>Crear</strong>.</li>
           </ol>
           <div class="callout">
             <strong>¿Tienes varias cuentas de Google abiertas?</strong> Google Cloud Console puede cambiar a otra cuenta mediante <code>?authuser=0</code> / <code>?authuser=1</code>. Verifica el icono de perfil arriba a la derecha o abre una ventana de incógnito iniciando sesión únicamente en la cuenta de Google deseada.
@@ -2166,7 +2166,7 @@ Reglas de ejecución:
           <h2>Habilitar Google Drive API</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. Abrir Google Drive API</a></div>
           <ol>
-            <li>Abre la página de Google Drive API arriba y verifica en el selector de proyecto arriba a la izquierda que esté seleccionado <code>CryptDrive</code>.</li>
+            <li>Abre la página de Google Drive API arriba y verifica en el selector de proyecto arriba a la izquierda que esté seleccionado <code>CryptDrive - PlainDrive</code>.</li>
             <li>Haz clic en <strong>Habilitar</strong>.</li>
           </ol>
         </div>
@@ -2178,7 +2178,7 @@ Reglas de ejecución:
           <h2>Rellenar «Desarrollo de la marca (Branding)» y guardar</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. Abrir Desarrollo de la marca</a></div>
           <ol>
-            <li>Abre <strong>Desarrollo de la marca</strong> arriba. Si aparece «Comenzar», introduce Nombre de la app <code>CryptDrive</code> → tu Gmail → Público <strong>Externo</strong> → correo de contacto: tu Gmail → Crear, y luego abre <strong>Desarrollo de la marca</strong> en el menú izquierdo.</li>
+            <li>Abre <strong>Desarrollo de la marca</strong> arriba. Si aparece «Comenzar», introduce Nombre de la app <code>CryptDrive / PlainDrive</code> (nombrarla <code>CryptDrive / PlainDrive</code> permite reutilizar la misma clave JSON en ambas apps hermanas, CryptDrive y PlainDrive, con una pantalla de acceso natural) → tu Gmail → Público <strong>Externo</strong> → correo de contacto: tu Gmail → Crear, y luego abre <strong>Desarrollo de la marca</strong> en el menú izquierdo.</li>
             <li>Pega estos 3 valores (necesarios para habilitar «Publicar aplicación» en el paso 4):
               <ul>
                 <li><strong>Página principal de la aplicación:</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-es')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-hp-es">Copiado</span></li>
@@ -2237,7 +2237,7 @@ Reglas de ejecución:
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. Abrir Clientes</a></div>
           <ol>
             <li>Abre <strong>Clientes</strong> arriba y pulsa <strong>Crear cliente</strong>.</li>
-            <li>Selecciona Tipo de aplicación <strong>App de escritorio (Desktop app)</strong>, escribe Nombre <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-es')">CryptDrive<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-name6-es">Copiado</span> y <strong>deja desmarcada la casilla de agente impulsado por IA</strong>.</li>
+            <li>Selecciona Tipo de aplicación <strong>App de escritorio (Desktop app)</strong>, escribe Nombre <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-es')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-name6-es">Copiado</span> y <strong>deja desmarcada la casilla de agente impulsado por IA</strong>.</li>
             <li>Pulsa <strong>Crear</strong> y haz clic en <strong>Descargar JSON inmediatamente antes de cerrar la ventana</strong> (al cerrarla, Google oculta el secreto de cliente y no volverá a mostrarlo).</li>
             <li>Vuelve a CryptDrive y selecciona ese archivo mediante <strong>«Seleccionar archivo JSON…»</strong> (o <strong>«Elegir clave JSON e iniciar sesión…»</strong> tras adquirir la licencia completa). Después puedes eliminar la copia de Descargas con <strong>«Eliminar JSON descargado»</strong> (ya queda guardado en <code>%APPDATA%\CryptDrive\google-client.json</code>). Más adelante puedes cambiar o quitar cuentas desde el menú <code>⋯</code> arriba a la derecha de cada tarjeta de cuenta en la pestaña «Cuenta» («Cerrar sesión…» / «Quitar cuenta…»).</li>
           </ol>
@@ -2309,9 +2309,9 @@ Informações de referência do CryptDrive (se tiver acesso à web, verifique pr
 - Especificação: o CryptDrive comunica-se diretamente com a Google Drive API sem software auxiliar. Crie um cliente OAuth “App para computador” (Público-alvo = Externo e Em produção, sem verificação nem faturamento; escopo = somente https://www.googleapis.com/auth/drive). Esta tarefa abrange apenas o cliente OAuth no Google Cloud e o download do JSON; não instale o CryptDrive.
 
 Como agir se já existirem projeto ou chaves OAuth (IMPORTANTE):
-- Se já existir um projeto “CryptDrive” (ou cryptdrive-*): Antes de criar um novo projeto, verifique o seletor de projetos. Se encontrar um, NÃO crie outro nem exclua por conta própria — pergunte sempre:
+- Se já existir um projeto "CryptDrive - PlainDrive", "CryptDrive" (cryptdrive-*) ou do app irmão "PlainDrive" (plaindrive-*): antes de criar um novo, verifique o seletor de projetos. Se encontrar algum, NÃO crie outro nem exclua por conta própria; sempre me pergunte:
   “Encontrei o projeto existente ‘&lt;Nome do projeto&gt;’ (ID: &lt;ID&gt;). Seja para configurar um 2º PC, reemitir um JSON perdido ou retomar o setup, recomenda-se reutilizar este projeto (também economiza sua cota de projetos). Você prefere (1) reutilizar este projeto para conferir os ajustes e emitir uma chave ou (2) criar um projeto novo?”
-  Se reutilizar, verifique em ordem os itens 2–7 (Google Drive API ativada, Marca, status de publicação não deixado em Testes, escopo https://www.googleapis.com/auth/drive) e corrija automaticamente o que faltar.
+  Se reutilizar, verifique em ordem os itens 2–7 (Google Drive API ativada, Marca, status de publicação não deixado em Testes, escopo https://www.googleapis.com/auth/drive) e corrija automaticamente o que faltar (ofereça também atualizar o Nome do app no Branding para "CryptDrive / PlainDrive" se desejado).
 - Se já existir um cliente OAuth / JSON perdido / impacto de exclusão: Se já houver um cliente OAuth “App para computador” (como CryptDrive), NÃO o exclua automaticamente. Explique claramente os fatos e impactos abaixo e deixe-me escolher entre o Método A e o Método B:
   - JSON perdido não pode ser baixado novamente: Pela arquitetura do Google Cloud, após fechar a caixa de criação não é possível baixar o mesmo JSON outra vez (o segredo fica oculto; o 1º PC já configurado mantém sua configuração local, mas para um 2º PC ou recadastro é preciso emitir um novo JSON).
   - Impacto de excluir um cliente OAuth: Seus arquivos criptografados (.c9r), senha e chave de recuperação no Google Drive NUNCA são apagados nem ficam ilegíveis (a chave OAuth é apenas o passe de conexão). Porém, excluir o cliente antigo invalida os tokens (invalid_client) em outros PCs logados com ela, exigindo cadastrar o novo JSON e fazer login novamente neles.
@@ -2321,12 +2321,12 @@ Como agir se já existirem projeto ou chaves OAuth (IMPORTANTE):
   - Nota: Se o cliente existente tiver o tipo errado (como “Aplicativo da Web”), falhará no CryptDrive com redirect_uri_mismatch; crie um novo do tipo “App para computador”.
 
 Estado final a configurar automaticamente do início ao fim:
-1. Projeto: Se não houver projeto CryptDrive (ou cryptdrive-*) ou eu escolher criar novo, crie um novo projeto (nome: CryptDrive, ID sugerido: cryptdrive-&lt;letras-e-dígitos&gt;). Mantenha Local como “Sem organização” e NUNCA clique no botão de avaliação gratuita de US$ 300.
+1. Projeto: Se não existir projeto CryptDrive - PlainDrive, CryptDrive (cryptdrive-*) ou PlainDrive (plaindrive-*) (ou se eu escolher criar novo), crie um novo projeto (nome: CryptDrive - PlainDrive, ID sugerido: cryptdrive-plaindrive-&lt;caracteres&gt;). Mantenha o local como "Sem organização" e NUNCA clique no botão de teste gratuito de $300.
 2. API: Ative a Google Drive API em “APIs e serviços” → “Biblioteca” (se mostrar “Gerenciar”, já está ativada).
-3. Marca (Branding) no “Google Auth Platform”: Nome do app “CryptDrive”; em “E-mail de suporte do usuário” e “Dados de contato do desenvolvedor”, selecione ou informe o e-mail da Conta do Google logada exibido no console. Página inicial https://hinatamaxxx.github.io/CryptDrive/ , Política de privacidade https://hinatamaxxx.github.io/CryptDrive/privacy.html e Domínios autorizados hinatamaxxx.github.io , e salve (obrigatório para liberar “Publicar aplicativo”).
+3. Marca (Branding) no “Google Auth Platform”: Nome do app “CryptDrive / PlainDrive” (recomendado para reutilizar a mesma chave JSON nos dois apps irmãos CryptDrive e PlainDrive com marca natural no login); em “E-mail de suporte do usuário” e “Dados de contato do desenvolvedor”, selecione ou informe o e-mail da Conta do Google logada exibido no console. Página inicial https://hinatamaxxx.github.io/CryptDrive/ , Política de privacidade https://hinatamaxxx.github.io/CryptDrive/privacy.html e Domínios autorizados hinatamaxxx.github.io , e salve (obrigatório para liberar “Publicar aplicativo”).
 4. Público-alvo (Audience): Tipo de usuário “Externo (External)”. Depois, em Status de publicação clique em “Publicar aplicativo (Publish app)” → “Confirmar (Confirm)” para mudar para “Em produção (In production)” (em Testes os tokens expiram em 7 dias e usuários não listados recebem erro 403; mude também se um projeto existente estava em Testes). Não envie para verificação.
 5. Acesso a dados (escopos): Adicione somente https://www.googleapis.com/auth/drive e salve. Não adicione nenhum outro escopo.
-6. Cliente: Tipo “App para computador (Desktop app)”, nome “CryptDrive” (ou “CryptDrive-2” etc. ao adicionar junto a um existente). Deixe desmarcada “Usar este cliente para um agente com tecnologia de IA”. Antes de fechar a janela de criação (que oculta o segredo permanentemente), clique em “Fazer download do JSON” e confirme que foi salvo em Downloads antes de fechar.
+6. Cliente: Tipo “App para computador (Desktop app)”, nome “CryptDrive - PlainDrive” (ou “CryptDrive / PlainDrive”, ou “CryptDrive-2” ao adicionar junto a um existente). Deixe desmarcada “Usar este cliente para um agente com tecnologia de IA”. Antes de fechar a janela de criação (que oculta o segredo permanentemente), clique em “Fazer download do JSON” e confirme que foi salvo em Downloads antes de fechar.
 7. Não vincule conta de faturamento (cartão/pagamento) e não solicite aumento de cota.
 
 Variações de console e casos especiais:
@@ -2359,7 +2359,7 @@ Regras de condução:
           <ol>
             <li>Abra a tela de criação de projeto acima (NÃO clique no banner de avaliação gratuita de US$ 300).</li>
             <li>Se surgir a tela inicial de boas-vindas, marque apenas os Termos de Serviço e clique em <strong>Concordar e continuar</strong>.</li>
-            <li>Digite Nome do projeto <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-pt-BR')">CryptDrive<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-name1-pt-BR">Copiado</span>, mantenha Local em <strong>Sem organização</strong> e clique em <strong>Criar</strong>.</li>
+            <li>Digite Nome do projeto <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-pt-BR')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-name1-pt-BR">Copiado</span>, mantenha Local em <strong>Sem organização</strong> e clique em <strong>Criar</strong>.</li>
           </ol>
           <div class="callout">
             <strong>Conectado a várias Contas do Google?</strong> O Console do Google Cloud pode trocar a conta via <code>?authuser=0</code> / <code>?authuser=1</code>. Confira o avatar no canto superior direito ou use uma janela anônima conectada apenas à Conta do Google desejada.
@@ -2373,7 +2373,7 @@ Regras de condução:
           <h2>Ativar a Google Drive API</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. Abrir Google Drive API</a></div>
           <ol>
-            <li>Abra a página da Google Drive API acima e confirme no seletor no canto superior esquerdo que o projeto <code>CryptDrive</code> está selecionado.</li>
+            <li>Abra a página da Google Drive API acima e confirme no seletor no canto superior esquerdo que o projeto <code>CryptDrive - PlainDrive</code> está selecionado.</li>
             <li>Clique em <strong>Ativar</strong>.</li>
           </ol>
         </div>
@@ -2385,7 +2385,7 @@ Regras de condução:
           <h2>Preencher "Branding (Identidade visual)" e salvar</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. Abrir Branding</a></div>
           <ol>
-            <li>Abra <strong>Branding</strong> acima. Se aparecer "Primeiros passos", informe Nome do app <code>CryptDrive</code> → seu Gmail → Público-alvo <strong>Externo</strong> → e-mail de contato: seu Gmail → Criar, e depois clique em <strong>Branding</strong> no menu esquerdo.</li>
+            <li>Abra <strong>Branding</strong> acima. Se aparecer "Primeiros passos", informe Nome do app <code>CryptDrive / PlainDrive</code> (nomear como <code>CryptDrive / PlainDrive</code> permite reutilizar a mesma chave JSON nos dois apps irmãos, CryptDrive e PlainDrive, com marca natural no login) → seu Gmail → Público-alvo <strong>Externo</strong> → e-mail de contato: seu Gmail → Criar, e depois clique em <strong>Branding</strong> no menu esquerdo.</li>
             <li>Cole estes 3 valores (obrigatórios para liberar "Publicar aplicativo" no passo 4):
               <ul>
                 <li><strong>Página inicial do aplicativo:</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-pt-BR')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-hp-pt-BR">Copiado</span></li>
@@ -2444,7 +2444,7 @@ Regras de condução:
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. Abrir Clientes</a></div>
           <ol>
             <li>Abra <strong>Clientes</strong> acima e clique em <strong>Criar cliente</strong>.</li>
-            <li>Escolha Tipo de aplicativo <strong>App para computador (Desktop app)</strong>, informe Nome <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-pt-BR')">CryptDrive<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-name6-pt-BR">Copiado</span> e <strong>deixe desmarcada a opção de agente com IA</strong>.</li>
+            <li>Escolha Tipo de aplicativo <strong>App para computador (Desktop app)</strong>, informe Nome <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-pt-BR')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Copiar</span></button><span class="status-msg" id="msg-name6-pt-BR">Copiado</span> e <strong>deixe desmarcada a opção de agente com IA</strong>.</li>
             <li>Clique em <strong>Criar</strong> e clique em <strong>Fazer download do JSON imediatamente antes de fechar a janela</strong> (ao fechar o diálogo, o Google oculta o segredo do cliente permanentemente).</li>
             <li>Volte ao CryptDrive e selecione o arquivo via <strong>"Selecionar arquivo JSON…"</strong> (ou <strong>"Selecionar chave JSON e entrar…"</strong> após a compra da Licença Completa). Depois você pode remover a cópia da pasta Downloads com <strong>"Excluir o JSON baixado"</strong> (uma cópia já foi salva em <code>%APPDATA%\CryptDrive\google-client.json</code>). Para trocar ou remover contas depois, use o menu <code>⋯</code> no canto superior direito de cada cartão de conta na aba "Conta" ("Sair…" / "Remover conta…").</li>
           </ol>
@@ -2516,9 +2516,9 @@ Références CryptDrive (si vous avez accès au Web, vérifiez d’abord le guid
 - Spécification : CryptDrive communique directement avec l’API Google Drive sans logiciel tiers. Créez un client OAuth « Application de bureau » (Audience = Externe et En production, sans validation ni facturation ; champ d’application = uniquement https://www.googleapis.com/auth/drive). Cette tâche couvre uniquement le client OAuth dans Google Cloud et le téléchargement du JSON ; n’installez pas CryptDrive.
 
 Gestion d’un projet ou d’une clé OAuth déjà existants (IMPORTANT) :
-- Si un projet « CryptDrive » (ou cryptdrive-*) existe déjà : Avant de créer un projet, vérifiez le sélecteur de projets. S’il existe, ne créez rien et ne supprimez rien sans accord ; demandez-moi toujours :
+- Si un projet « CryptDrive - PlainDrive », « CryptDrive » (cryptdrive-*) ou de l’app sœur « PlainDrive » (plaindrive-*) existe déjà : avant d’en créer un nouveau, vérifiez le sélecteur de projets. S’il en existe un, ne créez pas de nouveau projet et ne supprimez rien sans mon accord ; demandez-moi toujours :
   « Le projet existant “&lt;Nom du projet&gt;” (ID : &lt;ID&gt;) a été trouvé. Pour un 2e PC, une réémission après perte du JSON ou une reprise, il est recommandé de réutiliser ce projet (cela préserve aussi votre quota de projets). Souhaitez-vous (1) réutiliser ce projet existant pour vérifier les réglages et émettre une clé, ou (2) créer un nouveau projet ? »
-  En cas de réutilisation, vérifiez dans l’ordre les étapes 2 à 7 (API Google Drive activée, Branding, statut publié et non laissé en Test, scope https://www.googleapis.com/auth/drive) et complétez automatiquement tout élément manquant.
+  En cas de réutilisation, vérifiez dans l’ordre les étapes 2 à 7 (API Google Drive activée, Branding, statut publié et non laissé en Test, scope https://www.googleapis.com/auth/drive) et complétez automatiquement tout élément manquant (proposez aussi de mettre à jour le nom de l’application dans Branding vers « CryptDrive / PlainDrive » si souhaité).
 - Si un client OAuth existe déjà / perte du JSON / impact d’une suppression : Si un client OAuth « Application de bureau » (ex. CryptDrive) existe déjà, NE le supprimez pas automatiquement. Expliquez clairement les faits suivants puis laissez-moi choisir entre la Méthode A et la Méthode B :
   - Impossible de retélécharger un JSON perdu : Par conception dans Google Cloud, une fois la boîte de création fermée, le même JSON (secret existant) ne peut plus être téléchargé (un 1er PC déjà configuré conserve sa copie locale, mais un 2e PC ou une réinscription nécessite un nouveau JSON).
   - Impact de la suppression d’un client OAuth : Vos fichiers chiffrés (.c9r), votre mot de passe et votre clé de récupération sur Google Drive ne sont JAMAIS supprimés ni rendus illisibles (la clé OAuth sert uniquement de laissez-passer de connexion). En revanche, supprimer l’ancien client révoque les jetons (invalid_client) des autres PC qui l’utilisent, obligeant à réimporter le nouveau JSON et à se reconnecter dessus.
@@ -2528,12 +2528,12 @@ Gestion d’un projet ou d’une clé OAuth déjà existants (IMPORTANT) :
   - Remarque : Si le client existant a un mauvais type (ex. « Application Web »), CryptDrive échouera avec redirect_uri_mismatch ; créez un nouveau client « Application de bureau ».
 
 État final à configurer automatiquement de bout en bout :
-1. Projet : Si aucun projet CryptDrive (ou cryptdrive-*) n’existe (ou si j’ai choisi d’en créer un), créez un projet (nom : CryptDrive, ID suggéré : cryptdrive-&lt;lettres-et-chiffres&gt;). Laissez l’emplacement sur « Aucune organisation » et NE cliquez JAMAIS sur l’essai gratuit de 300 $.
+1. Projet : S’il n’existe aucun projet CryptDrive - PlainDrive, CryptDrive (cryptdrive-*) ou PlainDrive (plaindrive-*) (ou si je choisis d’en créer un nouveau), créez un nouveau projet (nom : CryptDrive - PlainDrive, ID suggéré : cryptdrive-plaindrive-&lt;caractères&gt;). Laissez l’emplacement sur « Aucune organisation » et ne cliquez JAMAIS sur le bouton d’essai gratuit de 300 $.
 2. API : Activez l’API Google Drive sous « API et services » → « Bibliothèque » (si « Gérer » s’affiche, elle est déjà activée).
-3. Branding sous « Google Auth Platform » : Nom de l’application « CryptDrive » ; pour « Adresse e-mail d’assistance utilisateur » et « Coordonnées du développeur », sélectionnez ou saisissez l’e-mail du compte Google connecté affiché dans la console. Page d’accueil https://hinatamaxxx.github.io/CryptDrive/ , Politique de confidentialité https://hinatamaxxx.github.io/CryptDrive/privacy.html et Domaines autorisés hinatamaxxx.github.io , puis enregistrez (requis pour activer « Publier l’application »).
+3. Branding sous « Google Auth Platform » : Nom de l’application « CryptDrive / PlainDrive » (recommandé pour réutiliser la même clé JSON sur les deux apps sœurs CryptDrive et PlainDrive avec un affichage naturel à la connexion) ; pour « Adresse e-mail d’assistance utilisateur » et « Coordonnées du développeur », sélectionnez ou saisissez l’e-mail du compte Google connecté affiché dans la console. Page d’accueil https://hinatamaxxx.github.io/CryptDrive/ , Politique de confidentialité https://hinatamaxxx.github.io/CryptDrive/privacy.html et Domaines autorisés hinatamaxxx.github.io , puis enregistrez (requis pour activer « Publier l’application »).
 4. Audience : Type d’utilisateur « Externe (External) ». Ensuite, sous État de publication, cliquez sur « Publier l’application (Publish app) » → « Confirmer (Confirm) » pour passer « En production (In production) » (en mode Test les jetons expirent au bout de 7 jours et les utilisateurs non listés ont une erreur 403 ; basculez aussi si un projet existant était resté en Test). Ne demandez aucune validation.
 5. Accès aux données (champs d’application) : Ajoutez uniquement https://www.googleapis.com/auth/drive et enregistrez. N’ajoutez aucun autre champ.
-6. Client : Type « Application de bureau (Desktop app) », nom « CryptDrive » (ou « CryptDrive-2 », etc. si ajouté à côté d’un existant). Laissez décochée « Utiliser ce client pour un agent basé sur l’IA ». Avant de fermer la boîte de création (qui masque ensuite le secret), cliquez sur « Télécharger le fichier JSON » et vérifiez l’enregistrement dans Téléchargements avant de fermer.
+6. Client : Type « Application de bureau (Desktop app) », nom « CryptDrive - PlainDrive » (ou « CryptDrive / PlainDrive », ou « CryptDrive-2 » si ajouté à côté d’un existant). Laissez décochée « Utiliser ce client pour un agent basé sur l’IA ». Avant de fermer la boîte de création (qui masque ensuite le secret), cliquez sur « Télécharger le fichier JSON » et vérifiez l’enregistrement dans Téléchargements avant de fermer.
 7. N’associez aucun compte de facturation (paiement/carte) et ne demandez aucune hausse de quota.
 
 Gestion des variantes de console et cas particuliers :
@@ -2566,7 +2566,7 @@ Règles de conduite :
           <ol>
             <li>Ouvrez la page de création de projet ci-dessus (ne cliquez PAS sur la bannière d’essai gratuit de 300 $).</li>
             <li>Si la fenêtre de bienvenue apparaît pour la première fois, cochez uniquement les Conditions d’utilisation puis cliquez sur <strong>Accepter et continuer</strong>.</li>
-            <li>Saisissez le nom du projet <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-fr')">CryptDrive<span class="copy-chip-hint">Copier</span></button><span class="status-msg" id="msg-name1-fr">Copié</span>, laissez Emplacement sur <strong>Aucune organisation</strong> et cliquez sur <strong>Créer</strong>.</li>
+            <li>Saisissez le nom du projet <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-fr')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Copier</span></button><span class="status-msg" id="msg-name1-fr">Copié</span>, laissez Emplacement sur <strong>Aucune organisation</strong> et cliquez sur <strong>Créer</strong>.</li>
           </ol>
           <div class="callout">
             <strong>Connecté à plusieurs comptes Google ?</strong> La console Google Cloud peut basculer vers un autre compte via <code>?authuser=0</code> / <code>?authuser=1</code>. Vérifiez votre icône de profil en haut à droite ou utilisez une fenêtre de navigation privée connectée uniquement au compte Google souhaité.
@@ -2580,7 +2580,7 @@ Règles de conduite :
           <h2>Activer Google Drive API</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. Ouvrir Google Drive API</a></div>
           <ol>
-            <li>Ouvrez la page Google Drive API ci-dessus et vérifiez en haut à gauche que le projet <code>CryptDrive</code> est bien sélectionné.</li>
+            <li>Ouvrez la page Google Drive API ci-dessus et vérifiez en haut à gauche que le projet <code>CryptDrive - PlainDrive</code> est bien sélectionné.</li>
             <li>Cliquez sur <strong>Activer</strong>.</li>
           </ol>
         </div>
@@ -2592,7 +2592,7 @@ Règles de conduite :
           <h2>Remplir « Branding » et enregistrer</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. Ouvrir Branding</a></div>
           <ol>
-            <li>Ouvrez <strong>Branding</strong> ci-dessus. Si « Premiers pas » apparaît d’abord, renseignez Nom de l’application <code>CryptDrive</code> → votre Gmail → Audience <strong>Externe</strong> → e-mail de contact : votre Gmail → Créer, puis ouvrez <strong>Branding</strong> dans le menu de gauche.</li>
+            <li>Ouvrez <strong>Branding</strong> ci-dessus. Si « Premiers pas » apparaît d’abord, renseignez Nom de l’application <code>CryptDrive / PlainDrive</code> (le nom <code>CryptDrive / PlainDrive</code> permet de réutiliser la même clé JSON dans les deux apps sœurs, CryptDrive et PlainDrive, avec un écran de connexion naturel) → votre Gmail → Audience <strong>Externe</strong> → e-mail de contact : votre Gmail → Créer, puis ouvrez <strong>Branding</strong> dans le menu de gauche.</li>
             <li>Collez ces 3 valeurs (requises pour débloquer « Publier l’application » à l’étape 4) :
               <ul>
                 <li><strong>Page d’accueil de l’application :</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-fr')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">Copier</span></button><span class="status-msg" id="msg-hp-fr">Copié</span></li>
@@ -2651,7 +2651,7 @@ Règles de conduite :
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. Ouvrir Clients</a></div>
           <ol>
             <li>Ouvrez <strong>Clients</strong> ci-dessus et cliquez sur <strong>Créer un client</strong>.</li>
-            <li>Choisissez Type d’application <strong>Application de bureau (Desktop app)</strong>, saisissez Nom <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-fr')">CryptDrive<span class="copy-chip-hint">Copier</span></button><span class="status-msg" id="msg-name6-fr">Copié</span> et <strong>laissez la case d’agent basé sur l’IA décochée</strong>.</li>
+            <li>Choisissez Type d’application <strong>Application de bureau (Desktop app)</strong>, saisissez Nom <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-fr')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Copier</span></button><span class="status-msg" id="msg-name6-fr">Copié</span> et <strong>laissez la case d’agent basé sur l’IA décochée</strong>.</li>
             <li>Cliquez sur <strong>Créer</strong>, puis cliquez sur <strong>Télécharger le fichier JSON immédiatement avant de fermer la boîte de dialogue</strong> (une fois fermée, Google masque définitivement le code secret client).</li>
             <li>Revenez dans CryptDrive et sélectionnez ce fichier via <strong>« Sélectionner un fichier JSON… »</strong> (ou <strong>« Choisir une clé JSON et se connecter… »</strong> après achat de la licence complète). Ensuite vous pouvez supprimer la copie dans Téléchargements via <strong>« Supprimer le JSON téléchargé »</strong> (elle est déjà enregistrée dans <code>%APPDATA%\CryptDrive\google-client.json</code>). Pour changer ou retirer un compte plus tard, utilisez le menu <code>⋯</code> en haut à droite de chaque carte de compte dans l’onglet « Compte » (« Se déconnecter… » / « Retirer le compte… »).</li>
           </ol>
@@ -2723,9 +2723,9 @@ Referenzinformationen zu CryptDrive (wenn du Webzugriff hast, prüfe zuerst die 
 - Spezifikation: CryptDrive kommuniziert direkt mit der Google Drive API ohne Zusatzsoftware. Erstelle einen Desktop-App-OAuth-Client (Zielgruppe = Extern / External, In Produktion / In production, keine Verifizierung, keine Abrechnung, Bereich = ausschließlich https://www.googleapis.com/auth/drive). Diese Aufgabe umfasst nur OAuth-Client und JSON-Download; installiere CryptDrive nicht.
 
 Umgang mit vorhandenen Projekten und OAuth-Schlüsseln (WICHTIG):
-- Falls bereits ein Projekt „CryptDrive“ (oder cryptdrive-*) existiert: Prüfe vor dem Anlegen eines neuen Projekts die Projektauswahl. Falls eines vorhanden ist, lege NICHT eigenmächtig ein neues an und lösche nichts, sondern frage mich:
+- Falls bereits ein Projekt „CryptDrive - PlainDrive“, „CryptDrive“ (cryptdrive-*) oder der Schwester-App „PlainDrive“ (plaindrive-*) existiert: Prüfe vor dem Anlegen eines neuen Projekts die Projektauswahl auf vorhandene Projekte dieser Namen. Falls eines vorhanden ist, lege NICHT eigenmächtig ein neues an und lösche nichts, sondern frage mich:
   „Das vorhandene Projekt ‚&lt;Projektname&gt;‘ (ID: &lt;Projekt-ID&gt;) wurde gefunden. Sowohl für einen 2. PC als auch bei verlorenem JSON-Schlüssel oder Fortsetzung der Einrichtung wird empfohlen, dieses Projekt wiederzuverwenden (schont auch das Projektkontingent). Möchtest du (1) dieses bestehende Projekt prüfen und einen Schlüssel erstellen oder (2) ein neues Projekt anlegen?“
-  Bei Wiederverwendung prüfe die Punkte 2–7 der Reihe nach (Google Drive API aktiviert, Branding, Produktionsstatus nicht im Testmodus, Bereich https://www.googleapis.com/auth/drive) und ergänze Fehlendes automatisch.
+  Bei Wiederverwendung prüfe die Punkte 2–7 der Reihe nach (Google Drive API aktiviert, Branding, Produktionsstatus nicht im Testmodus, Bereich https://www.googleapis.com/auth/drive) und ergänze Fehlendes automatisch (biete bei Bedarf auch an, den Branding-App-Namen auf „CryptDrive / PlainDrive“ zu aktualisieren).
 - Falls bereits ein OAuth-Client existiert / JSON verloren ging / Auswirkungen einer Löschung: Existiert im Projekt bereits ein Desktop-App-OAuth-Client (z. B. CryptDrive), lösche ihn NICHT automatisch. Erkläre mir zuerst klar die Fakten und Auswirkungen und lass mich zwischen Methode A und B wählen:
   - Verlorenes JSON nicht erneut herunterladbar: Google Cloud erlaubt nach dem Schließen des Erstellungsdialogs keinen erneuten Download derselben JSON-Datei (vorhandenes Client-Secret bleibt maskiert; ein bereits eingerichteter 1. PC behält seine lokale Konfiguration, aber für einen 2. PC oder eine Neueinrichtung ist ein neuer Schlüssel nötig).
   - Auswirkungen beim Löschen eines OAuth-Clients: Verschlüsselte Tresordateien (.c9r), Passwort und Wiederherstellungsschlüssel auf Google Drive werden NIEMALS gelöscht oder unlesbar (der OAuth-Schlüssel ist nur der Verbindungsausweis). Das Löschen macht jedoch bestehende Tokens anderer PCs ungültig (invalid_client), sodass dort der neue JSON-Schlüssel neu registriert und neu angemeldet werden muss.
@@ -2735,12 +2735,12 @@ Umgang mit vorhandenen Projekten und OAuth-Schlüsseln (WICHTIG):
   - Hinweis: Hat ein bestehender Client den falschen Typ (z. B. „Webanwendung“), scheitert CryptDrive mit redirect_uri_mismatch – erstelle dann einen neuen Client vom Typ „Desktop-App“.
 
 Zielzustand, der von Anfang bis Ende automatisch eingerichtet wird:
-1. Projekt: Falls kein Projekt CryptDrive (oder cryptdrive-*) vorhanden ist (oder ich Neuanlage wähle), neues Projekt erstellen (Name: CryptDrive, ID-Vorschlag: cryptdrive-&lt;Buchstaben-und-Ziffern&gt;). Speicherort auf „Keine Organisation (No organization)“ belassen und NIEMALS auf das $300-Testguthaben klicken.
+1. Projekt: Falls kein Projekt CryptDrive - PlainDrive, CryptDrive (cryptdrive-*) oder PlainDrive (plaindrive-*) vorhanden ist (oder ich Neuanlage wähle), neues Projekt erstellen (Name: CryptDrive - PlainDrive, ID-Vorschlag: cryptdrive-plaindrive-&lt;Zeichen&gt;). Speicherort „Keine Organisation“ belassen; niemals auf die $300-Testguthaben-Schaltfläche klicken.
 2. API: Google Drive API unter „APIs &amp; Dienste“ → „Bibliothek“ aktivieren (steht dort „Verwalten“, ist sie bereits aktiv).
-3. Branding unter „Google Auth Platform“: App-Name „CryptDrive“; für „E-Mail-Adresse für Nutzersupport“ und „Kontaktinformationen des Entwicklers“ die E-Mail-Adresse des aktuell angemeldeten Google-Kontos aus dem Dropdown/Bildschirm wählen bzw. eintragen. Startseite https://hinatamaxxx.github.io/CryptDrive/ , Datenschutzerklärung https://hinatamaxxx.github.io/CryptDrive/privacy.html und autorisierte Domain hinatamaxxx.github.io eintragen und speichern (nötig für „App veröffentlichen“).
+3. Branding unter „Google Auth Platform“: App-Name „CryptDrive / PlainDrive“ (empfohlen, damit derselbe OAuth-JSON-Schlüssel mit passendem Anmeldenamen auch in der Schwester-App PlainDrive nutzbar ist); für „E-Mail-Adresse für Nutzersupport“ und „Kontaktinformationen des Entwicklers“ die E-Mail-Adresse des aktuell angemeldeten Google-Kontos aus dem Dropdown/Bildschirm wählen bzw. eintragen. Startseite https://hinatamaxxx.github.io/CryptDrive/ , Datenschutzerklärung https://hinatamaxxx.github.io/CryptDrive/privacy.html und autorisierte Domain hinatamaxxx.github.io eintragen und speichern (nötig für „App veröffentlichen“).
 4. Zielgruppe (Audience): Nutzertyp „Extern (External)“. Danach unter Veröffentlichungsstatus auf „App veröffentlichen (Publish app)“ → „Bestätigen (Confirm)“ klicken, um auf „In Produktion (In production)“ umzustellen (im Testmodus laufen Tokens nach 7 Tagen ab und nicht eingetragene Nutzer erhalten Fehler 403; auch bei bestehenden Projekten prüfen und umstellen). Keine Verifizierung beantragen.
 5. Datenzugriff (Scopes): Ausschließlich https://www.googleapis.com/auth/drive hinzufügen und speichern. Keine weiteren Bereiche hinzufügen.
-6. Client: Typ „Desktop-App (Desktop app)“, Name „CryptDrive“ (bei zusätzlichem Client z. B. „CryptDrive-2“). „Diesen Client für einen KI-gestützten Agenten verwenden“ NICHT aktivieren. Vor dem Schließen des Dialogs zwingend „JSON herunterladen (Download JSON)“ klicken und prüfen, dass die Datei im Ordner Downloads gespeichert wurde.
+6. Client: Typ „Desktop-App (Desktop app)“, Name „CryptDrive - PlainDrive“ (oder „CryptDrive / PlainDrive“ bzw. bei zusätzlichem Client z. B. „CryptDrive-2“). „Diesen Client für einen KI-gestützten Agenten verwenden“ NICHT aktivieren. Vor dem Schließen des Dialogs zwingend „JSON herunterladen (Download JSON)“ klicken und prüfen, dass die Datei im Ordner Downloads gespeichert wurde.
 7. Kein Rechnungskonto (keine Zahlungsmethode/Kreditkarte) verknüpfen und keine Kontingenterhöhung beantragen.
 
 Umgang mit Konsolenvarianten &amp; Sonderfällen:
@@ -2773,7 +2773,7 @@ Spielregeln:
           <ol>
             <li>Öffnen Sie oben die Projekt-Erstellungsseite (klicken Sie nicht auf das $300-Testguthaben-Banner).</li>
             <li>Bestätigen Sie im ggf. erscheinenden Willkommensfenster nur die Nutzungsbedingungen und klicken Sie auf <strong>Zustimmen und fortfahren</strong>.</li>
-            <li>Geben Sie als Projektname <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-de')">CryptDrive<span class="copy-chip-hint">Kopieren</span></button><span class="status-msg" id="msg-name1-de">Kopiert</span> ein, belassen Sie den Speicherort auf <strong>Keine Organisation</strong> und klicken Sie auf <strong>Erstellen</strong>.</li>
+            <li>Geben Sie als Projektname <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-de')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Kopieren</span></button><span class="status-msg" id="msg-name1-de">Kopiert</span> ein, belassen Sie den Speicherort auf <strong>Keine Organisation</strong> und klicken Sie auf <strong>Erstellen</strong>.</li>
           </ol>
           <div class="callout">
             <strong>Mit mehreren Google-Konten angemeldet?</strong> Die Google Cloud Console wechselt bei mehreren Konten gelegentlich den <code>?authuser=0</code> / <code>?authuser=1</code>-Index. Prüfen Sie das Profilbild oben rechts oder nutzen Sie ein Inkognito-/Privatfenster mit ausschließlich dem gewünschten Google-Konto.
@@ -2787,7 +2787,7 @@ Spielregeln:
           <h2>Google Drive API aktivieren</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. Google Drive API öffnen</a></div>
           <ol>
-            <li>Öffnen Sie oben die Google Drive API und prüfen Sie oben links, ob das Projekt <code>CryptDrive</code> ausgewählt ist.</li>
+            <li>Öffnen Sie oben die Google Drive API und prüfen Sie oben links, ob das Projekt <code>CryptDrive - PlainDrive</code> ausgewählt ist.</li>
             <li>Klicken Sie auf <strong>Aktivieren</strong>.</li>
           </ol>
         </div>
@@ -2799,7 +2799,7 @@ Spielregeln:
           <h2>„Branding“ ausfüllen und speichern</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. Branding öffnen</a></div>
           <ol>
-            <li>Öffnen Sie oben <strong>Branding</strong>. Falls zuerst „Erste Schritte“ erscheint, tragen Sie App-Name <code>CryptDrive</code> → Ihre Gmail-Adresse → Zielgruppe <strong>Extern</strong> → Kontakt-E-Mail ein, klicken auf Erstellen und wechseln links zu <strong>Branding</strong>.</li>
+            <li>Öffnen Sie oben <strong>Branding</strong>. Falls zuerst „Erste Schritte“ erscheint, tragen Sie App-Name <code>CryptDrive / PlainDrive</code> (mit <code>CryptDrive / PlainDrive</code> lässt sich derselbe JSON-Schlüssel nahtlos in beiden Schwester-Apps CryptDrive und PlainDrive mit passender Anmeldeanzeige nutzen) → Ihre Gmail-Adresse → Zielgruppe <strong>Extern</strong> → Kontakt-E-Mail ein, klicken auf Erstellen und wechseln links zu <strong>Branding</strong>.</li>
             <li>Fügen Sie diese 3 Angaben ein (erforderlich, um „App veröffentlichen“ in Schritt 4 freizuschalten):
               <ul>
                 <li><strong>Startseite der Anwendung:</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-de')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">Kopieren</span></button><span class="status-msg" id="msg-hp-de">Kopiert</span></li>
@@ -2858,7 +2858,7 @@ Spielregeln:
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. Clients öffnen</a></div>
           <ol>
             <li>Öffnen Sie oben <strong>Clients</strong> und klicken Sie auf <strong>Client erstellen</strong>.</li>
-            <li>Wählen Sie als Anwendungstyp <strong>Desktop-App</strong>, geben Sie als Name <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-de')">CryptDrive<span class="copy-chip-hint">Kopieren</span></button><span class="status-msg" id="msg-name6-de">Kopiert</span> ein und <strong>lassen Sie die Option für KI-Agenten deaktiviert</strong>.</li>
+            <li>Wählen Sie als Anwendungstyp <strong>Desktop-App</strong>, geben Sie als Name <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-de')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Kopieren</span></button><span class="status-msg" id="msg-name6-de">Kopiert</span> ein und <strong>lassen Sie die Option für KI-Agenten deaktiviert</strong>.</li>
             <li>Klicken Sie auf <strong>Erstellen</strong> und anschließend <strong>sofort vor dem Schließen des Dialogs auf „JSON herunterladen“</strong> (nach dem Schließen maskiert Google das Client-Secret und zeigt es nicht erneut an).</li>
             <li>Wechseln Sie zurück zu CryptDrive, wählen Sie im Assistenten <strong>„JSON-Datei wählen…“</strong> (oder im Infobereichs-Menü <strong>„JSON-Schlüssel auswählen und anmelden…“</strong>) und öffnen Sie die Datei. Anschließend fragt CryptDrive, wie mit der Originaldatei im Download-Ordner verfahren werden soll (eine Kopie liegt bereits in <code>%APPDATA%\CryptDrive\google-client.json</code>): Da dieselbe JSON-Datei nicht erneut aus Google Cloud heruntergeladen werden kann, wählen Sie <strong>„Behalten“</strong>, wenn Sie sie sichern möchten, oder <strong>„Heruntergeladene JSON-Datei löschen“</strong> nur dann, wenn sie nicht im Download-Ordner verbleiben soll. Später können Sie Konten über das <code>⋯</code>-Menü oben rechts auf der jeweiligen Kontokarte im Tab „Konto“ („Abmelden…“ / „Konto entfernen…“) verwalten.</li>
           </ol>
@@ -2930,9 +2930,9 @@ Informasi referensi CryptDrive (jika bisa mengakses web, periksa dulu panduan te
 - Spesifikasi: CryptDrive berkomunikasi langsung dengan Google Drive API tanpa aplikasi perantara. Buat klien OAuth "Aplikasi desktop" (Audiens = Eksternal &amp; Dalam produksi, tanpa verifikasi dan tanpa penagihan, cakupan/scope = hanya https://www.googleapis.com/auth/drive). Tugas ini hanya menyiapkan klien OAuth di Google Cloud dan mengunduh JSON-nya; jangan pasang CryptDrive.
 
 Penanganan proyek atau kunci OAuth yang sudah ada (PENTING):
-- Jika proyek "CryptDrive" (atau cryptdrive-*) sudah ada: Sebelum membuat proyek baru, periksa daftar proyek. Jika sudah ada, JANGAN membuat baru atau menghapus sendiri—selalu tanyakan kepada saya:
+- Jika proyek "CryptDrive - PlainDrive", "CryptDrive" (cryptdrive-*), atau aplikasi saudara "PlainDrive" (plaindrive-*) sudah ada: sebelum membuat proyek baru, periksa pemilih proyek terlebih dahulu. Jika ditemukan, JANGAN membuat proyek baru atau menghapusnya sendiri—selalu tanyakan kepada saya:
   "Ditemukan proyek yang sudah ada '&lt;Nama Proyek&gt;' (ID: &lt;ID Proyek&gt;). Baik untuk setelan PC ke-2, menerbitkan ulang JSON yang hilang, maupun melanjutkan setelan, disarankan memakai ulang proyek ini (juga menghemat kuota proyek). Apakah Anda ingin (1) memakai ulang proyek ini untuk memeriksa setelan &amp; menerbitkan kunci, atau (2) membuat proyek baru?"
-  Jika memakai ulang proyek yang ada, periksa poin 2–7 secara berurutan (Google Drive API aktif, Branding, status publikasi tidak tertinggal di Pengujian, cakupan https://www.googleapis.com/auth/drive) dan lengkapi yang kurang secara otomatis.
+  Jika memakai ulang proyek yang ada, periksa poin 2–7 secara berurutan (Google Drive API aktif, Branding, status publikasi tidak tertinggal di Pengujian, cakupan https://www.googleapis.com/auth/drive) dan lengkapi yang kurang secara otomatis (tawarkan juga untuk memperbarui Nama aplikasi di Branding menjadi "CryptDrive / PlainDrive" jika diinginkan).
 - Jika klien OAuth sudah ada / JSON hilang / dampak penghapusan kunci: Jika sudah ada klien OAuth "Aplikasi desktop" (seperti CryptDrive), JANGAN langsung menghapusnya. Jelaskan fakta dan dampaknya dengan jelas lalu minta saya memilih Metode A atau B:
   - JSON yang hilang tidak bisa diunduh ulang: Sesuai mekanisme Google Cloud, setelah dialog pembuatan ditutup, JSON yang sama (rahasia klien lama) tidak dapat diunduh lagi (PC pertama yang sudah terkonfigurasi tetap menyimpan salinannya secara lokal, tetapi PC baru atau pendaftaran ulang memerlukan JSON baru).
   - Dampak menghapus klien OAuth: File brankas terenkripsi (.c9r), kata sandi, dan kunci pemulihan di Google Drive TIDAK PERNAH terhapus atau gagal didekripsi (kunci OAuth hanyalah kartu akses koneksi). Namun menghapus klien lama membuat token di PC lain menjadi tidak valid (invalid_client), sehingga PC lain harus mendaftarkan JSON baru dan login ulang.
@@ -2942,12 +2942,12 @@ Penanganan proyek atau kunci OAuth yang sudah ada (PENTING):
   - Catatan: Jika klien yang ada bertipe salah (seperti "Aplikasi web"), CryptDrive akan gagal dengan redirect_uri_mismatch; buat klien baru bertipe "Aplikasi desktop".
 
 Kondisi akhir yang harus disiapkan otomatis dari awal sampai akhir:
-1. Proyek: Jika belum ada proyek CryptDrive (atau cryptdrive-*) atau saya memilih buat baru, buat proyek baru (nama: CryptDrive, saran ID: cryptdrive-&lt;huruf-dan-angka&gt;). Biarkan Lokasi "Tanpa organisasi", dan JANGAN PERNAH klik tombol uji coba gratis $300.
+1. Proyek: Jika belum ada proyek CryptDrive - PlainDrive, CryptDrive (cryptdrive-*), atau PlainDrive (plaindrive-*) (atau saya memilih buat baru), buat proyek baru (nama: CryptDrive - PlainDrive, saran ID: cryptdrive-plaindrive-&lt;huruf-angka&gt;). Biarkan Lokasi di "Tidak ada organisasi" dan JANGAN PERNAH klik tombol uji coba gratis $300.
 2. API: Aktifkan Google Drive API di "API &amp; Layanan" → "Perpustakaan" (jika pada proyek lama sudah tampil "Kelola", berarti sudah aktif).
-3. Branding di "Google Auth Platform": Nama aplikasi "CryptDrive"; pada "Email dukungan pengguna" dan "Info kontak developer", pilih atau masukkan email akun Google yang sedang masuk di dropdown/layar konsol. Beranda https://hinatamaxxx.github.io/CryptDrive/ , Kebijakan privasi https://hinatamaxxx.github.io/CryptDrive/privacy.html , dan Domain resmi hinatamaxxx.github.io , lalu simpan (wajib agar "Publikasikan aplikasi" aktif).
+3. Branding di "Google Auth Platform": Nama aplikasi "CryptDrive / PlainDrive" (disarankan agar kunci JSON OAuth yang sama dapat dipakai bersama di aplikasi saudara CryptDrive dan PlainDrive dengan tampilan login alami); pada "Email dukungan pengguna" dan "Info kontak developer", pilih atau masukkan email akun Google yang sedang masuk di dropdown/layar konsol. Beranda https://hinatamaxxx.github.io/CryptDrive/ , Kebijakan privasi https://hinatamaxxx.github.io/CryptDrive/privacy.html , dan Domain resmi hinatamaxxx.github.io , lalu simpan (wajib agar "Publikasikan aplikasi" aktif).
 4. Audiens (Audience): Jenis pengguna "Eksternal (External)". Setelah dibuat, pada Status publikasi klik "Publikasikan aplikasi (Publish app)" → "Konfirmasi (Confirm)" untuk beralih ke "Dalam produksi (In production)" (jika tetap Pengujian, token kedaluwarsa 7 hari dan pengguna non-daftar terkena error 403; ubah juga jika proyek lama masih Pengujian). Jangan ajukan verifikasi.
 5. Akses data (cakupan): Tambahkan hanya https://www.googleapis.com/auth/drive lalu simpan. Jangan tambah cakupan lain.
-6. Klien: Tipe "Aplikasi desktop (Desktop app)", nama "CryptDrive" (atau "CryptDrive-2", dst. bila menambah di samping klien lama). Jangan centang "Gunakan klien ini untuk agen berbasis AI". Karena menutup dialog menyembunyikan rahasia secara permanen, wajib klik "Download JSON" sebelum menutup dan pastikan file selesai tersimpan di Downloads sebelum menutup dialog.
+6. Klien: Tipe "Aplikasi desktop (Desktop app)", nama "CryptDrive - PlainDrive" (atau "CryptDrive / PlainDrive", atau "CryptDrive-2" bila menambah di samping klien lama). Jangan centang "Gunakan klien ini untuk agen berbasis AI". Karena menutup dialog menyembunyikan rahasia secara permanen, wajib klik "Download JSON" sebelum menutup dan pastikan file selesai tersimpan di Downloads sebelum menutup dialog.
 7. Jangan tautkan akun penagihan (kartu/pembayaran) dan jangan ajukan kenaikan kuota.
 
 Penanganan variasi konsol &amp; kondisi khusus:
@@ -2980,7 +2980,7 @@ Aturan pelaksanaan:
           <ol>
             <li>Buka halaman buat proyek di atas (JANGAN klik banner uji coba gratis $300).</li>
             <li>Jika jendela "Selamat datang" muncul untuk pertama kali, centang Persyaratan Layanan saja lalu klik <strong>Setuju dan lanjutkan</strong>.</li>
-            <li>Isi Nama proyek <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-id')">CryptDrive<span class="copy-chip-hint">Salin</span></button><span class="status-msg" id="msg-name1-id">Disalin</span>, biarkan Lokasi pada <strong>Tidak ada organisasi</strong>, lalu klik <strong>Buat</strong>.</li>
+            <li>Isi Nama proyek <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-id')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Salin</span></button><span class="status-msg" id="msg-name1-id">Disalin</span>, biarkan Lokasi pada <strong>Tidak ada organisasi</strong>, lalu klik <strong>Buat</strong>.</li>
           </ol>
           <div class="callout">
             <strong>Login ke beberapa akun Google?</strong> Konsol Google Cloud dapat berpindah akun lewat <code>?authuser=0</code> / <code>?authuser=1</code>. Periksa ikon profil di kanan atas atau gunakan jendela samaran (incognito) yang hanya login ke akun Google tujuan.
@@ -2994,7 +2994,7 @@ Aturan pelaksanaan:
           <h2>Aktifkan Google Drive API</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. Buka Google Drive API</a></div>
           <ol>
-            <li>Buka halaman Google Drive API di atas dan pastikan pemilih proyek di kiri atas sudah menunjuk ke <code>CryptDrive</code>.</li>
+            <li>Buka halaman Google Drive API di atas dan pastikan pemilih proyek di kiri atas sudah menunjuk ke <code>CryptDrive - PlainDrive</code>.</li>
             <li>Klik <strong>Aktifkan</strong>.</li>
           </ol>
         </div>
@@ -3006,7 +3006,7 @@ Aturan pelaksanaan:
           <h2>Isi "Pencitraan merek (Branding)" lalu simpan</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. Buka Pencitraan merek</a></div>
           <ol>
-            <li>Buka <strong>Pencitraan merek</strong> di atas. Jika muncul "Mulai", isi Nama aplikasi <code>CryptDrive</code> → Gmail Anda → Audiens <strong>Eksternal</strong> → email kontak: Gmail Anda → Buat, lalu buka <strong>Pencitraan merek</strong> di menu kiri.</li>
+            <li>Buka <strong>Pencitraan merek</strong> di atas. Jika muncul "Mulai", isi Nama aplikasi <code>CryptDrive / PlainDrive</code> (menamainya <code>CryptDrive / PlainDrive</code> memungkinkan Anda memakai ulang kunci JSON yang sama di kedua aplikasi saudara, CryptDrive dan PlainDrive, dengan tampilan login yang natural) → Gmail Anda → Audiens <strong>Eksternal</strong> → email kontak: Gmail Anda → Buat, lalu buka <strong>Pencitraan merek</strong> di menu kiri.</li>
             <li>Tempel 3 nilai berikut (diperlukan agar tombol "Publikasikan aplikasi" di langkah 4 aktif):
               <ul>
                 <li><strong>Halaman beranda aplikasi:</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-id')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">Salin</span></button><span class="status-msg" id="msg-hp-id">Disalin</span></li>
@@ -3065,7 +3065,7 @@ Aturan pelaksanaan:
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. Buka Klien</a></div>
           <ol>
             <li>Buka <strong>Klien</strong> di atas dan klik <strong>Buat klien</strong>.</li>
-            <li>Pilih Jenis aplikasi <strong>Aplikasi desktop (Desktop app)</strong>, masukkan Nama <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-id')">CryptDrive<span class="copy-chip-hint">Salin</span></button><span class="status-msg" id="msg-name6-id">Disalin</span>, dan <strong>jangan centang opsi agen yang didukung AI</strong>.</li>
+            <li>Pilih Jenis aplikasi <strong>Aplikasi desktop (Desktop app)</strong>, masukkan Nama <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-id')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Salin</span></button><span class="status-msg" id="msg-name6-id">Disalin</span>, dan <strong>jangan centang opsi agen yang didukung AI</strong>.</li>
             <li>Klik <strong>Buat</strong>, lalu segera klik <strong>Download JSON sebelum menutup jendela</strong> (setelah dialog ditutup, Google menyembunyikan rahasia klien dan tidak akan menampilkannya lagi).</li>
             <li>Kembali ke CryptDrive lalu pilih file tersebut melalui <strong>"Pilih file JSON…"</strong> (atau <strong>"Pilih kunci JSON &amp; login…"</strong> setelah membeli Lisensi Penuh). Setelah selesai, Anda dapat menghapus salinan di folder Downloads lewat <strong>"Hapus file JSON yang diunduh"</strong> (salinan sudah tersimpan di <code>%APPDATA%\CryptDrive\google-client.json</code>). Untuk mengganti atau menghapus akun di kemudian hari, gunakan menu <code>⋯</code> di kanan atas setiap kartu akun di tab "Akun" ("Logout…" / "Hapus akun…").</li>
           </ol>
@@ -3137,9 +3137,9 @@ Tangkapan layar terlampir adalah halaman yang sedang saya buka. Apa yang harus s
 - ข้อกำหนด: CryptDrive สื่อสารกับ Google Drive API โดยตรงโดยไม่ผ่านซอฟต์แวร์เสริม สร้างไคลเอ็นต์ OAuth แบบ “แอปเดสก์ท็อป” (กลุ่มเป้าหมาย = ภายนอก และใช้งานจริง/In production ไม่ต้องส่งตรวจสอบ ไม่ต้องผูกการชำระเงิน ขอบเขต = https://www.googleapis.com/auth/drive เท่านั้น) งานนี้จบที่การสร้างไคลเอ็นต์ OAuth และดาวน์โหลด JSON ไม่ต้องติดตั้งตัวแอป CryptDrive
 
 การจัดการเมื่อพบโปรเจกต์หรือคีย์ OAuth เดิม (สำคัญ):
-- หากมีโปรเจกต์ “CryptDrive” (หรือ cryptdrive-*) อยู่แล้ว: ก่อนสร้างโปรเจกต์ใหม่ ให้ตรวจรายการเลือกโปรเจกต์ก่อน หากพบอยู่แล้ว ห้ามสร้างใหม่หรือลบทิ้งเอง ให้ถามผมเสมอว่า:
+- หากมีโปรเจกต์ “CryptDrive - PlainDrive”, “CryptDrive” (cryptdrive-*) หรือแอปพี่น้อง “PlainDrive” (plaindrive-*) อยู่แล้ว: ก่อนสร้างโปรเจกต์ใหม่ ให้ตรวจสอบรายการเลือกโปรเจกต์ก่อน หากพบแล้ว ห้ามสร้างใหม่หรือลบทิ้งเอง ให้ถามผมเสมอว่า:
   “พบโปรเจกต์เดิมชื่อ ‘&lt;ชื่อโปรเจกต์&gt;’ (ID: &lt;รหัสโปรเจกต์&gt;) ไม่ว่าจะเป็นการตั้งค่าพีซีเครื่องที่ 2 การออกไฟล์ JSON ใหม่เพราะทำหาย หรือทำต่อจากเดิม แนะนำให้ใช้โปรเจกต์เดิมนี้ต่อ (ช่วยประหยัดโควต้าโปรเจกต์ด้วย) คุณต้องการ (1) ใช้โปรเจกต์เดิมนี้เพื่อตรวจการตั้งค่าและออกคีย์ หรือ (2) สร้างโปรเจกต์ใหม่?”
-  หากใช้โปรเจกต์เดิม ให้ตรวจรายการ 2–7 ตามลำดับ (เปิด Google Drive API, แบรนด์, สถานะเผยแพร่ที่ไม่ค้างอยู่โหมดทดสอบ, ขอบเขต https://www.googleapis.com/auth/drive) แล้วเติมส่วนที่ขาดหรือยังไม่เผยแพร่ให้โดยอัตโนมัติ
+  หากใช้โปรเจกต์เดิม ให้ตรวจรายการ 2–7 ตามลำดับ (เปิด Google Drive API, แบรนด์, สถานะเผยแพร่ที่ไม่ค้างอยู่โหมดทดสอบ, ขอบเขต https://www.googleapis.com/auth/drive) แล้วเติมส่วนที่ขาดหรือยังไม่เผยแพร่ให้โดยอัตโนมัติ (และเสนอให้อัปเดตชื่อแอปในหน้าการสร้างแบรนด์เป็น “CryptDrive / PlainDrive” หากต้องการ)
 - หากมีไคลเอ็นต์ OAuth อยู่แล้ว / ทำไฟล์ JSON หาย / ผลกระทบเมื่อลบคีย์: หากในโปรเจกต์มีไคลเอ็นต์ OAuth แบบ “แอปเดสก์ท็อป” (เช่น CryptDrive) อยู่แล้ว ห้ามลบอัตโนมัติ ให้อธิบายข้อเท็จจริงและผลกระทบด้านล่างให้ชัดเจนแล้วให้ผมเลือกวิธี A หรือ B:
   - ทำ JSON หายจะดาวน์โหลดซ้ำไม่ได้: ตามข้อกำหนดของ Google Cloud เมื่อปิดกล่องหลังสร้างแล้วจะดาวน์โหลด JSON เดิม (client secret เดิม) ซ้ำไม่ได้ (พีซีเครื่องแรกที่ตั้งค่าไว้แล้วยังเก็บค่าไว้ในเครื่อง แต่หากใช้กับเครื่องใหม่หรือลงทะเบียนใหม่ต้องออก JSON ใหม่)
   - ผลกระทบเมื่อลบไคลเอ็นต์ OAuth: ไฟล์ตู้นิรภัยเข้ารหัส (.c9r) รหัสผ่าน และคีย์กู้คืนบน Google Drive จะไม่ถูกลบหรือถอดรหัสไม่ได้เด็ดขาด (คีย์ OAuth เป็นเพียงบัตรผ่านเชื่อมต่อ) แต่การลบไคลเอ็นต์เดิมจะทำให้โทเค็นของพีซีเครื่องอื่นที่ใช้คีย์เก่านั้นหมดอายุ (invalid_client) และต้องนำเข้า JSON ใหม่และลงชื่อเข้าใช้ใหม่บนเครื่องเหล่านั้น
@@ -3149,12 +3149,12 @@ Tangkapan layar terlampir adalah halaman yang sedang saya buka. Apa yang harus s
   - หมายเหตุ: หากไคลเอ็นต์เดิมตั้งประเภทผิด (เช่น “เว็บแอปพลิเคชัน”) CryptDrive จะเกิดข้อผิดพลาด redirect_uri_mismatch ให้สร้างไคลเอ็นต์ใหม่ประเภท “แอปเดสก์ท็อป”
 
 สถานะปลายทางที่ต้องตั้งค่าอัตโนมัติตั้งแต่ต้นจนจบ:
-1. โปรเจกต์: หากไม่มีโปรเจกต์ CryptDrive (หรือ cryptdrive-*) เดิม (หรือผมเลือกสร้างใหม่) ให้สร้างโปรเจกต์ใหม่ (ชื่อ: CryptDrive, ID แนะนำ: cryptdrive-&lt;ตัวอักษรและตัวเลข&gt;) คงตำแหน่งเป็น “ไม่มีองค์กร” และห้ามกดปุ่มทดลองใช้ฟรี $300 เด็ดขาด
+1. โปรเจกต์: หากไม่มีโปรเจกต์ CryptDrive - PlainDrive, CryptDrive (cryptdrive-*) หรือ PlainDrive (plaindrive-*) เดิม (หรือผมเลือกสร้างใหม่) ให้สร้างโปรเจกต์ใหม่ (ชื่อ: CryptDrive - PlainDrive, ID แนะนำ: cryptdrive-plaindrive-&lt;ตัวอักษรและตัวเลข&gt;) คงตำแหน่งเป็น “ไม่มีองค์กร” และห้ามกดปุ่มทดลองใช้ฟรี $300 เด็ดขาด
 2. API: เปิดใช้ Google Drive API ใน “API และบริการ” → “ไลบรารี” (หากโปรเจกต์เดิมขึ้นว่า “จัดการ” แสดงว่าเปิดแล้ว)
-3. การสร้างแบรนด์ (Branding) ใน “Google Auth Platform”: ชื่อแอป “CryptDrive”; ช่อง “อีเมลฝ่ายสนับสนุนผู้ใช้” และ “ข้อมูลติดต่อนักพัฒนาซอฟต์แวร์” ให้เลือกหรือกรอกอีเมลบัญชี Google ที่กำลังลงชื่อเข้าใช้ตามที่แสดงในคอนโซล หน้าแรก https://hinatamaxxx.github.io/CryptDrive/ , นโยบายความเป็นส่วนตัว https://hinatamaxxx.github.io/CryptDrive/privacy.html และโดเมนที่ได้รับอนุญาต hinatamaxxx.github.io แล้วบันทึก (จำเป็นเพื่อให้กด “เผยแพร่แอป” ได้)
+3. การสร้างแบรนด์ (Branding) ใน “Google Auth Platform”: ชื่อแอป “CryptDrive / PlainDrive” (แนะนำเพื่อให้ใช้ไฟล์ JSON OAuth เดียวกันได้ทั้ง CryptDrive และแอปพี่น้อง PlainDrive ด้วยชื่อหน้าจอลงชื่อเข้าใช้ที่เหมาะสม); ช่อง “อีเมลฝ่ายสนับสนุนผู้ใช้” และ “ข้อมูลติดต่อนักพัฒนาซอฟต์แวร์” ให้เลือกหรือกรอกอีเมลบัญชี Google ที่กำลังลงชื่อเข้าใช้ตามที่แสดงในคอนโซล หน้าแรก https://hinatamaxxx.github.io/CryptDrive/ , นโยบายความเป็นส่วนตัว https://hinatamaxxx.github.io/CryptDrive/privacy.html และโดเมนที่ได้รับอนุญาต hinatamaxxx.github.io แล้วบันทึก (จำเป็นเพื่อให้กด “เผยแพร่แอป” ได้)
 4. กลุ่มเป้าหมาย (Audience): ประเภทผู้ใช้ “ภายนอก (External)” หลังสร้างแล้วในสถานะการเผยแพร่ให้กด “เผยแพร่แอป (Publish app)” → “ยืนยัน (Confirm)” เพื่อเปลี่ยนเป็น “ใช้งานจริง (In production)” (หากค้างอยู่โหมดทดสอบ โทเค็นจะหมดอายุใน 7 วันและผู้ใช้ที่ไม่ได้เพิ่มชื่อจะเจอ error 403; หากโปรเจกต์เดิมยังเป็นโหมดทดสอบก็ต้องเปลี่ยนเช่นกัน) ห้ามส่งตรวจสอบยืนยัน
 5. การเข้าถึงข้อมูล (ขอบเขต): เพิ่มเฉพาะ https://www.googleapis.com/auth/drive แล้วบันทึก ห้ามเพิ่มขอบเขตอื่น
-6. ไคลเอ็นต์: ประเภท “แอปเดสก์ท็อป (Desktop app)” ชื่อ “CryptDrive” (หรือ “CryptDrive-2” ฯลฯ เมื่อเพิ่มคู่กับของเดิม) ไม่ต้องติ๊ก “ใช้ไคลเอ็นต์นี้สำหรับเอเจนต์ที่ขับเคลื่อนด้วย AI” เมื่อปิดหน้าต่างสร้างแล้วรหัสลับจะถูกซ่อนถาวร จึงต้องกด “ดาวน์โหลด JSON” ก่อนปิดและตรวจว่าไฟล์บันทึกในโฟลเดอร์ Downloads เรียบร้อยแล้ว
+6. ไคลเอ็นต์: ประเภท “แอปเดสก์ท็อป (Desktop app)” ชื่อ “CryptDrive - PlainDrive” (หรือ “CryptDrive / PlainDrive” หรือ “CryptDrive-2” เมื่อเพิ่มคู่กับของเดิม) ไม่ต้องติ๊ก “ใช้ไคลเอ็นต์นี้สำหรับเอเจนต์ที่ขับเคลื่อนด้วย AI” เมื่อปิดหน้าต่างสร้างแล้วรหัสลับจะถูกซ่อนถาวร จึงต้องกด “ดาวน์โหลด JSON” ก่อนปิดและตรวจว่าไฟล์บันทึกในโฟลเดอร์ Downloads เรียบร้อยแล้ว
 7. ไม่ผูกบัญชีการเรียกเก็บเงิน (บัตรเครดิต/วิธีชำระเงิน) และไม่ขอเพิ่มโควต้า
 
 การรับมือความต่างของคอนโซลและข้อยกเว้น:
@@ -3187,7 +3187,7 @@ Tangkapan layar terlampir adalah halaman yang sedang saya buka. Apa yang harus s
           <ol>
             <li>เปิดหน้าสร้างโปรเจกต์จากปุ่มด้านบน (ห้ามคลิกแบนเนอร์ทดลองใช้ฟรี $300)</li>
             <li>หากมีหน้าต่าง "ยินดีต้อนรับ" ขึ้นครั้งแรก ให้ติ๊กเฉพาะข้อกำหนดในการให้บริการแล้วกด <strong>ยอมรับและดำเนินการต่อ</strong></li>
-            <li>กรอกชื่อโปรเจกต์ <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-th')">CryptDrive<span class="copy-chip-hint">คัดลอก</span></button><span class="status-msg" id="msg-name1-th">คัดลอกแล้ว</span> คงตำแหน่งไว้ที่ <strong>ไม่มีองค์กร</strong> แล้วกด <strong>สร้าง</strong></li>
+            <li>กรอกชื่อโปรเจกต์ <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-th')\">CryptDrive - PlainDrive<span class="copy-chip-hint">คัดลอก</span></button><span class="status-msg" id="msg-name1-th">คัดลอกแล้ว</span> คงตำแหน่งไว้ที่ <strong>ไม่มีองค์กร</strong> แล้วกด <strong>สร้าง</strong></li>
           </ol>
           <div class="callout">
             <strong>ลงชื่อเข้าใช้หลายบัญชี Google พร้อมกันอยู่หรือไม่?</strong> Google Cloud Console อาจสลับไปยังบัญชีอื่นผ่าน <code>?authuser=0</code> / <code>?authuser=1</code> โปรดตรวจรูปโปรไฟล์มุมขวาบน หรือเปิดหน้าต่างไม่ระบุตัวตน (Incognito) เพื่อลงชื่อเข้าใช้เฉพาะบัญชี Google ที่ต้องการ
@@ -3201,7 +3201,7 @@ Tangkapan layar terlampir adalah halaman yang sedang saya buka. Apa yang harus s
           <h2>เปิดใช้งาน Google Drive API</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. เปิดหน้า Google Drive API</a></div>
           <ol>
-            <li>เปิดหน้า Google Drive API ด้านบน แล้วตรวจดูมุมซ้ายบนว่าเลือกโปรเจกต์ <code>CryptDrive</code> อยู่</li>
+            <li>เปิดหน้า Google Drive API ด้านบน แล้วตรวจดูมุมซ้ายบนว่าเลือกโปรเจกต์ <code>CryptDrive - PlainDrive</code> อยู่</li>
             <li>คลิก <strong>เปิดใช้งาน (Enable)</strong></li>
           </ol>
         </div>
@@ -3213,7 +3213,7 @@ Tangkapan layar terlampir adalah halaman yang sedang saya buka. Apa yang harus s
           <h2>กรอก "การสร้างแบรนด์ (Branding)" แล้วบันทึก</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. เปิดหน้าการสร้างแบรนด์</a></div>
           <ol>
-            <li>เปิดหน้า <strong>การสร้างแบรนด์</strong> ด้านบน หากขึ้นหน้า "เริ่มต้นใช้งาน" ให้กรอกชื่อแอป <code>CryptDrive</code> → อีเมล Gmail ของคุณ → กลุ่มเป้าหมาย <strong>ภายนอก</strong> → อีเมลติดต่อ: Gmail ของคุณ → สร้าง แล้วเปิด <strong>การสร้างแบรนด์</strong> จากเมนูซ้าย</li>
+            <li>เปิดหน้า <strong>การสร้างแบรนด์</strong> ด้านบน หากขึ้นหน้า "เริ่มต้นใช้งาน" ให้กรอกชื่อแอป <code>CryptDrive / PlainDrive</code> (การตั้งชื่อเป็น <code>CryptDrive / PlainDrive</code> ช่วยให้ใช้ไฟล์ JSON เดียวกันได้ทั้งสองแอปพี่น้อง CryptDrive และ PlainDrive พร้อมหน้าจอลงชื่อเข้าใช้ที่เหมาะสม) → อีเมล Gmail ของคุณ → กลุ่มเป้าหมาย <strong>ภายนอก</strong> → อีเมลติดต่อ: Gmail ของคุณ → สร้าง แล้วเปิด <strong>การสร้างแบรนด์</strong> จากเมนูซ้าย</li>
             <li>วางค่า 3 รายการต่อไปนี้ (จำเป็นเพื่อให้ปุ่ม "เผยแพร่แอป" ในขั้นตอนที่ 4 กดได้):
               <ul>
                 <li><strong>หน้าแรกของแอปพลิเคชัน:</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-th')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">คัดลอก</span></button><span class="status-msg" id="msg-hp-th">คัดลอกแล้ว</span></li>
@@ -3272,7 +3272,7 @@ Tangkapan layar terlampir adalah halaman yang sedang saya buka. Apa yang harus s
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. เปิดหน้าไคลเอ็นต์</a></div>
           <ol>
             <li>เปิดหน้า <strong>ไคลเอ็นต์</strong> ด้านบน แล้วคลิก <strong>สร้างไคลเอ็นต์</strong></li>
-            <li>เลือกประเภทแอปพลิเคชันเป็น <strong>แอปเดสก์ท็อป (Desktop app)</strong> กรอกชื่อ <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-th')">CryptDrive<span class="copy-chip-hint">คัดลอก</span></button><span class="status-msg" id="msg-name6-th">คัดลอกแล้ว</span> และ <strong>ห้ามทำเครื่องหมายช่องเอเจนต์ที่ขับเคลื่อนด้วย AI</strong></li>
+            <li>เลือกประเภทแอปพลิเคชันเป็น <strong>แอปเดสก์ท็อป (Desktop app)</strong> กรอกชื่อ <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-th')\">CryptDrive - PlainDrive<span class="copy-chip-hint">คัดลอก</span></button><span class="status-msg" id="msg-name6-th">คัดลอกแล้ว</span> และ <strong>ห้ามทำเครื่องหมายช่องเอเจนต์ที่ขับเคลื่อนด้วย AI</strong></li>
             <li>คลิก <strong>สร้าง</strong> แล้วคลิก <strong>ดาวน์โหลด JSON ทันทีก่อนปิดหน้าต่าง</strong> (เมื่อปิดหน้าต่างแล้ว Google จะซ่อน Client Secret และไม่สามารถดูซ้ำได้อีก)</li>
             <li>กลับไปที่ CryptDrive แล้วเลือกไฟล์นั้นผ่าน <strong>"เลือกไฟล์ JSON…"</strong> (หรือ <strong>"เลือกคีย์ JSON แล้วลงชื่อเข้าใช้…"</strong> หลังซื้อเวอร์ชันเต็ม) จากนั้นสามารถลบไฟล์ต้นฉบับในโฟลเดอร์ Downloads ผ่าน <strong>"ลบไฟล์ JSON ที่ดาวน์โหลดมา"</strong> ได้ (สำเนาถูกเก็บไว้ใน <code>%APPDATA%\CryptDrive\google-client.json</code> แล้ว) หากต้องการสลับหรือลบบัญชีภายหลัง ใช้เมนู <code>⋯</code> มุมขวาบนของแต่ละการ์ดบัญชีในแท็บ "บัญชี" ("ออกจากระบบ…" / "ลบบัญชี…")</li>
           </ol>
@@ -3344,9 +3344,9 @@ Thông tin tham khảo của CryptDrive (nếu truy cập được web, hãy xem
 - Đặc tả: CryptDrive kết nối trực tiếp với Google Drive API không qua phần mềm trung gian. Tạo OAuth client loại Ứng dụng máy tính (Đối tượng = Bên ngoài &amp; Đang sản xuất/In production, không cần xác minh hay thanh toán, phạm vi = chỉ https://www.googleapis.com/auth/drive). Tác vụ này chỉ thiết lập OAuth client trên Google Cloud và tải JSON; không cài đặt CryptDrive.
 
 Xử lý khi đã có dự án hoặc khóa OAuth sẵn (QUAN TRỌNG):
-- Nếu đã có dự án “CryptDrive” (hoặc cryptdrive-*): Trước khi tạo dự án mới, hãy kiểm tra danh sách chọn dự án. Nếu đã tồn tại, KHÔNG tự ý tạo mới hay xóa mà luôn hỏi tôi:
+- Nếu đã có dự án “CryptDrive - PlainDrive”, “CryptDrive” (cryptdrive-*) hoặc ứng dụng chị em “PlainDrive” (plaindrive-*): trước khi tạo dự án mới, hãy kiểm tra danh sách chọn dự án. Nếu đã tồn tại, KHÔNG tự ý tạo mới hay xóa mà luôn hỏi tôi:
   “Đã tìm thấy dự án sẵn có ‘&lt;Tên dự án&gt;’ (ID: &lt;ID dự án&gt;). Dù bạn đang thiết lập PC thứ 2, cấp lại JSON bị mất hay tiếp tục phần dang dở, nên tái sử dụng dự án này (cũng tiết kiệm hạn mức dự án). Bạn muốn (1) dùng lại dự án này để kiểm tra cấu hình &amp; cấp khóa, hay (2) tạo một dự án mới?”
-  Nếu dùng lại dự án sẵn có, hãy kiểm tra lần lượt các mục 2–7 (bật Google Drive API, Xây dựng thương hiệu, trạng thái xuất bản tránh để ở Thử nghiệm, phạm vi https://www.googleapis.com/auth/drive) và tự động bổ sung phần thiếu hoặc chưa xuất bản.
+  Nếu dùng lại dự án sẵn có, hãy kiểm tra lần lượt các mục 2–7 (bật Google Drive API, Xây dựng thương hiệu, trạng thái xuất bản tránh để ở Thử nghiệm, phạm vi https://www.googleapis.com/auth/drive) và tự động bổ sung phần thiếu hoặc chưa xuất bản (đồng thời đề xuất cập nhật Tên ứng dụng ở mục Thương hiệu thành “CryptDrive / PlainDrive” nếu tôi muốn).
 - Nếu đã có OAuth client / bị mất tệp JSON / ảnh hưởng khi xóa khóa: Nếu trong dự án đã có OAuth client loại “Ứng dụng máy tính” (như CryptDrive), KHÔNG tự xóa. Hãy giải thích rõ các sự thật và ảnh hưởng sau rồi để tôi chọn Cách A hoặc Cách B:
   - Không thể tải lại JSON đã mất: Theo cơ chế Google Cloud, sau khi đóng hộp thoại tạo, không thể tải lại chính tệp JSON đó (mã bí mật bị che; PC thứ 1 đã cấu hình vẫn lưu cục bộ, nhưng PC mới hoặc đăng ký lại cần cấp JSON mới).
   - Ảnh hưởng khi xóa OAuth client: Các tệp kho mã hóa (.c9r), mật khẩu và khóa khôi phục trên Google Drive KHÔNG BAO GIỜ bị xóa hay không giải mã được (khóa OAuth chỉ là thẻ thông hành kết nối). Tuy nhiên, xóa client cũ sẽ làm mất hiệu lực token (invalid_client) trên các PC khác đang dùng khóa đó, buộc phải nạp lại JSON mới và đăng nhập lại trên các máy đó.
@@ -3356,12 +3356,12 @@ Xử lý khi đã có dự án hoặc khóa OAuth sẵn (QUAN TRỌNG):
   - Lưu ý: Nếu client sẵn có sai loại (như “Ứng dụng web”), CryptDrive sẽ lỗi redirect_uri_mismatch; hãy tạo mới loại “Ứng dụng máy tính”.
 
 Trạng thái đích cần tự động hoàn tất từ đầu đến cuối:
-1. Dự án: Nếu chưa có dự án CryptDrive (hoặc cryptdrive-*) hoặc tôi chọn tạo mới, tạo dự án mới (tên: CryptDrive, gợi ý ID: cryptdrive-&lt;chữ-và-số&gt;). Giữ Vị trí là “Không có tổ chức” và KHÔNG BAO GIỜ nhấn nút dùng thử miễn phí $300.
+1. Dự án: Nếu chưa có dự án CryptDrive - PlainDrive, CryptDrive (cryptdrive-*) hay PlainDrive (plaindrive-*) (hoặc tôi chọn tạo mới), tạo dự án mới (tên: CryptDrive - PlainDrive, gợi ý ID: cryptdrive-plaindrive-&lt;chữ-và-số&gt;). Giữ Vị trí là “Không có tổ chức” và KHÔNG BAO GIỜ nhấn nút dùng thử miễn phí $300.
 2. API: Bật Google Drive API tại “API và Dịch vụ” → “Thư viện” (nếu dự án cũ hiện “Quản lý” tức là đã bật).
-3. Xây dựng thương hiệu (Branding) trong “Google Auth Platform”: Tên ứng dụng “CryptDrive”; ở “Email hỗ trợ người dùng” và “Thông tin liên hệ của nhà phát triển”, chọn hoặc nhập email của tài khoản Google đang đăng nhập hiển thị trên console. Trang chủ https://hinatamaxxx.github.io/CryptDrive/ , Chính sách quyền riêng tư https://hinatamaxxx.github.io/CryptDrive/privacy.html , Miền được ủy quyền hinatamaxxx.github.io rồi lưu (bắt buộc để bật nút “Xuất bản ứng dụng”).
+3. Xây dựng thương hiệu (Branding) trong “Google Auth Platform”: Tên ứng dụng “CryptDrive / PlainDrive” (khuyến nghị để dùng chung cùng một khóa JSON OAuth cho cả hai ứng dụng chị em CryptDrive và PlainDrive với tên đăng nhập tự nhiên); ở “Email hỗ trợ người dùng” và “Thông tin liên hệ của nhà phát triển”, chọn hoặc nhập email của tài khoản Google đang đăng nhập hiển thị trên console. Trang chủ https://hinatamaxxx.github.io/CryptDrive/ , Chính sách quyền riêng tư https://hinatamaxxx.github.io/CryptDrive/privacy.html , Miền được ủy quyền hinatamaxxx.github.io rồi lưu (bắt buộc để bật nút “Xuất bản ứng dụng”).
 4. Đối tượng (Audience): Loại người dùng “Bên ngoài (External)”. Sau khi tạo, tại Trạng thái xuất bản nhấn “Xuất bản ứng dụng (Publish app)” → “Xác nhận (Confirm)” để chuyển sang “Đang sản xuất (In production)” (để ở Thử nghiệm sẽ hết hạn sau 7 ngày và báo lỗi 403 với người chưa thêm danh sách; nếu dự án cũ đang ở Thử nghiệm cũng phải chuyển). Không gửi yêu cầu xác minh.
 5. Quyền truy cập dữ liệu (phạm vi): Chỉ thêm https://www.googleapis.com/auth/drive rồi lưu. Không thêm phạm vi nào khác.
-6. Ứng dụng khách (Client): Loại “Ứng dụng máy tính (Desktop app)”, tên “CryptDrive” (hoặc “CryptDrive-2”, v.v. khi thêm cùng client cũ). Bỏ chọn “Sử dụng ứng dụng khách này cho tác nhân hỗ trợ AI”. Do đóng hộp thoại sẽ ẩn vĩnh viễn mã bí mật, bắt buộc nhấn “Tải JSON xuống” trước khi đóng và xác nhận tệp đã lưu xong vào Downloads rồi mới đóng.
+6. Ứng dụng khách (Client): Loại “Ứng dụng máy tính (Desktop app)”, tên “CryptDrive - PlainDrive” (hoặc “CryptDrive / PlainDrive”, hoặc “CryptDrive-2” khi thêm cùng client cũ). Bỏ chọn “Sử dụng ứng dụng khách này cho tác nhân hỗ trợ AI”. Do đóng hộp thoại sẽ ẩn vĩnh viễn mã bí mật, bắt buộc nhấn “Tải JSON xuống” trước khi đóng và xác nhận tệp đã lưu xong vào Downloads rồi mới đóng.
 7. Không liên kết tài khoản thanh toán (thẻ/phương thức thanh toán) và không yêu cầu tăng hạn mức.
 
 Xử lý biến thể giao diện &amp; tình huống ngoại lệ:
@@ -3394,7 +3394,7 @@ Nguyên tắc thực hiện:
           <ol>
             <li>Mở trang tạo dự án bằng nút trên (TUYỆT ĐỐI KHÔNG bấm vào biểu ngữ dùng thử miễn phí $300).</li>
             <li>Nếu hộp thoại "Chào mừng" hiện ra lần đầu, chỉ đánh dấu Điều khoản dịch vụ rồi bấm <strong>Đồng ý và tiếp tục</strong>.</li>
-            <li>Nhập Tên dự án <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name1-vi')">CryptDrive<span class="copy-chip-hint">Sao chép</span></button><span class="status-msg" id="msg-name1-vi">Đã sao chép</span>, giữ Vị trí là <strong>Không có tổ chức</strong> rồi bấm <strong>Tạo</strong>.</li>
+            <li>Nhập Tên dự án <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name1-vi')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Sao chép</span></button><span class="status-msg" id="msg-name1-vi">Đã sao chép</span>, giữ Vị trí là <strong>Không có tổ chức</strong> rồi bấm <strong>Tạo</strong>.</li>
           </ol>
           <div class="callout">
             <strong>Đang đăng nhập nhiều tài khoản Google?</strong> Google Cloud Console có thể tự đổi tài khoản qua <code>?authuser=0</code> / <code>?authuser=1</code>. Hãy kiểm tra ảnh đại diện góc trên bên phải hoặc dùng cửa sổ ẩn danh chỉ đăng nhập đúng tài khoản Google cần thiết.
@@ -3408,7 +3408,7 @@ Nguyên tắc thực hiện:
           <h2>Bật Google Drive API</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">2. Mở Google Drive API</a></div>
           <ol>
-            <li>Mở trang Google Drive API phía trên và kiểm tra ở góc trên bên trái xem dự án <code>CryptDrive</code> đã được chọn chưa.</li>
+            <li>Mở trang Google Drive API phía trên và kiểm tra ở góc trên bên trái xem dự án <code>CryptDrive - PlainDrive</code> đã được chọn chưa.</li>
             <li>Bấm <strong>Bật (Enable)</strong>.</li>
           </ol>
         </div>
@@ -3420,7 +3420,7 @@ Nguyên tắc thực hiện:
           <h2>Điền mục "Xây dựng thương hiệu (Branding)" rồi lưu</h2>
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">3. Mở Xây dựng thương hiệu</a></div>
           <ol>
-            <li>Mở mục <strong>Xây dựng thương hiệu</strong> phía trên. Nếu thấy màn hình "Bắt đầu", hãy nhập Tên ứng dụng <code>CryptDrive</code> → Gmail của bạn → Đối tượng <strong>Bên ngoài</strong> → email liên hệ: Gmail của bạn → Tạo, sau đó chọn <strong>Xây dựng thương hiệu</strong> ở menu bên trái.</li>
+            <li>Mở mục <strong>Xây dựng thương hiệu</strong> phía trên. Nếu thấy màn hình "Bắt đầu", hãy nhập Tên ứng dụng <code>CryptDrive / PlainDrive</code> (đặt tên <code>CryptDrive / PlainDrive</code> giúp bạn dùng chung cùng một khóa JSON cho cả hai ứng dụng chị em CryptDrive và PlainDrive với màn hình đăng nhập tự nhiên) → Gmail của bạn → Đối tượng <strong>Bên ngoài</strong> → email liên hệ: Gmail của bạn → Tạo, sau đó chọn <strong>Xây dựng thương hiệu</strong> ở menu bên trái.</li>
             <li>Dán 3 giá trị sau (bắt buộc để mở nút "Xuất bản ứng dụng" ở Bước 4):
               <ul>
                 <li><strong>Trang chủ ứng dụng:</strong> <button type="button" class="copy-chip" onclick="copyText('https://hinatamaxxx.github.io/CryptDrive/','msg-hp-vi')">https://hinatamaxxx.github.io/CryptDrive/<span class="copy-chip-hint">Sao chép</span></button><span class="status-msg" id="msg-hp-vi">Đã sao chép</span></li>
@@ -3479,7 +3479,7 @@ Nguyên tắc thực hiện:
           <div class="step-open"><a class="btn-primary" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">6. Mở Máy khách</a></div>
           <ol>
             <li>Mở <strong>Máy khách</strong> phía trên và bấm <strong>Tạo máy khách</strong>.</li>
-            <li>Chọn Loại ứng dụng là <strong>Ứng dụng máy tính (Desktop app)</strong>, nhập Tên <button type="button" class="copy-chip" onclick="copyText('CryptDrive','msg-name6-vi')">CryptDrive<span class="copy-chip-hint">Sao chép</span></button><span class="status-msg" id="msg-name6-vi">Đã sao chép</span> và <strong>không đánh dấu ô tác nhân hỗ trợ AI</strong>.</li>
+            <li>Chọn Loại ứng dụng là <strong>Ứng dụng máy tính (Desktop app)</strong>, nhập Tên <button type="button" class="copy-chip" onclick=\"copyText('CryptDrive - PlainDrive','msg-name6-vi')\">CryptDrive - PlainDrive<span class="copy-chip-hint">Sao chép</span></button><span class="status-msg" id="msg-name6-vi">Đã sao chép</span> và <strong>không đánh dấu ô tác nhân hỗ trợ AI</strong>.</li>
             <li>Bấm <strong>Tạo</strong>, rồi bấm <strong>Tải xuống JSON ngay trước khi đóng hộp thoại</strong> (sau khi đóng, Google sẽ ẩn vĩnh viễn Client Secret và không hiển thị lại).</li>
             <li>Quay lại CryptDrive và chọn tệp đó qua <strong>"Chọn tệp JSON…"</strong> (hoặc <strong>"Chọn khóa JSON và đăng nhập…"</strong> sau khi mua Bản đầy đủ). Sau đó bạn có thể xóa bản trong thư mục Downloads qua <strong>"Xóa tệp JSON đã tải"</strong> (bản sao đã lưu tại <code>%APPDATA%\CryptDrive\google-client.json</code>). Để chuyển hoặc xóa tài khoản về sau, dùng menu <code>⋯</code> góc trên bên phải của từng thẻ tài khoản trong tab "Tài khoản" ("Đăng xuất…" / "Xóa tài khoản…").</li>
           </ol>

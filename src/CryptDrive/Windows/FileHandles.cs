@@ -370,6 +370,76 @@ public static class FileHandles
     /// <summary>A reparse point that is no Cloud Files placeholder: a junction, a symbolic link, or a tag this code does not know. Never followed, never removed.</summary>
     public static bool IsForeignReparse(uint tag) => tag != 0 && !IsCloudTag(tag);
 
+    /// <summary>Whether <paramref name="path"/> is a non-Cloud-Files reparse point (junction, symlink, mount point, or unknown tag).</summary>
+    internal static bool IsForeignReparseAt(string path, bool directory)
+    {
+        try
+        {
+            using var handle = Open(path, ReadAttributes, FileShare.ReadWrite | FileShare.Delete, directory);
+            return IsForeignReparse(AttributeTag(handle).ReparseTag);
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="root"/> or any intermediate directory segment between
+    /// <paramref name="root"/> and <paramref name="fullPath"/> is a non-Cloud-Files reparse point or cannot be verified.
+    /// </summary>
+    internal static bool HasForeignReparseAncestor(string root, string fullPath)
+    {
+        var normRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var normFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fullPath));
+        if (!normFull.StartsWith(normRoot, StringComparison.OrdinalIgnoreCase)) return true;
+        if (normFull.Length > normRoot.Length && normFull[normRoot.Length] != Path.DirectorySeparatorChar) return true;
+        if (IsForeignReparseAt(normRoot, directory: true)) return true;
+        if (normFull.Length == normRoot.Length) return false;
+        var current = normRoot;
+        var segments = normFull[(normRoot.Length + 1)..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < segments.Length - 1; i++)
+        {
+            current = Path.Combine(current, segments[i]);
+            if (IsForeignReparseAt(current, directory: true)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="path"/> or any existing ancestor directory from its volume root
+    /// carries <see cref="FileAttributes.ReparsePoint"/> (symlink, junction, mount point, etc.) or cannot be inspected.
+    /// Non-existent leaf/subdirectory segments yet to be created return <see langword="false"/>.
+    /// </summary>
+    internal static bool HasReparsePointInChain(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return true;
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var root = Path.GetPathRoot(full);
+        if (string.IsNullOrEmpty(root)) return true;
+        var rootTrimmed = Path.TrimEndingDirectorySeparator(root);
+        if (full.Length <= rootTrimmed.Length) return false;
+        var remainder = full[rootTrimmed.Length..].TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (remainder.Length == 0) return false;
+        var current = rootTrimmed + Path.DirectorySeparatorChar;
+        foreach (var segment in remainder.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            try
+            {
+                var attrs = File.GetAttributes(LongPath(current));
+                if ((attrs & FileAttributes.ReparsePoint) != 0) return true;
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return false;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>
     /// Whether the attributes and reparse tag read on a handle (<see cref="AttributeTag"/>) are those of a Cloud Files
     /// placeholder Windows marks in sync (CfGetPlaceholderStateFromAttributeTag): read on the handle a check is made

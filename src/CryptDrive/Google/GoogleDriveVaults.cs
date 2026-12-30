@@ -258,8 +258,13 @@ internal sealed class DirectDriveVaults(GoogleAccountSession account) : IDriveVa
     {
         if (!VaultStorage.IsGoogleDrive(vault.EncryptedFolder)) throw new IOException(Loc.T("Google ドライブに保管庫のフォルダーがありません。"));
         var id = VaultStorage.GoogleDriveFolderId(vault.EncryptedFolder);
-        var folder = await Api.GetAsync(id, token);
-        if (folder is not { IsFolder: true } || id == "root") throw new IOException(Loc.T("Google ドライブに保管庫のフォルダーがありません。"));
+        var folderTask = Api.GetAsync(id, token);
+        var rootTask = Api.GetAsync("root", token);
+        await Task.WhenAll(folderTask, rootTask).ConfigureAwait(false);
+        var folder = folderTask.Result;
+        var root = rootTask.Result;
+        if (folder is not { IsFolder: true } || id == "root" || (root is not null && folder.Id == root.Id) || folder.ParentId is null)
+            throw new IOException(Loc.T("Google ドライブに保管庫のフォルダーがありません。"));
         // Only a vault's folder is ever renamed or trashed (never My Drive, or a folder that only holds vaults).
         if ((await Api.ListAsync(folder.Id, token, "vault.cryptomator")).Count == 0)
             throw new IOException(Loc.T("このフォルダーには保管庫の設定ファイル（vault.cryptomator）がないため、操作を取りやめました。"));

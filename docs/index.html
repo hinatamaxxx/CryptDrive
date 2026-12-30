@@ -184,7 +184,7 @@
         "url": "https://apps.microsoft.com/detail/9PDQ866BBNL0",
         "price": "0",
         "priceCurrency": "JPY",
-        "description": "起動するとすぐメイン画面が開き、デモ保管庫カードの「CryptDriveで開く」を押すだけで OAuth 接続キー設定も Google ログインもなしでネット経由の閲覧専用デモ保管庫を無料で試せます。自分の保管庫を使う場合は購入前でも無料で OAuth 接続キーの簡易確認ができ（未設定時は購入前確認を表示）、アプリ内で買い切りの製品版ライセンス（FullLicense）購入後に Google ログインが必要です。価格は Microsoft Store でご確認ください。"
+        "description": "起動するとすぐメイン画面が開き、デモ保管庫カードの「CryptDriveで開く」を押すだけで OAuth 接続キー設定も Google ログインもなしでネット経由の閲覧専用デモ保管庫を無料で試せます。自分の保管庫を使う場合は購入前でも無料で OAuth 接続キーの簡易確認ができ（未設定時は購入前確認を表示）、アプリ内で買い切りの製品版ライセンス（FullLicense）購入後に Google ログインします。最新の価格は Microsoft Store の購入画面に表示されます。"
       }
     },
     {
@@ -232,7 +232,7 @@
           "name": "なぜ最初に無料の OAuth 接続キー（JSON）を作成するのですか？ 難しくありませんか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "共有ログインの維持に伴う外部審査コストを避けて「買い切り」を実現し、他人との通信枠共有による速度制限も防ぐためです。無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます（詳しくは API 設定ガイド をご覧ください）。"
+            "text": "最初は普通に Google でログインさせてほしいと感じる部分だと思います。ただ、アプリ側で共通のログイン枠を維持すると毎年高額な外部審査コストがかかってしまい、買い切りアプリとして続けるのが難しかったんですよね。そこで各自の無料 OAuth 接続キー（JSON）を使う方式に落ち着きました。他人と通信枠を分け合わないので速度制限も受けにくいですし、無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます（詳しくは API 設定ガイド をご覧ください）。"
           }
         },
         {
@@ -1345,6 +1345,14 @@
   .mount-card--usb .mount-badge {
     color: var(--shield);
   }
+  .mount-card--cli {
+    grid-column: 1 / -1;
+    border-color: var(--accent-border);
+    background: linear-gradient(180deg, var(--accent-soft) 0%, var(--bg-elevated) 55%);
+  }
+  .mount-card--cli .mount-badge {
+    color: var(--accent);
+  }
   .mount-card h3 {
     margin: 0;
     font-size: clamp(1.08rem, 1.7vw, 1.24rem);
@@ -1476,6 +1484,8 @@
       <a href="#faq" data-i18n="navFaq">よくある質問</a>
       <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="navArticles">活用ガイド</a>
       <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="./verification.html" data-nav-page="verification.html" data-i18n="navVerify">検証設計</a>
+      <a href="./changelog.html" data-nav-page="changelog.html" data-i18n="navChangelog">更新履歴</a>
       <a href="./support.html" data-nav-page="support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
@@ -1972,32 +1982,32 @@
   <section class="lp-section" id="mount-modes" aria-labelledby="mount-modes-title">
     <div class="section-head">
       <h2 id="mount-modes-title">
-        <span data-pane="ja">選べる 2 つのマウント方式</span>
-        <span data-pane="en">Two Mount Modes to Choose From</span>
-        <span data-pane="zh-Hans">两种挂载模式自由切换</span>
-        <span data-pane="zh-Hant">兩種掛載模式任您選擇</span>
-        <span data-pane="ko">선택 가능한 2가지 마운트 방식</span>
-        <span data-pane="es">Dos modos de montaje a elegir</span>
-        <span data-pane="pt-BR">Dois modos de montagem à sua escolha</span>
-        <span data-pane="fr">Deux modes de montage au choix</span>
-        <span data-pane="de">Zwei Einbindungsmodi zur Wahl</span>
-        <span data-pane="id">Dua Mode Mount Pilihan</span>
-        <span data-pane="th">เลือกโหมดการเมาท์ได้ 2 รูปแบบ</span>
-        <span data-pane="vi">Hai chế độ gắn linh hoạt</span>
+        <span data-pane="ja">選べる 3 つの利用モード（標準 / 仮想 USB / CLI 専用）</span>
+        <span data-pane="en">Three Modes Per Vault (Standard / Virtual USB / CLI-Only)</span>
+        <span data-pane="zh-Hans">按保险库自由切换 3 种模式（标准 / 虚拟 USB / CLI 专用）</span>
+        <span data-pane="zh-Hant">依保管庫自由切換 3 種模式（標準 / 虛擬 USB / CLI 專用）</span>
+        <span data-pane="ko">보관함별 3가지 사용 모드(표준 / 가상 USB / CLI 전용)</span>
+        <span data-pane="es">Tres modos por bóveda (Estándar / USB Virtual / Solo CLI)</span>
+        <span data-pane="pt-BR">Três modos por cofre (Padrão / USB Virtual / Somente CLI)</span>
+        <span data-pane="fr">Trois modes par coffre (Standard / USB virtuel / CLI dédié)</span>
+        <span data-pane="de">Drei Modi pro Tresor (Standard / Virtuelles USB / Nur CLI)</span>
+        <span data-pane="id">Tiga Mode per Brankas (Standar / USB Virtual / Khusus CLI)</span>
+        <span data-pane="th">เลือกใช้งานได้ 3 โหมดต่อตู้นิรภัย (มาตรฐาน / USB เสมือน / CLI เฉพาะทาง)</span>
+        <span data-pane="vi">Ba chế độ cho từng kho (Chuẩn / Ổ USB Ảo / Chuyên dụng CLI)</span>
       </h2>
       <p>
-        <span data-pane="ja">用途や PC の空き容量に合わせて、保管庫ごとに 2 つの使い方をいつでも切り替えられます（製品版）。</span>
-        <span data-pane="en">Switch per vault anytime between two modes to fit your workflow and available PC storage (Full License).</span>
-        <span data-pane="zh-Hans">可根据用途与电脑可用空间，随时为每个保险库切换两种使用方式（正式版）。</span>
-        <span data-pane="zh-Hant">可依用途與電腦可用空間，隨時為每個保管庫切換兩種使用方式（正式版）。</span>
-        <span data-pane="ko">용도와 PC 여유 공간에 맞춰 보관함마다 두 가지 방식을 언제든 전환할 수 있습니다(정식판).</span>
-        <span data-pane="es">Cambia en cualquier momento entre dos modos por bóveda según tu flujo de trabajo y espacio en el PC (Licencia Completa).</span>
-        <span data-pane="pt-BR">Alterne a qualquer momento entre dois modos por cofre conforme sua rotina e espaço livre no PC (Licença Completa).</span>
-        <span data-pane="fr">Basculez à tout moment entre deux modes par coffre selon votre usage et l’espace libre sur votre PC (Licence Complète).</span>
-        <span data-pane="de">Wechseln Sie pro Tresor jederzeit zwischen zwei Modi – passend zu Ihrem Einsatzbereich und freien PC-Speicherplatz (Vollversion).</span>
-        <span data-pane="id">Ubah kapan saja per brankas antara dua mode sesuai kebutuhan dan ruang kosong PC Anda (Lisensi Penuh).</span>
-        <span data-pane="th">สลับใช้งาน 2 โหมดได้ตลอดเวลาแยกตามแต่ละตู้นิรภัยให้เหมาะกับงานและพื้นที่ว่างบนพีซี (เวอร์ชันเต็ม)</span>
-        <span data-pane="vi">Chuyển đổi linh hoạt bất cứ lúc nào cho từng kho giữa hai chế độ theo nhu cầu và dung lượng trống trên PC (Bản đầy đủ).</span>
+        <span data-pane="ja">用途や PC の空き容量、自動化ニーズに合わせて、保管庫ごとに 3 つの使い方をいつでも切り替えられます（製品版）。</span>
+        <span data-pane="en">Switch per vault anytime between three modes to fit everyday Explorer use, 0-byte SSD archiving, or automated backups &amp; scripts (Full License).</span>
+        <span data-pane="zh-Hans">可根据日常使用、节省 SSD 空间或自动化脚本需求，随时为每个保险库切换三种模式（正式版）。</span>
+        <span data-pane="zh-Hant">可依日常使用、節省 SSD 空間或自動化腳本需求，隨時為每個保管庫切換三種模式（正式版）。</span>
+        <span data-pane="ko">일상 탐색기 사용, 0바이트 SSD 보관, 자동 백업·스크립트 연동에 맞춰 보관함마다 세 가지 방식을 언제든 전환할 수 있습니다(정식판).</span>
+        <span data-pane="es">Cambia en cualquier momento entre tres modos por bóveda según tu flujo diario, espacio SSD o copias automatizadas (Licencia Completa).</span>
+        <span data-pane="pt-BR">Alterne a qualquer momento entre três modos por cofre para uso diário, economia de SSD ou backups automatizados (Licença Completa).</span>
+        <span data-pane="fr">Basculez à tout moment entre trois modes par coffre selon votre usage quotidien, votre espace SSD ou vos sauvegardes automatisées (Licence Complète).</span>
+        <span data-pane="de">Wechseln Sie pro Tresor jederzeit zwischen drei Modi für Alltag, 0-Byte-SSD-Archivierung oder automatisierte Backups (Vollversion).</span>
+        <span data-pane="id">Ubah kapan saja per brankas antara tiga mode untuk Explorer harian, hemat SSD 0 byte, atau cadangan otomatis &amp; skrip (Lisensi Penuh).</span>
+        <span data-pane="th">สลับใช้งาน 3 โหมดได้ตลอดเวลาแยกตามตู้นิรภัย ทั้งการใช้งานประจำ ประหยัดพื้นที่ SSD 0 ไบต์ และสคริปต์สำรองข้อมูลอัตโนมัติ (เวอร์ชันเต็ม)</span>
+        <span data-pane="vi">Chuyển đổi bất cứ lúc nào cho từng kho giữa ba chế độ: dùng hằng ngày, tiết kiệm 0 byte SSD hoặc sao lưu tự động &amp; kịch bản (Bản đầy đủ).</span>
       </p>
     </div>
 
@@ -2024,6 +2034,16 @@
             <li>ファイルのコピー・整理、16 MiB（約 16.8 MB）以下の直接編集、16 MiB 超の新規順次ストリーミング書き込みに対応</li>
           </ul>
           <p class="mount-note">※ オープンソースの「Dokan」を別途導入して利用します。16 MiB 超の新規コピー（順次ストリーミング送信）には対応していますが、既存の 16 MiB 超ファイルへの部分上書き・追記や後方シークを伴う編集ソフトからの直接書き出しには非対応のため、一度 PC に保存してからコピーしてください。</p>
+        </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">【v1.1.12 新機能】自動バックアップ・AI／スクリプト連携に（保管庫ごとに ON/OFF・ドライバー不要）</span>
+          <h3>CLI・自動バックアップ専用モード（<code>CliMode</code>）</h3>
+          <p>保管庫設定で個別に ON にした保管庫だけを、<strong>エクスプローラー非表示・ローカル SSD 消費 0 バイト・Dokan ドライバー不要</strong>のままコマンドラインから安全に暗号化操作できる専用モードです（既定 OFF のため通常の個人保管庫は CLI・AI アクセスを拒否）。</p>
+          <ul class="mount-list" role="list">
+            <li><code>CryptDrive.exe ls / put / get / mv / rm</code> で暗号化バックアップ・差分アップロード（<code>--skip-unchanged</code>）・一覧取得（<code>--json</code>）を自動化</li>
+            <li>DPAPI 保護済みの自動解錠鍵を利用するため、スクリプトやコマンド引数に平文パスワードを書く必要なし</li>
+            <li>Windows エクスプローラー左欄には表示せず、必要なときだけアプリ内「CryptDriveで開く」から中身を確認可能</li>
+          </ul>
         </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">標準モードと仮想 USB ドライブ モードの詳しい使い分けガイドを読む →</a></p>
@@ -2053,6 +2073,16 @@
           </ul>
           <p class="mount-note">* Requires separately installed open-source <code>Dokan</code> Library v2. Sequential streaming uploads for new files &gt; 16 MiB are supported, but partial overwrites/appends on existing files &gt; 16 MiB and backward-seek direct saves (e.g., direct exports from editors) are unsupported; save large exports to PC first, then copy.</p>
         </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">New in v1.1.12 · Automated backups &amp; AI/script workflows (per-vault opt-in, driver-free)</span>
+          <h3>CLI / Automated Backup Mode (<code>CliMode</code>)</h3>
+          <p>Opt-in per vault in Vault Settings (default OFF so personal vaults reject CLI/AI access). Keeps the vault <strong>hidden from Windows File Explorer with 0 local SSD bytes and 0 Dokan driver required</strong> while enabling scripted encrypted transfers (in-app "Open in CryptDrive" remains available).</p>
+          <ul class="mount-list" role="list">
+            <li>Automate encrypted backups &amp; scripts via <code>CryptDrive.exe ls / put / get / mv / rm</code> (with <code>--skip-unchanged</code> and <code>--json</code>)</li>
+            <li>Uses the DPAPI-protected auto-unlock key on this PC—zero plaintext passwords in scripts or command-line arguments</li>
+            <li>Keeps the vault invisible in File Explorer’s sidebar while still browsable inside CryptDrive’s built-in Explorer whenever needed</li>
+          </ul>
+        </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Read the detailed guide to Standard Mode vs. Virtual USB Drive Mode →</a></p>
     </div>
@@ -2080,6 +2110,16 @@
             <li>支持文件复制整理、16 MiB 以下文件的直接编辑，以及超过 16 MiB 新建文件的顺序流式写入</li>
           </ul>
           <p class="mount-note">※ 需另行安装开源 <code>Dokan</code> Library v2。支持超过 16 MiB 新建文件的顺序流式复制上传，但不支持对已有超过 16 MiB 文件的局部覆写、追加写入（append）或编辑软件的回退寻道直接导出，大文件请先保存到本机再复制进保险库。</p>
+        </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">v1.1.12 新功能 · 自动备份与 AI/脚本联动（按保险库单独开关・免驱动）</span>
+          <h3>CLI 与自动备份专用模式（<code>CliMode</code>）</h3>
+          <p>在保险库设置中按需开启（默认关闭以拒绝 CLI/AI 访问个人保险库）。在<strong>资源管理器隐藏、本地 SSD 占用 0 字节、无需安装 Dokan 驱动</strong>的前提下安全执行命令行加密传输（仍可随时在应用内点击“在 CryptDrive 中打开”）。</p>
+          <ul class="mount-list" role="list">
+            <li>通过 <code>CryptDrive.exe ls / put / get / mv / rm</code> 实现定时加密备份与增量上传（<code>--skip-unchanged</code>、<code>--json</code>）</li>
+            <li>复用 DPAPI 保护的自动解锁密钥，脚本和命令行参数无需写入明文密码</li>
+            <li>不显示在 Windows 资源管理器侧栏中，需要时可从应用内置资源管理器直接查看</li>
+          </ul>
         </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">阅读标准模式与虚拟 USB 驱动器模式详细选用指南 →</a></p>
@@ -2109,6 +2149,16 @@
           </ul>
           <p class="mount-note">※ 需另行安裝開源 <code>Dokan</code> Library v2。支援超過 16 MiB 新檔案的循序串流複製上傳，但不支援對現有超過 16 MiB 檔案的部分覆寫、附加寫入（append）或編輯軟體回推寫入位置之直接匯出，大型輸出請先存至本機再複製進保管庫。</p>
         </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">v1.1.12 新功能 · 自動備份與 AI/腳本串接（依保管庫個別開關・免驅動）</span>
+          <h3>CLI 與自動備份專用模式（<code>CliMode</code>）</h3>
+          <p>於保管庫設定中個別開啟（預設關閉，個人保管庫會拒絕 CLI/AI 存取）。在<strong>檔案總管隱藏、本機 SSD 消耗 0 位元組、免裝 Dokan 驅動</strong>下安全執行命令列加密傳輸（仍可於應用程式內開啟檢視）。</p>
+          <ul class="mount-list" role="list">
+            <li>透過 <code>CryptDrive.exe ls / put / get / mv / rm</code> 自動化加密備份與差異上傳（<code>--skip-unchanged</code>、<code>--json</code>）</li>
+            <li>使用 DPAPI 保護的自動解鎖金鑰，無須在腳本或命令參數中寫入明文密碼</li>
+            <li>不顯示於 Windows 檔案總管側欄，需要時可透過內建檔案總管檢視內容</li>
+          </ul>
+        </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">閱讀標準模式與虛擬 USB 磁碟機模式詳細選用指南 →</a></p>
     </div>
@@ -2136,6 +2186,16 @@
             <li>파일 복사·정리, 16 MiB 이하 파일의 직접 편집, 16 MiB 초과 새 파일의 순차 스트리밍 쓰기 지원</li>
           </ul>
           <p class="mount-note">※ 오픈소스 <code>Dokan</code> Library v2를 별도 설치해 사용합니다. 16 MiB 초과 새 파일의 순차 스트리밍 복사는 지원하지만, 기존 16 MiB 초과 파일의 부분 덮어쓰기·추가(append)나 편집 프로그램의 역탐색 직접 내보내기는 지원하지 않으므로 PC에 먼저 저장한 뒤 복사해 주세요.</p>
+        </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">v1.1.12 신기능 · 자동 백업·AI/스크립트 연동 (보관함별 ON/OFF·무드라이버)</span>
+          <h3>CLI·자동 백업 전용 모드 (<code>CliMode</code>)</h3>
+          <p>보관함 설정에서 개별적으로 ON한 보관함만(기본 OFF로 개인 보관함 보호) <strong>파일 탐색기 비표시·로컬 SSD 소비 0바이트·Dokan 불필요</strong> 상태로 안전하게 명령줄 암호화 전송을 수행합니다(앱 내 탐색기는 그대로 사용 가능).</p>
+          <ul class="mount-list" role="list">
+            <li><code>CryptDrive.exe ls / put / get / mv / rm</code>으로 암호화 백업·변경분 업로드(<code>--skip-unchanged</code>)·JSON 목록 조회 자동화</li>
+            <li>DPAPI로 보호된 자동 잠금 해제 키를 사용해 스크립트에 평문 비밀번호를 남기지 않음</li>
+            <li>Windows 파일 탐색기 사이드바에는 숨기고 필요할 때만 CryptDrive 전용 탐색기에서 확인</li>
+          </ul>
         </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">표준 모드와 가상 USB 드라이브 모드 상세 비교 가이드 읽기 →</a></p>
@@ -2165,6 +2225,16 @@
           </ul>
           <p class="mount-note">* Requiere instalar aparte el software abierto <code>Dokan</code> Library v2. Admite copias secuenciales en streaming de archivos nuevos &gt; 16 MiB, pero no sobrescrituras parciales ni adiciones (append) en archivos existentes &gt; 16 MiB ni guardado directo con retroceso de escritura; guarda primero en el PC y luego copia.</p>
         </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">Nuevo en v1.1.12 · Copias automáticas e integración con IA/scripts (opcional por bóveda, sin controladores)</span>
+          <h3>Modo solo CLI / Copia automática (<code>CliMode</code>)</h3>
+          <p>Actívalo solo en las bóvedas elegidas (desactivado por defecto para proteger bóvedas personales). Mantiene la bóveda <strong>oculta en el Explorador con 0 bytes locales en SSD y sin controlador Dokan</strong>, conservando acceso desde el Explorador integrado.</p>
+          <ul class="mount-list" role="list">
+            <li>Automatiza copias cifradas con <code>CryptDrive.exe ls / put / get / mv / rm</code> (<code>--skip-unchanged</code>, <code>--json</code>)</li>
+            <li>Utiliza la clave de desbloqueo automático protegida con DPAPI sin contraseñas en texto plano en la línea de comandos</li>
+            <li>Oculta la bóveda en la barra lateral del Explorador de Windows mientras sigue accesible dentro de CryptDrive</li>
+          </ul>
+        </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Leer la guía detallada para elegir entre Modo Estándar y Modo USB Virtual →</a></p>
     </div>
@@ -2192,6 +2262,16 @@
             <li>Suporta cópia/organização, edição direta de arquivos &le; 16 MiB e gravação sequencial em streaming para novos arquivos &gt; 16 MiB</li>
           </ul>
           <p class="mount-note">* Requer instalação separada do <code>Dokan</code> Library v2 de código aberto. Cópias sequenciais em streaming de novos arquivos &gt; 16 MiB são suportadas, mas sobrescritas parciais ou anexações (append) em arquivos existentes &gt; 16 MiB e salvamento direto com retrocesso de escrita não são suportados; salve no PC primeiro e depois copie.</p>
+        </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">Novo na v1.1.12 · Backups automáticos e scripts/IA (opcional por cofre, sem drivers)</span>
+          <h3>Modo Somente CLI / Backup Automático (<code>CliMode</code>)</h3>
+          <p>Ativação individual por cofre (desativado por padrão para proteger cofres pessoais). Mantém o cofre <strong>oculto no Explorador com 0 bytes no SSD local e sem driver Dokan</strong>, mantendo o Explorador integrado disponível.</p>
+          <ul class="mount-list" role="list">
+            <li>Automatize backups criptografados com <code>CryptDrive.exe ls / put / get / mv / rm</code> (<code>--skip-unchanged</code>, <code>--json</code>)</li>
+            <li>Usa a chave de desbloqueio automático protegida por DPAPI, sem senhas em texto puro na linha de comando</li>
+            <li>Mantém o cofre fora da barra lateral do Explorador do Windows, acessível no app quando necessário</li>
+          </ul>
         </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Ler o guia detalhado: Modo Padrão vs. Modo Unidade USB Virtual →</a></p>
@@ -2221,6 +2301,16 @@
           </ul>
           <p class="mount-note">* Nécessite d’installer séparément le logiciel open source <code>Dokan</code> Library v2. Les copies séquentielles en streaming de nouveaux fichiers &gt; 16 MiB sont prises en charge, mais les réécritures partielles ou ajouts en fin de fichier (append) sur des fichiers existants &gt; 16 MiB ainsi que l’enregistrement direct avec retour arrière ne sont pas pris en charge ; enregistrez d’abord sur le PC puis copiez.</p>
         </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">Nouveau v1.1.12 · Sauvegardes automatiques &amp; scripts/IA (activable par coffre, sans pilote)</span>
+          <h3>Mode CLI / Sauvegarde automatique (<code>CliMode</code>)</h3>
+          <p>Activé au choix par coffre (désactivé par défaut pour protéger vos coffres personnels). Garde le coffre <strong>masqué dans l’Explorateur avec 0 octet sur le SSD local et sans pilote Dokan</strong>, tout en restant consultable dans l’Explorateur intégré.</p>
+          <ul class="mount-list" role="list">
+            <li>Automatisez vos transferts chiffrés via <code>CryptDrive.exe ls / put / get / mv / rm</code> (<code>--skip-unchanged</code>, <code>--json</code>)</li>
+            <li>Exploite la clé de déverrouillage automatique protégée par DPAPI sans aucun mot de passe en clair en CLI</li>
+            <li>Invisible dans le volet de l’Explorateur Windows tout en restant accessible dans l’application</li>
+          </ul>
+        </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Lire le guide détaillé : Mode Standard vs Mode Lecteur USB virtuel →</a></p>
     </div>
@@ -2248,6 +2338,16 @@
             <li>Kopieren, Sortieren, direktes Bearbeiten von Dateien &le; 16 MiB sowie sequenzielles Streaming-Schreiben neuer Dateien &gt; 16 MiB</li>
           </ul>
           <p class="mount-note">* Erfordert die separate Installation von Open-Source-<code>Dokan</code> Library v2. Sequenzielles Streaming-Kopieren neuer Dateien &gt; 16 MiB wird unterstützt, aber teilweises Überschreiben oder Anhängen (Append) an bestehende Dateien &gt; 16 MiB sowie direktes Speichern mit Rücksprung werden nicht unterstützt; große Exporte zuerst auf dem PC speichern und dann kopieren.</p>
+        </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">Neu in v1.1.12 · Auto-Backups &amp; KI-/Skript-Workflows (pro Tresor aktivierbar, treiberfrei)</span>
+          <h3>CLI- / Auto-Backup-Modus (<code>CliMode</code>)</h3>
+          <p>Pro Tresor einzeln aktivierbar (standardmäßig AUS zum Schutz privater Tresore). Hält den Tresor <strong>im Explorer ausgeblendet mit 0 Byte lokalem SSD-Bedarf und ohne Dokan-Treiber</strong>, während der integrierte Explorer nutzbar bleibt.</p>
+          <ul class="mount-list" role="list">
+            <li>Verschlüsselte Backups &amp; Skripte per <code>CryptDrive.exe ls / put / get / mv / rm</code> (<code>--skip-unchanged</code>, <code>--json</code>)</li>
+            <li>Nutzt den DPAPI-geschützten Auto-Entsperrschlüssel ohne Klartextpasswörter in Befehlszeilen</li>
+            <li>Im Windows-Explorer ausgeblendet, bei Bedarf jederzeit im integrierten CryptDrive-Explorer einsehbar</li>
+          </ul>
         </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Ausführlichen Vergleich: Standardmodus vs. Virtuelles USB-Laufwerk lesen →</a></p>
@@ -2277,6 +2377,16 @@
           </ul>
           <p class="mount-note">* Memerlukan pemasangan terpisah <code>Dokan</code> Library v2 sumber terbuka. Penyalinan streaming berurutan untuk file baru &gt; 16 MiB didukung, tetapi penimpaan parsial maupun penambahan (append) pada file yang sudah ada &gt; 16 MiB serta penyimpanan langsung mundur tidak didukung; simpan ekspor besar ke PC dulu lalu salin.</p>
         </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">Baru di v1.1.12 · Cadangan otomatis &amp; skrip/AI (opsional per brankas, tanpa driver)</span>
+          <h3>Mode Khusus CLI / Cadangan Otomatis (<code>CliMode</code>)</h3>
+          <p>Diaktifkan per brankas (nonaktif secara bawaan untuk melindungi brankas pribadi). Menjaga brankas <strong>tersembunyi dari File Explorer dengan 0 byte SSD lokal dan tanpa driver Dokan</strong>, sambil tetap bisa dibuka di Explorer bawaan.</p>
+          <ul class="mount-list" role="list">
+            <li>Otomatiskan cadangan terenkripsi via <code>CryptDrive.exe ls / put / get / mv / rm</code> (<code>--skip-unchanged</code>, <code>--json</code>)</li>
+            <li>Memakai kunci buka-otomatis berproteksi DPAPI tanpa kata sandi teks biasa di CLI</li>
+            <li>Tidak tampil di bilah samping Windows Explorer, namun tetap dapat diperiksa di dalam aplikasi</li>
+          </ul>
+        </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Baca panduan lengkap memilih Mode Standar vs. Mode Drive USB Virtual →</a></p>
     </div>
@@ -2305,6 +2415,16 @@
           </ul>
           <p class="mount-note">* ต้องติดตั้งโอเพ่นซอร์ส <code>Dokan</code> Library v2 แยกต่างหาก รองรับการคัดลอกไฟล์ใหม่เกิน 16 MiB แบบสตรีมมิงตามลำดับ แต่ไม่รองรับการเขียนทับบางส่วนหรือการเขียนต่อท้าย (append) ในไฟล์เดิมที่เกิน 16 MiB รวมถึงการบันทึกตรงแบบย้อนตำแหน่งจากโปรแกรมตัดต่อ กรุณาบันทึกลงพีซีก่อนแล้วจึงคัดลอก</p>
         </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">ใหม่ใน v1.1.12 · สำรองข้อมูลอัตโนมัติและงานสคริปต์/AI (เปิด-ปิดแยกตามตู้นิรภัย ไม่ต้องลงไดรเวอร์)</span>
+          <h3>โหมด CLI / สำรองข้อมูลอัตโนมัติ (<code>CliMode</code>)</h3>
+          <p>เลือกเปิดเฉพาะตู้นิรภัยที่ต้องการ (ปิดเป็นค่าเริ่มต้นเพื่อปกป้องตู้นิรภัยส่วนตัว) ซ่อนจาก File Explorer โดย<strong>ใช้พื้นที่ SSD ในเครื่อง 0 ไบต์และไม่ต้องติดตั้ง Dokan</strong> ขณะที่ยังเปิดดูผ่าน Explorer ในแอปได้ตามปกติ</p>
+          <ul class="mount-list" role="list">
+            <li>ทำสคริปต์สำรองข้อมูลเข้ารหัสผ่าน <code>CryptDrive.exe ls / put / get / mv / rm</code> (<code>--skip-unchanged</code>, <code>--json</code>)</li>
+            <li>ใช้กุญแจปลดล็อกอัตโนมัติที่ปกป้องด้วย DPAPI โดยไม่ต้องส่งรหัสผ่านแบบข้อความธรรมดาใน CLI</li>
+            <li>ซ่อนจากแถบด้านข้างของ Windows Explorer และเปิดดูในแอป CryptDrive ได้ทุกเมื่อ</li>
+          </ul>
+        </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">อ่านคู่มือเปรียบเทียบโหมดมาตรฐานและโหมดไดรฟ์ USB เสมือนอย่างละเอียด →</a></p>
     </div>
@@ -2332,6 +2452,16 @@
             <li>Hỗ trợ sao chép, sắp xếp, chỉnh sửa trực tiếp tệp &le; 16 MiB và ghi truyền phát tuần tự cho tệp mới &gt; 16 MiB</li>
           </ul>
           <p class="mount-note">* Cần cài riêng thư viện mã nguồn mở <code>Dokan</code> Library v2. Hỗ trợ sao chép truyền phát tuần tự tệp mới &gt; 16 MiB, nhưng không hỗ trợ ghi đè một phần hay ghi nối (append) vào tệp sẵn có &gt; 16 MiB cũng như lưu trực tiếp có tua ngược vị trí ghi; hãy lưu tệp xuất lớn ra PC trước rồi sao chép vào kho.</p>
+        </article>
+        <article class="mount-card mount-card--cli">
+          <span class="mount-badge">Mới ở v1.1.12 · Sao lưu tự động &amp; tích hợp AI/kịch bản (bật/tắt theo từng kho, không cần driver)</span>
+          <h3>Chế độ CLI / Sao lưu tự động (<code>CliMode</code>)</h3>
+          <p>Bật tùy chọn cho từng kho (mặc định TẮT để bảo vệ kho cá nhân). Giữ kho <strong>ẩn khỏi File Explorer với 0 byte SSD cục bộ và không cần driver Dokan</strong>, đồng thời vẫn mở được bằng Explorer tích hợp trong ứng dụng.</p>
+          <ul class="mount-list" role="list">
+            <li>Tự động hóa sao lưu mã hóa qua <code>CryptDrive.exe ls / put / get / mv / rm</code> (<code>--skip-unchanged</code>, <code>--json</code>)</li>
+            <li>Dùng khóa mở tự động bảo vệ bằng DPAPI, không cần truyền mật khẩu dạng văn bản thuần trên CLI</li>
+            <li>Ẩn khỏi thanh bên Windows Explorer nhưng vẫn duyệt được bên trong ứng dụng khi cần</li>
+          </ul>
         </article>
       </div>
       <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="guides/google-drive-virtual-usb-drive-zero-ssd.html">Đọc hướng dẫn chi tiết cách chọn giữa Chế độ Chuẩn và Chế độ Ổ USB Ảo →</a></p>
@@ -3233,7 +3363,7 @@
         <span data-pane="vi">Giá bán &amp; Bản dùng thử</span>
       </h2>
       <p>
-        <span data-pane="ja">まずは初期設定・ログイン不要の無料デモ保管庫で使い心地をお試しいただけます。ご自身の Google ドライブでの利用は、アプリ内から一度の買い切りでずっと解放されます（月額課金なし）。</span>
+        <span data-pane="ja">まずは初期設定もログインもいらない無料デモ保管庫で、操作感をそのまま試せます。自分の Google ドライブで使う場合は、アプリ内から買い切りライセンスを購入する形です（月額課金なし／ソースコードは GitHub で公開しているので自前ビルドもできます）。</span>
         <span data-pane="en">Start by trying the free Demo Vault with no setup or sign-in required. Unlock unlimited use with your own Google Drive anytime via a single in-app one-time purchase (no monthly subscription).</span>
         <span data-pane="zh-Hans">可先通过免设置、免登录的免费演示保险库体验手感。使用个人 Google 云端硬盘时，在应用内一次买断即可长期解锁（无月费订阅）。</span>
         <span data-pane="zh-Hant">可先透過免設定、免登入的免費示範保管庫體驗操作手感。使用個人 Google 雲端硬碟時，於應用程式內一次買斷即可永久解鎖（無月費訂閱）。</span>
@@ -3679,18 +3809,18 @@
         <span data-pane="vi">Câu hỏi thường gặp</span>
       </h2>
       <p>
-        <span data-pane="ja">体験版の範囲、初期設定、スマホ連携、容量消費、料金について、導入前によくある質問をまとめました。</span>
-        <span data-pane="en">Common questions before installing—covering trial scope, Virtual USB Drive vs. Standard Mode, OAuth key setup, Cryptomator compatibility, and one-time pricing.</span>
-        <span data-pane="zh-Hans">整理了安装前最常关注的问题，涵盖体验版范围、双挂载模式、OAuth 连接密钥配置、Cryptomator 兼容性与一次性买断说明。</span>
-        <span data-pane="zh-Hant">整理了安裝前最常關心的問題，涵蓋體驗版範圍、雙掛載模式、OAuth 連線金鑰設定、Cryptomator 相容性與一次買斷說明。</span>
-        <span data-pane="ko">도입 전에 자주 묻는 질문인 체험판 범위, 마운트 방식, OAuth 연결 키 설정, Cryptomator 호환성, 일회성 구매에 대해 정리했습니다.</span>
-        <span data-pane="es">Respuestas claras antes de instalar sobre el alcance de la prueba, modos de montaje, clave OAuth, compatibilidad con Cryptomator y pago único.</span>
-        <span data-pane="pt-BR">Respostas diretas antes de instalar sobre a versão de teste, modos de montagem, chave OAuth, compatibilidade com Cryptomator e pagamento único.</span>
-        <span data-pane="fr">Réponses claires avant installation sur la version d’essai, les modes de montage, la clé OAuth, la compatibilité Cryptomator et l’achat unique.</span>
-        <span data-pane="de">Häufige Fragen vor der Installation zu Testversion, Einbindungsmodi, OAuth-Schlüssel, Cryptomator-Kompatibilität und Einmalkauf.</span>
-        <span data-pane="id">Pertanyaan umum sebelum memasang mengenai cakupan uji coba, mode mount, pengaturan kunci OAuth, kompatibilitas Cryptomator, dan lisensi sekali beli.</span>
-        <span data-pane="th">รวบรวมคำถามที่พบบ่อยก่อนติดตั้ง ทั้งขอบเขตเวอร์ชันทดลอง โหมดเมาท์ การตั้งค่าคีย์ OAuth ความเข้ากันได้กับ Cryptomator และราคาซื้อขาด</span>
-        <span data-pane="vi">Tổng hợp các câu hỏi thường gặp trước khi cài đặt về phạm vi dùng thử, chế độ gắn ổ, thiết lập khóa OAuth, tương thích Cryptomator và bản quyền mua một lần.</span>
+        <span data-pane="ja">アプリの紹介ページによくある Q&amp;A コーナーって、あれ本当によくある質問なんですかね。まだ誰にも聞かれていませんが、体験版の『デモ保管庫』の <code>README.txt</code> に書いた話から、気になりそうなところだけ短く置いておきます。</span>
+        <span data-pane="en">Are the Q&amp;A sections on app websites ever actually frequently asked questions? Nobody has asked these yet, so here are a few short answers pulled from the Trial Demo Vault’s <code>README.txt</code> for things you might wonder about.</span>
+        <span data-pane="zh-Hans">应用介绍页里常见的问答区，真的都是大家常问的问题吗？其实目前还没人问过我这些，但还是从体验版「演示保管库」的 <code>README.txt</code> 里挑出大家可能会好奇的地方，简短放在这里。</span>
+        <span data-pane="zh-Hant">應用程式介紹頁裡常見的問答區，真的都是大家常問的問題嗎？其實目前還沒人問過我這些，但還是從體驗版「示範保管庫」的 <code>README.txt</code> 裡挑出大家可能會好奇的地方，簡短放在這裡。</span>
+        <span data-pane="ko">앱 소개 페이지에 흔히 있는 Q&amp;A 코너, 정말로 자주 들어오는 질문이 맞을까요? 아직 아무도 물어본 적은 없지만, 체험판 ‘데모 보관함’의 <code>README.txt</code>에 적어 둔 내용 중 궁금해하실 만한 부분만 짧게 정리해 두었습니다.</span>
+        <span data-pane="es">¿Las secciones de preguntas frecuentes en las páginas de apps son realmente preguntas que alguien hizo? Todavía nadie me las ha preguntado, así que aquí dejo unas respuestas breves sacadas del <code>README.txt</code> de la Bóveda de prueba por si te surge la duda.</span>
+        <span data-pane="pt-BR">Será que as seções de perguntas frequentes em sites de apps são mesmo perguntas que alguém já fez? Ninguém me perguntou ainda, mas deixei aqui algumas respostas curtas tiradas do <code>README.txt</code> do Cofre de demonstração da versão de teste para o que pode gerar dúvida.</span>
+        <span data-pane="fr">Les sections FAQ sur les pages d’applications regroupent-elles vraiment des questions souvent posées ? Personne ne m’a encore posé celles-ci, mais voici quelques réponses courtes tirées du <code>README.txt</code> du Coffre de démonstration d’essai sur ce qui pourrait vous intriguer.</span>
+        <span data-pane="de">Sind die Q&amp;A-Abschnitte auf App-Webseiten eigentlich jemals wirklich häufig gestellte Fragen? Mich hat noch niemand danach gefragt, aber hier sind ein paar kurze Antworten aus der <code>README.txt</code> des Test-Demo-Tresors zu Dingen, die Sie vielleicht interessieren.</span>
+        <span data-pane="id">Bagian tanya jawab di halaman pengenalan aplikasi itu beneran pertanyaan yang sering ditanyakan, ya? Sejauh ini belum ada yang bertanya, tapi saya rangkum singkat beberapa hal yang mungkin membuat penasaran dari <code>README.txt</code> di Brankas Demo uji coba.</span>
+        <span data-pane="th">มุมถาม-ตอบตามหน้าแนะนำแอปนี่เป็นคำถามที่คนถามบ่อยจริง ๆ หรือเปล่านะครับ ยังไม่มีใครถามผมเลยสักข้อ แต่ผมคัดเรื่องที่น่าจะสงสัยกันสั้น ๆ จาก <code>README.txt</code> ในห้องนิรภัยทดลองมาวางไว้ตรงนี้ให้ครับ</span>
+        <span data-pane="vi">Mục hỏi đáp trên các trang giới thiệu ứng dụng liệu có thật sự là những câu hay được hỏi không nhỉ? Chưa ai hỏi tôi những câu này cả, nhưng tôi trích ngắn gọn vài điểm bạn có thể thắc mắc từ tệp <code>README.txt</code> trong Kho lưu trữ dùng thử để sẵn ở đây.</span>
       </p>
     </div>
 
@@ -3714,7 +3844,7 @@
         </details>
         <details class="faq-item">
           <summary>Q. なぜ最初に無料の OAuth 接続キー（JSON）を作成するのですか？ 難しくありませんか？</summary>
-          <div class="faq-body"><p>共有ログインの維持に伴う外部審査コストを避けて「買い切り」を実現し、他人との通信枠共有による速度制限も防ぐためです。無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます（詳しくは <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a> をご覧ください）。</p></div>
+          <div class="faq-body"><p>最初は普通に Google でログインさせてほしいと感じる部分だと思います。ただ、アプリ側で共通のログイン枠を維持すると毎年高額な外部審査コストがかかってしまい、買い切りアプリとして続けるのが難しかったんですよね。そこで各自の無料 OAuth 接続キー（JSON）を使う方式に落ち着きました。他人と通信枠を分け合わないので速度制限も受けにくいですし、無料 Chrome 拡張 Muse を使えばプロンプトをコピペするだけで約 9〜10 分ほどで作成できます（詳しくは <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a> をご覧ください）。</p></div>
         </details>
         <details class="faq-item">
           <summary>Q. 買い切り後に月額料金はかかりますか？ 複数台の Windows 11 PC でも使えますか？</summary>
@@ -4584,7 +4714,7 @@
           <dt>セキュリティ検証と配布基盤</dt>
           <dd>
             <ul class="spec-bullets">
-              <li>有償の第三者セキュリティ診断会社による手動コード・暗号監査は未実施ですが、以下の 4 層の検証可能な体制により、透明性と安全性を利用者自身で確認できるようにしています。</li>
+              <li>有償の第三者セキュリティ診断会社による手動コード・暗号監査は未実施ですが、コードと検証方法を公開し、誰でも手元の AI やテストで直接確認できるようにしています（詳しくは <a href="./verification.html" data-nav-page="verification.html">検証設計ページ</a> をご覧ください）。</li>
               <li>① <strong>Microsoft Store 公式審査・Microsoft デジタル署名 MSIX のみでの配布</strong>（ストア外の単体 <code>.exe</code> 直配布なし）／ ② <strong>GitHub 全ソースコード公開 ＆ 公式非公開脆弱性報告窓口</strong>（<a href="https://github.com/hinatamaxxx/CryptDrive/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>）／ ③ <strong>GitHub Secret Scanning（Push Protection）＆ Dependabot 脆弱性常時監視</strong> ／ ④ <strong>開発者サーバーゼロ設計</strong>（PC ⇄ Google 公式 API 間の直接 HTTPS 通信・RFC 3394 / RFC 5297〔AES-SIV〕＋ Cryptomator Vault Format 8 互換テストベクター自動検証）。</li>
             </ul>
           </dd>
@@ -5512,7 +5642,7 @@
 
   <section class="cta-box" aria-labelledby="cta-heading">
     <h2 id="cta-heading">
-        <span data-pane="ja">まずは無料デモでお試しください</span>
+        <span data-pane="ja">まずは無料デモで触ってみてください</span>
         <span data-pane="en">Try CryptDrive for free</span>
         <span data-pane="zh-Hans">先试试免费体验版</span>
         <span data-pane="zh-Hant">先試試免費體驗版</span>
@@ -5526,7 +5656,7 @@
         <span data-pane="vi">Dùng thử CryptDrive miễn phí</span>
     </h2>
     <p>
-        <span data-pane="ja">Google ログインも初期設定も不要。Microsoft Store から無料でダウンロードして、暗号化ドライブの使い心地を今すぐお試しいただけます。</span>
+        <span data-pane="ja">Google ログインも初期設定もいりません。Microsoft Store から無料でダウンロードして、暗号化ドライブの操作感をそのまま試せます。</span>
         <span data-pane="en">No Google sign-in or setup required. Download free from Microsoft Store and try the encrypted drive experience right away.</span>
         <span data-pane="zh-Hans">无需 Google 登录，也无需初始设置。立即从 Microsoft Store 免费下载，抢先体验加密驱动器的操作手感。</span>
         <span data-pane="zh-Hant">不需 Google 登入，也不需初始設定。立即從 Microsoft Store 免費下載，搶先體驗加密磁碟機的使用手感。</span>
@@ -5578,6 +5708,8 @@
     <a href="./index.html" data-nav-page="index.html" data-i18n="footHome">ホーム</a>
     <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="footArticles">活用ガイド一覧</a>
     <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+    <a href="./verification.html" data-nav-page="verification.html" data-i18n="footVerify">検証設計</a>
+    <a href="./changelog.html" data-nav-page="changelog.html" data-i18n="footChangelog">バージョン履歴</a>
     <a href="./support.html" data-nav-page="support.html" data-i18n="footSupport">サポート</a>
     <a href="./contact.html" data-nav-page="contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
     <a href="./privacy.html" data-nav-page="privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
@@ -5637,9 +5769,9 @@
   };
   var UI = {
     ja: {
-      skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navFaq: 'よくある質問', navShots: 'アプリ画面', navPricing: '価格', navSpecs: '仕様と注意点', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート', navContact: 'お問い合わせ',
+      skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navFaq: 'よくある質問', navShots: 'アプリ画面', navPricing: '価格', navSpecs: '仕様と注意点', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navVerify: '検証設計', navChangelog: '更新履歴', navSupport: 'サポート', navContact: 'お問い合わせ',
       themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', themeAutoMode: '自動', langLabel: '言語',
-      footerAria: 'フッター', footHome: 'ホーム', footArticles: '活用ガイド一覧', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', footGithub: 'GitHub',
+      footerAria: 'フッター', footHome: 'ホーム', footArticles: '活用ガイド一覧', footGuide: 'Google API 設定ガイド', footVerify: '検証設計', footChangelog: 'バージョン履歴', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', footGithub: 'GitHub',
       storeAlt: 'Microsoft Store からダウンロード',
       heroGifAlt: 'CryptDrive 専用エクスプローラーでファイルを暗号化してローカルストレージ消費なしに Google ドライブへ直接アップロードする様子',
       heroGifCaption: '見た目も操作感も Windows エクスプローラーに合わせた専用エクスプローラー。ドラッグ＆ドロップやコピペ（移動・コピー）で、一時コピーを作らず（管理データのみ PC 保存）Google ドライブへ直接暗号化アップロード。',
@@ -5655,9 +5787,9 @@
       shot6Alt: '外観テーマと 12 言語表示設定（ライトモード）', shot6AltDark: '外観テーマと 12 言語表示設定（ダークモード）', shot6Cap: '外観テーマと 12 言語表示設定'
     },
     en: {
-      skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navFaq: 'FAQ', navShots: 'Screenshots', navPricing: 'Pricing', navSpecs: 'Specs & Notes', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support', navContact: 'Contact',
+      skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navFaq: 'FAQ', navShots: 'Screenshots', navPricing: 'Pricing', navSpecs: 'Specs & Notes', navArticles: 'Guides', navGuide: 'API Setup', navVerify: 'Verification', navChangelog: 'Changelog', navSupport: 'Support', navContact: 'Contact',
       themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', themeAutoMode: 'Auto', langLabel: 'Language',
-      footerAria: 'Footer', footHome: 'Home', footArticles: 'Guides & Articles', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', footGithub: 'GitHub',
+      footerAria: 'Footer', footHome: 'Home', footArticles: 'Guides & Articles', footGuide: 'Google API Setup Guide', footVerify: 'Verification', footChangelog: 'Changelog', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', footGithub: 'GitHub',
       storeAlt: 'Download from Microsoft Store',
       heroGifAlt: 'Built-in CryptDrive Explorer encrypting and uploading files straight to Google Drive with zero local storage used',
       heroGifCaption: 'Built-in Explorer modeled after Windows File Explorer. Drag & drop or copy/move to encrypt and upload straight to Google Drive without creating temporary copies (only small management data is stored on the PC).',
@@ -5673,9 +5805,9 @@
       shot6Alt: 'Appearance theme & 12-language settings (Light mode)', shot6AltDark: 'Appearance theme & 12-language settings (Dark mode)', shot6Cap: 'Appearance theme & 12-language settings'
     },
     'zh-Hans': {
-      skip: '跳至正文', navAria: '站点导航', navHow: '原理', navFaq: '常见问题', navShots: '应用界面', navPricing: '价格', navSpecs: '规格与注意事项', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持', navContact: '联系表单',
+      skip: '跳至正文', navAria: '站点导航', navHow: '原理', navFaq: '常见问题', navShots: '应用界面', navPricing: '价格', navSpecs: '规格与注意事项', navArticles: '使用指南', navGuide: 'API 指南', navVerify: '验证设计', navChangelog: '更新日志', navSupport: '支持', navContact: '联系表单',
       themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', themeAutoMode: '自动', langLabel: '语言',
-      footerAria: '页脚', footHome: '首页', footArticles: '使用指南一览', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', footGithub: 'GitHub',
+      footerAria: '页脚', footHome: '首页', footArticles: '使用指南一览', footGuide: 'Google API 配置指南', footVerify: '验证设计', footChangelog: '更新日志', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', footGithub: 'GitHub',
       storeAlt: '前往 Microsoft Store 下载',
       heroGifAlt: 'CryptDrive 专属资源管理器将文件加密后不占本机存储直接上传至 Google 云端硬盘的演示',
       heroGifCaption: '外观与操作手感均贴合 Windows 资源管理器的专属资源管理器。拖放或复制/移动即可不生成临时副本（仅少量管理数据保存在本地）直接加密上传至 Google 云端硬盘。',
@@ -5691,9 +5823,9 @@
       shot6Alt: '外观主题与 12 种语言显示设置（浅色模式）', shot6AltDark: '外观主题与 12 种语言显示设置（深色模式）', shot6Cap: '外观主题与 12 种语言显示设置'
     },
     'zh-Hant': {
-      skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navFaq: '常見問題', navShots: '應用程式畫面', navPricing: '價格', navSpecs: '規格與注意事項', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援', navContact: '聯繫表單',
+      skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navFaq: '常見問題', navShots: '應用程式畫面', navPricing: '價格', navSpecs: '規格與注意事項', navArticles: '活用指南', navGuide: 'API 指南', navVerify: '驗證設計', navChangelog: '版本歷程', navSupport: '支援', navContact: '聯繫表單',
       themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', themeAutoMode: '自動', langLabel: '語言',
-      footerAria: '頁尾', footHome: '首頁', footArticles: '活用指南一覽', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', footGithub: 'GitHub',
+      footerAria: '頁尾', footHome: '首頁', footArticles: '活用指南一覽', footGuide: 'Google API 設定指南', footVerify: '驗證設計', footChangelog: '版本歷程', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', footGithub: 'GitHub',
       storeAlt: '前往 Microsoft Store 下載',
       heroGifAlt: 'CryptDrive 專屬檔案總管將檔案加密後不佔本機儲存空間直接上傳至 Google 雲端硬碟的示範',
       heroGifCaption: '外觀與操作手感皆貼合 Windows 檔案總管的專屬檔案總管。拖曳或複製／移動即可不建立暫存副本（僅少量管理資料儲存於本機）直接加密上傳至 Google 雲端硬碟。',
@@ -5709,9 +5841,9 @@
       shot6Alt: '外觀主題與 12 種語言顯示設定（淺色模式）', shot6AltDark: '外觀主題與 12 種語言顯示設定（深色模式）', shot6Cap: '外觀主題與 12 種語言顯示設定'
     },
     ko: {
-      skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navFaq: '자주 묻는 질문', navShots: '앱 화면', navPricing: '가격', navSpecs: '사양 및 주의사항', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원', navContact: '문의하기',
+      skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navFaq: '자주 묻는 질문', navShots: '앱 화면', navPricing: '가격', navSpecs: '사양 및 주의사항', navArticles: '활용 가이드', navGuide: 'API 가이드', navVerify: '검증 설계', navChangelog: '업데이트 내역', navSupport: '지원', navContact: '문의하기',
       themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', themeAutoMode: '자동', langLabel: '언어',
-      footerAria: '푸터', footHome: '홈', footArticles: '활용 가이드 목록', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', footGithub: 'GitHub',
+      footerAria: '푸터', footHome: '홈', footArticles: '활용 가이드 목록', footGuide: 'Google API 설정 가이드', footVerify: '검증 설계', footChangelog: '업데이트 내역', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', footGithub: 'GitHub',
       storeAlt: 'Microsoft Store에서 다운로드',
       heroGifAlt: 'CryptDrive 전용 탐색기에서 파일을 암호화해 로컬 스토리지 소비 없이 Google 드라이브로 직접 업로드하는 모습',
       heroGifCaption: '외관과 사용감 모두 Windows 파일 탐색기에 맞춘 전용 탐색기. 드래그 앤 드롭이나 복사·이동으로 임시 복사 없이(관리 데이터만 PC 저장) Google 드라이브에 직접 암호화 업로드합니다.',
@@ -5727,9 +5859,9 @@
       shot6Alt: '테마 및 12개 언어 표시 설정 (라이트 모드)', shot6AltDark: '테마 및 12개 언어 표시 설정 (다크 모드)', shot6Cap: '테마 및 12개 언어 표시 설정'
     },
     es: {
-      skip: 'Saltar al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navFaq: 'FAQ', navShots: 'Capturas', navPricing: 'Precio', navSpecs: 'Especificaciones', navArticles: 'Guías', navGuide: 'Guía API', navSupport: 'Soporte', navContact: 'Contacto',
+      skip: 'Saltar al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navFaq: 'FAQ', navShots: 'Capturas', navPricing: 'Precio', navSpecs: 'Especificaciones', navArticles: 'Guías', navGuide: 'Guía API', navVerify: 'Verificación', navChangelog: 'Historial', navSupport: 'Soporte', navContact: 'Contacto',
       themeGroup: 'Tema visual', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (Sistema)', themeAutoMode: 'Automático', langLabel: 'Idioma',
-      footerAria: 'Pie de página', footHome: 'Inicio', footArticles: 'Guías y artículos', footGuide: 'Guía de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Privacidad', footGithub: 'GitHub',
+      footerAria: 'Pie de página', footHome: 'Inicio', footArticles: 'Guías y artículos', footGuide: 'Guía de Google API', footVerify: 'Verificación', footChangelog: 'Historial', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Privacidad', footGithub: 'GitHub',
       storeAlt: 'Descargar en Microsoft Store',
       heroGifAlt: 'El Explorador de CryptDrive cifra y sube archivos directo a Google Drive sin consumir almacenamiento local',
       heroGifCaption: 'Explorador integrado con el aspecto y manejo del Explorador de Windows. Arrastra y suelta o copia/mueve para cifrar y subir directo a Google Drive sin copias temporales (solo pequeños datos de gestión en el PC).',
@@ -5745,9 +5877,9 @@
       shot6Alt: 'Tema visual y configuración de 12 idiomas (Modo claro)', shot6AltDark: 'Tema visual y configuración de 12 idiomas (Modo oscuro)', shot6Cap: 'Tema visual y configuración de 12 idiomas'
     },
     'pt-BR': {
-      skip: 'Pular para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navFaq: 'FAQ', navShots: 'Capturas', navPricing: 'Preço', navSpecs: 'Especificações', navArticles: 'Guias', navGuide: 'Guia da API', navSupport: 'Suporte', navContact: 'Contato',
+      skip: 'Pular para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navFaq: 'FAQ', navShots: 'Capturas', navPricing: 'Preço', navSpecs: 'Especificações', navArticles: 'Guias', navGuide: 'Guia da API', navVerify: 'Verificação', navChangelog: 'Histórico', navSupport: 'Suporte', navContact: 'Contato',
       themeGroup: 'Tema visual', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (Sistema)', themeAutoMode: 'Automático', langLabel: 'Idioma',
-      footerAria: 'Rodapé', footHome: 'Início', footArticles: 'Guias e artigos', footGuide: 'Guia da API do Google', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Privacidade', footGithub: 'GitHub',
+      footerAria: 'Rodapé', footHome: 'Início', footArticles: 'Guias e artigos', footGuide: 'Guia da API do Google', footVerify: 'Verificação', footChangelog: 'Histórico', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Privacidade', footGithub: 'GitHub',
       storeAlt: 'Baixar na Microsoft Store',
       heroGifAlt: 'Explorador do CryptDrive criptografando e enviando arquivos direto ao Google Drive sem consumir espaço local',
       heroGifCaption: 'Explorador integrado com o visual e a praticidade do Explorador do Windows. Arraste e solte ou copie/mova para criptografar e enviar direto ao Google Drive sem cópias temporárias (apenas pequenos dados de gestão no PC).',
@@ -5763,9 +5895,9 @@
       shot6Alt: 'Tema visual e seleção de 12 idiomas (Modo claro)', shot6AltDark: 'Tema visual e seleção de 12 idiomas (Modo escuro)', shot6Cap: 'Tema visual e seleção de 12 idiomas'
     },
     fr: {
-      skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navFaq: 'FAQ', navShots: 'Captures', navPricing: 'Tarif', navSpecs: 'Spécifications', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Support', navContact: 'Contact',
+      skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navFaq: 'FAQ', navShots: 'Captures', navPricing: 'Tarif', navSpecs: 'Spécifications', navArticles: 'Guides', navGuide: 'Guide API', navVerify: 'Vérification', navChangelog: 'Historique', navSupport: 'Support', navContact: 'Contact',
       themeGroup: 'Thème visuel', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (Système)', themeAutoMode: 'Automatique', langLabel: 'Langue',
-      footerAria: 'Pied de page', footHome: 'Accueil', footArticles: 'Guides et articles', footGuide: 'Guide Google API', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Confidentialité', footGithub: 'GitHub',
+      footerAria: 'Pied de page', footHome: 'Accueil', footArticles: 'Guides et articles', footGuide: 'Guide Google API', footVerify: 'Vérification', footChangelog: 'Historique', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Confidentialité', footGithub: 'GitHub',
       storeAlt: 'Télécharger sur le Microsoft Store',
       heroGifAlt: 'L’Explorateur CryptDrive chiffre et téléverse directement des fichiers vers Google Drive sans consommer d’espace local',
       heroGifCaption: 'Un Explorateur intégré calqué sur l’apparence et les gestes de l’Explorateur Windows. Glissez-déposez ou copiez/déplacez pour chiffrer et téléverser directement vers Google Drive sans copie temporaire (hors petites données de gestion locales).',
@@ -5781,9 +5913,9 @@
       shot6Alt: 'Thème visuel et choix parmi 12 langues (Mode clair)', shot6AltDark: 'Thème visuel et choix parmi 12 langues (Mode sombre)', shot6Cap: 'Thème visuel et choix parmi 12 langues'
     },
     de: {
-      skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navFaq: 'FAQ', navShots: 'Ansichten', navPricing: 'Preis', navSpecs: 'Daten & Hinweise', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support', navContact: 'Kontakt',
+      skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navFaq: 'FAQ', navShots: 'Ansichten', navPricing: 'Preis', navSpecs: 'Daten & Hinweise', navArticles: 'Ratgeber', navGuide: 'API-Setup', navVerify: 'Verifikation', navChangelog: 'Verlauf', navSupport: 'Support', navContact: 'Kontakt',
       themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', themeAutoMode: 'Automatisch', langLabel: 'Sprache',
-      footerAria: 'Fußzeile', footHome: 'Start', footArticles: 'Ratgeber & Artikel', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', footGithub: 'GitHub',
+      footerAria: 'Fußzeile', footHome: 'Start', footArticles: 'Ratgeber & Artikel', footGuide: 'Google-API-Anleitung', footVerify: 'Verifikation', footChangelog: 'Versionsverlauf', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', footGithub: 'GitHub',
       storeAlt: 'Im Microsoft Store herunterladen',
       heroGifAlt: 'Integrierter CryptDrive-Explorer verschlüsselt Dateien und lädt sie ohne lokalen Speicherverbrauch direkt zu Google Drive hoch',
       heroGifCaption: 'Integrierter Explorer mit Optik und Bedienung wie im Windows-Explorer. Per Drag-and-Drop oder Kopieren/Verschieben ohne temporäre Kopien (nur kleine Verwaltungsdaten lokal) direkt verschlüsselt zu Google Drive hochladen.',
@@ -5799,9 +5931,9 @@
       shot6Alt: 'Farbdesign & 12 Anzeigesprachen (Hell)', shot6AltDark: 'Farbdesign & 12 Anzeigesprachen (Dunkel)', shot6Cap: 'Farbdesign & 12 Anzeigesprachen'
     },
     id: {
-      skip: 'Lewati ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navFaq: 'FAQ', navShots: 'Tangkapan layar', navPricing: 'Harga', navSpecs: 'Spesifikasi', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan', navContact: 'Kontak',
+      skip: 'Lewati ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navFaq: 'FAQ', navShots: 'Tangkapan layar', navPricing: 'Harga', navSpecs: 'Spesifikasi', navArticles: 'Panduan', navGuide: 'Panduan API', navVerify: 'Verifikasi', navChangelog: 'Riwayat', navSupport: 'Dukungan', navContact: 'Kontak',
       themeGroup: 'Tema tampilan', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (Sistem)', themeAutoMode: 'Otomatis', langLabel: 'Bahasa',
-      footerAria: 'Footer', footHome: 'Beranda', footArticles: 'Panduan & Artikel', footGuide: 'Panduan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', footGithub: 'GitHub',
+      footerAria: 'Footer', footHome: 'Beranda', footArticles: 'Panduan & Artikel', footGuide: 'Panduan Google API', footVerify: 'Verifikasi', footChangelog: 'Riwayat Versi', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', footGithub: 'GitHub',
       storeAlt: 'Unduh dari Microsoft Store',
       heroGifAlt: 'CryptDrive Explorer mengenkripsi dan mengunggah file langsung ke Google Drive tanpa memakai penyimpanan lokal',
       heroGifCaption: 'Explorer bawaan dengan tampilan dan rasa yang sama seperti Windows File Explorer. Seret-lepas atau salin/pindahkan untuk mengenkripsi dan mengunggah langsung ke Google Drive tanpa salinan sementara (hanya data pengelolaan kecil di PC).',
@@ -5817,9 +5949,9 @@
       shot6Alt: 'Tema tampilan & pengaturan 12 bahasa (Mode terang)', shot6AltDark: 'Tema tampilan & pengaturan 12 bahasa (Mode gelap)', shot6Cap: 'Tema tampilan & pengaturan 12 bahasa'
     },
     th: {
-      skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'หลักการทำงาน', navFaq: 'คำถามที่พบบ่อย', navShots: 'ภาพหน้าจอ', navPricing: 'ราคา', navSpecs: 'ข้อมูลจำเพาะ', navArticles: 'คู่มือ', navGuide: 'คู่มือ API', navSupport: 'ความช่วยเหลือ', navContact: 'ติดต่อ',
+      skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'หลักการทำงาน', navFaq: 'คำถามที่พบบ่อย', navShots: 'ภาพหน้าจอ', navPricing: 'ราคา', navSpecs: 'ข้อมูลจำเพาะ', navArticles: 'คู่มือ', navGuide: 'คู่มือ API', navVerify: 'การพิสูจน์', navChangelog: 'ประวัติเวอร์ชัน', navSupport: 'ความช่วยเหลือ', navContact: 'ติดต่อ',
       themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', themeAutoMode: 'อัตโนมัติ', langLabel: 'ภาษา',
-      footerAria: 'ส่วนท้าย', footHome: 'หน้าแรก', footArticles: 'คู่มือและบทความ', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'ความช่วยเหลือ', footContact: 'ติดต่อ', footPrivacy: 'นโยบายความเป็นส่วนตัว', footGithub: 'GitHub',
+      footerAria: 'ส่วนท้าย', footHome: 'หน้าแรก', footArticles: 'คู่มือและบทความ', footGuide: 'คู่มือการตั้งค่า Google API', footVerify: 'การพิสูจน์ระบบ', footChangelog: 'ประวัติเวอร์ชัน', footSupport: 'ความช่วยเหลือ', footContact: 'ติดต่อ', footPrivacy: 'นโยบายความเป็นส่วนตัว', footGithub: 'GitHub',
       storeAlt: 'ดาวน์โหลดจาก Microsoft Store',
       heroGifAlt: 'CryptDrive Explorer เข้ารหัสและอัปโหลดไฟล์ตรงสู่ Google Drive โดยไม่กินพื้นที่จัดเก็บในเครื่อง',
       heroGifCaption: 'Explorer ในตัวที่หน้าตาและวิธีใช้งานเหมือน Windows File Explorer ลากวางหรือคัดลอก/ย้ายเพื่อเข้ารหัสและอัปโหลดตรงสู่ Google Drive โดยไม่สร้างไฟล์ชั่วคราว (เก็บเฉพาะข้อมูลจัดการขนาดเล็กบนพีซี)',
@@ -5835,9 +5967,9 @@
       shot6Alt: 'การตั้งค่าธีมและภาษาแสดงผล 12 ภาษา (โหมดสว่าง)', shot6AltDark: 'การตั้งค่าธีมและภาษาแสดงผล 12 ภาษา (โหมดมืด)', shot6Cap: 'การตั้งค่าธีมและภาษาแสดงผล 12 ภาษา'
     },
     vi: {
-      skip: 'Chuyển tới nội dung chính', navAria: 'Điều hướng trang web', navHow: 'Cách hoạt động', navFaq: 'Câu hỏi thường gặp', navShots: 'Ảnh màn hình', navPricing: 'Giá bán', navSpecs: 'Thông số', navArticles: 'Hướng dẫn', navGuide: 'Hướng dẫn API', navSupport: 'Hỗ trợ', navContact: 'Liên hệ',
+      skip: 'Chuyển tới nội dung chính', navAria: 'Điều hướng trang web', navHow: 'Cách hoạt động', navFaq: 'Câu hỏi thường gặp', navShots: 'Ảnh màn hình', navPricing: 'Giá bán', navSpecs: 'Thông số', navArticles: 'Hướng dẫn', navGuide: 'Hướng dẫn API', navVerify: 'Kiểm chứng', navChangelog: 'Phiên bản', navSupport: 'Hỗ trợ', navContact: 'Liên hệ',
       themeGroup: 'Chủ đề giao diện', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (Hệ thống)', themeAutoMode: 'Tự động', langLabel: 'Ngôn ngữ',
-      footerAria: 'Chân trang', footHome: 'Trang chủ', footArticles: 'Hướng dẫn & Bài viết', footGuide: 'Hướng dẫn Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', footGithub: 'GitHub',
+      footerAria: 'Chân trang', footHome: 'Trang chủ', footArticles: 'Hướng dẫn & Bài viết', footGuide: 'Hướng dẫn Google API', footVerify: 'Kiểm chứng', footChangelog: 'Lịch sử phiên bản', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', footGithub: 'GitHub',
       storeAlt: 'Tải từ Microsoft Store',
       heroGifAlt: 'CryptDrive Explorer mã hóa và tải thẳng tệp lên Google Drive mà không tốn dung lượng ổ cứng',
       heroGifCaption: 'Trình duyệt tệp tích hợp có giao diện và thao tác giống hệt Windows File Explorer. Kéo thả hoặc sao chép/di chuyển để mã hóa và tải thẳng lên Google Drive không tạo bản tạm (chỉ lưu dữ liệu quản lý nhỏ trên PC).',

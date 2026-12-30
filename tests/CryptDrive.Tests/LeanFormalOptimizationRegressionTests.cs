@@ -806,8 +806,11 @@ public sealed class LeanFormalOptimizationRegressionTests : IDisposable
 
         static byte[]? InvokeBegin(VaultDokanOperations.PendingSave s) { s.BeginSending(); return null; }
 
-        // 5) sisterKeyContract (7 canonical vectors from Lean #eval against live CryptDriveWindow)
-        var sisterContract = Assert.IsType<JsonArray>(root["sisterKeyContract"]);
+        // 5) sisterKeyContract (7 canonical vectors from Fixtures/ui-visual-contract.json against live CryptDriveWindow)
+        var uiFixturePath = TestPaths.FindUiVisualContractPath();
+        Assert.True(File.Exists(uiFixturePath), $"UI visual contract fixture must exist at '{uiFixturePath}' (Fail-Closed).");
+        var uiFixtureRoot = Assert.IsType<JsonObject>(JsonNode.Parse(File.ReadAllText(uiFixturePath)));
+        var sisterContract = Assert.IsType<JsonArray>(uiFixtureRoot["sisterKeyContract"]);
         Assert.Equal(7, sisterContract.Count);
 
         var sisterDir = Path.Combine(_root, "gold-sister-contract");

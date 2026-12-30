@@ -436,11 +436,13 @@ public static class LockedExplorerFolder
             var attributes = attributesOf(entry);
             if (entry is DirectoryInfo inner)
             {
+                if ((attributes & FileAttributes.ReparsePoint) != 0 && IsForeignReparseDirectory(inner.FullName)) return;
                 // (every folder is looked into, R-1: one marked as not opened may be one made here, with files of this PC)
                 Walk(inner);
                 return;
             }
             if (entry is not FileInfo file) return;
+            if ((attributes & FileAttributes.ReparsePoint) != 0 && FileHandles.IsForeignReparseAt(file.FullName, directory: false)) return;
             var path = RelativeOf(file.FullName);
             if ((attributes & FileAttributes.ReparsePoint) == 0)
             {
@@ -493,7 +495,7 @@ public static class LockedExplorerFolder
         }
         try
         {
-            if (Directory.Exists(root)) Walk(new DirectoryInfo(root));
+            if (Directory.Exists(root) && !IsLink(new DirectoryInfo(root)) && !IsForeignReparseDirectory(root)) Walk(new DirectoryInfo(root));
             if (abortWalkOnStop && stop.IsCancellationRequested) return null;
             if (learnedBatch.Count > 0) learned?.Invoke(learnedBatch);
             Directory.CreateDirectory(MarkFolder);

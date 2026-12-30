@@ -762,6 +762,7 @@ public sealed partial class CryptDriveWindow
         if (initialVault is null) return null;
         var shownId = vaultId;
         var pendingUsbMount = initialVault.UsbDriveMount;
+        var pendingCliMode = initialVault.CliMode;
         var pendingUsbLetter = DokanUsbDriveProvider.TryNormalizeLetter(initialVault.UsbDriveLetter)?.ToString() ?? "";
         var pendingUsbAllowOtherSessions = initialVault.UsbAllowOtherSessions;
         Window? settingsWindow = null;
@@ -773,20 +774,26 @@ public sealed partial class CryptDriveWindow
                 return true;
 
             var currentMount = vault.UsbDriveMount;
+            var currentCliMode = vault.CliMode;
             var currentLetter = DokanUsbDriveProvider.TryNormalizeLetter(vault.UsbDriveLetter)?.ToString() ?? "";
             var currentAllowOtherSessions = vault.UsbAllowOtherSessions;
+            if (pendingCliMode && pendingUsbMount)
+                pendingUsbMount = false;
             var mountChanged = pendingUsbMount != currentMount;
+            var cliChanged = pendingCliMode != currentCliMode;
             var letterChanged = pendingUsbLetter != currentLetter;
             var sharedChanged = pendingUsbAllowOtherSessions != currentAllowOtherSessions;
-            if (!mountChanged && !letterChanged && !sharedChanged)
+            if (!mountChanged && !cliChanged && !letterChanged && !sharedChanged)
             {
                 SettingsChanged?.Invoke();
                 return true;
             }
 
             var owner = settingsWindow ?? DialogOwner;
+            var wasExplorerSync = !currentMount && !currentCliMode;
+            var leavingExplorerSync = wasExplorerSync && (pendingUsbMount || pendingCliMode);
 
-            if (mountChanged && pendingUsbMount)
+            if (leavingExplorerSync)
             {
                 if (!await IdleOrToldAsync(vault, owner))
                     return false;
@@ -799,10 +806,12 @@ public sealed partial class CryptDriveWindow
                 if (ExitToken.IsCancellationRequested)
                     return false;
 
+                var targetUsb = pendingUsbMount;
+                var targetCli = pendingCliMode;
                 if (!Save(current => current with
                 {
                     Vaults = current.Vaults.Select(item => item.Id == vault.Id
-                        ? item with { UsbDriveMount = true, UsbDriveLetter = pendingUsbLetter, UsbAllowOtherSessions = pendingUsbAllowOtherSessions }
+                        ? item with { UsbDriveMount = targetUsb, CliMode = targetCli, UsbDriveLetter = pendingUsbLetter, UsbAllowOtherSessions = pendingUsbAllowOtherSessions }
                         : item).ToList()
                 }))
                     return false;
@@ -815,12 +824,12 @@ public sealed partial class CryptDriveWindow
                         try { await settled.WaitAsync(TimeSpan.FromMinutes(1)); }
                         catch (Exception error)
                         {
-                            Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: bridges did not settle before virtual USB cleanup: {AppLog.Describe(error)}");
+                            Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: bridges did not settle before sync folder cleanup: {AppLog.Describe(error)}");
                             return;
                         }
                         if (!await ReleasedByExplorerAsync(vault, includeVirtualUsb: false))
                         {
-                            Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: Explorer still holds sync folder; skipping virtual USB cleanup.");
+                            Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: Explorer still holds sync folder; skipping sync folder cleanup.");
                             return;
                         }
                         await RunSyncFolderCleanupExclusivelyAsync(vault.Id, folder, ct =>
@@ -828,7 +837,7 @@ public sealed partial class CryptDriveWindow
                             var latest = AppSettings.Load();
                             if (latest.Unread) return;
                             var latestVault = latest.Vaults.FirstOrDefault(item => item.Id == vault.Id);
-                            if (latestVault is null || !latestVault.UsbDriveMount) return;
+                            if (latestVault is null || (!latestVault.UsbDriveMount && !latestVault.CliMode)) return;
                             var fullFolder = Normalize(folder);
                             var claimedByOther = latest.Vaults.Any(other =>
                                 other.Id != vault.Id && other.SyncFolder.Length > 0
@@ -851,7 +860,7 @@ public sealed partial class CryptDriveWindow
                                 }
                                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                                 {
-                                    Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not clean up local sync folder for virtual USB mode: {AppLog.Describe(error)}");
+                                    Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not clean up local sync folder: {AppLog.Describe(error)}");
                                 }
                             }
                         });
@@ -862,7 +871,7 @@ public sealed partial class CryptDriveWindow
                 return true;
             }
 
-            if (mountChanged && !pendingUsbMount)
+            if (mountChanged || cliChanged)
             {
                 if (!await IdleOrToldAsync(vault, owner, checkUnsentSyncFolder: false))
                     return false;
@@ -871,10 +880,12 @@ public sealed partial class CryptDriveWindow
                     try { await pendingCleanup.WaitAsync(TimeSpan.FromMinutes(1)); }
                     catch (Exception) { }
                 }
+                var targetUsb = pendingUsbMount;
+                var targetCli = pendingCliMode;
                 return Save(current => current with
                 {
                     Vaults = current.Vaults.Select(item => item.Id == vault.Id
-                        ? item with { UsbDriveMount = false, UsbDriveLetter = pendingUsbLetter, UsbAllowOtherSessions = pendingUsbAllowOtherSessions }
+                        ? item with { UsbDriveMount = targetUsb, CliMode = targetCli, UsbDriveLetter = pendingUsbLetter, UsbAllowOtherSessions = pendingUsbAllowOtherSessions }
                         : item).ToList()
                 });
             }
@@ -925,8 +936,9 @@ public sealed partial class CryptDriveWindow
             wasBusy = IsVaultBusyWithTransfers(vault.Id);
             inner.Children.Clear();
             inner.Children.Add(VaultSettingsSheet(vault, settings.Vaults, IsUsable(vault),
-                pendingUsbMount, pendingUsbLetter, pendingUsbAllowOtherSessions,
+                pendingUsbMount, pendingCliMode, pendingUsbLetter, pendingUsbAllowOtherSessions,
                 isChecked => pendingUsbMount = isChecked,
+                isChecked => pendingCliMode = isChecked,
                 letter => pendingUsbLetter = letter,
                 isChecked => pendingUsbAllowOtherSessions = isChecked));
         }
@@ -959,6 +971,7 @@ public sealed partial class CryptDriveWindow
             _vaultSettingsId = id;
             var switched = AppSettings.Load().Vaults.FirstOrDefault(vault => vault.Id == id);
             pendingUsbMount = switched?.UsbDriveMount ?? false;
+            pendingCliMode = switched?.CliMode ?? false;
             pendingUsbLetter = DokanUsbDriveProvider.TryNormalizeLetter(switched?.UsbDriveLetter)?.ToString() ?? "";
             pendingUsbAllowOtherSessions = switched?.UsbAllowOtherSessions ?? false;
             Fill();
@@ -1029,8 +1042,8 @@ public sealed partial class CryptDriveWindow
     /// </list>
     /// </summary>
     private Border VaultSettingsSheet(VaultProfile vault, IReadOnlyList<VaultProfile> vaults, bool usable,
-        bool pendingUsbMount, string pendingUsbLetter, bool pendingUsbAllowOtherSessions,
-        Action<bool> onUsbMountChanged, Action<string> onUsbLetterChanged, Action<bool> onUsbAllowOtherSessionsChanged)
+        bool pendingUsbMount, bool pendingCliMode, string pendingUsbLetter, bool pendingUsbAllowOtherSessions,
+        Action<bool> onUsbMountChanged, Action<bool> onCliModeChanged, Action<string> onUsbLetterChanged, Action<bool> onUsbAllowOtherSessionsChanged)
     {
         var sheet = new StackPanel();
 
@@ -1041,18 +1054,20 @@ public sealed partial class CryptDriveWindow
         identity.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         identity.Children.Add(new Image { Source = AppIconImage, Width = 32, Height = 32, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
         var who = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var name = new TextBlock { Text = vault.Name, FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var name = new TextBlock { Text = vault.Name, FontSize = 16, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         // (the whole name on the pointer only when it is cut short with "…": otherwise nothing shows over it)
         name.ToolTipOpening += (_, e) => { if (!IsTrimmed(name)) e.Handled = true; };
         name.ToolTip = vault.Name;
         System.Windows.Automation.AutomationProperties.SetAutomationId(name, "VaultSettingsName");
         who.Children.Add(name);
-        who.Children.Add(VaultStateBadge(vault));
+        var stateBadge = VaultStateBadge(vault);
+        stateBadge.Margin = new Thickness(0, 1, 0, 0);
+        who.Children.Add(stateBadge);
         Grid.SetColumn(who, 1);
         identity.Children.Add(who);
         var rename = InlineButton(Loc.T("名前を変更する…"), () => Rename(vault));
-        // (its right edge in line with the buttons of the cards below: their padding and border inside the sheet)
-        rename.Margin = new Thickness(12, 0, 15, 0);
+        // (its right edge in line with the buttons of the cards below: their padding (12) and border (1) inside the sheet)
+        rename.Margin = new Thickness(12, 0, 13, 0);
         rename.VerticalAlignment = VerticalAlignment.Center;
         rename.ToolTip = VaultFolderNameNote;
         rename.IsEnabled = !IsMutatingVault;
@@ -1081,7 +1096,11 @@ public sealed partial class CryptDriveWindow
         InfoLine("\uE753", null, account, "VaultInfoAccount", Loc.T("クラウド アカウント"), null);
         InfoLine("\uE8B7", Loc.T("Google ドライブ"), vault.DrivePath.Length > 0 ? vault.DrivePath : "—", "VaultInfoDrivePath", Loc.T("Google ドライブ上の場所"), null);
         var mountedLetter = DokanUsbDriveProvider.MountedLetterFor(vault.Id);
-        if (EffectivelyUsesVirtualUsb(vault, mountedLetter))
+        if (vault.CliMode)
+        {
+            InfoLine("\uE756", Loc.T("このPC"), Loc.T("CLI 専用モード（エクスプローラー非表示・ローカル容量 0）"), "VaultInfoSyncFolder", Loc.T("このPCのフォルダー"), null);
+        }
+        else if (EffectivelyUsesVirtualUsb(vault, mountedLetter))
         {
             var usbLocation = mountedLetter is { } letter ? $"{letter}:\\" : Loc.T("仮想 USB ドライブ（解錠時にマウント）");
             InfoLine("\uE7F4", Loc.T("このPC"), usbLocation, "VaultInfoSyncFolder", Loc.T("このPCのフォルダー"),
@@ -1093,12 +1112,12 @@ public sealed partial class CryptDriveWindow
         sheet.Children.Add(meta);
 
         // ---- moving it, when that applies (small, under where it is)
-        var moves = new WrapPanel { Margin = new Thickness(44, 3, 0, 0) };
+        var moves = new WrapPanel { Margin = new Thickness(44, 2, 0, 0) };
         void Move(string text, Action click)
         {
             var button = ActionButton(text, click);
-            button.Padding = new Thickness(10, 3, 10, 3);
-            button.FontSize = 12;
+            button.Padding = new Thickness(10, 2, 10, 2);
+            button.FontSize = 11.5;
             button.Margin = new Thickness(0, 0, 6, 0);
             button.IsEnabled = !IsMutatingVault;
             moves.Children.Add(button);
@@ -1122,22 +1141,27 @@ public sealed partial class CryptDriveWindow
         Border SheetDivider()
         {
             var divider = Divider();
-            divider.Margin = new Thickness(0, 1, 0, 1);
+            divider.Margin = new Thickness(0);
             return divider;
         }
         static Grid SheetQuickSetting(string title, string? description, UIElement control)
         {
             var row = QuickSetting(title, description, control);
-            row.Margin = new Thickness(0, 1, 0, 1);
-            row.MinHeight = 28;
+            row.Margin = new Thickness(0);
+            row.MinHeight = 24;
+            if (row.Children[0] is StackPanel textPanel && textPanel.Children.Count > 1 && textPanel.Children[1] is TextBlock caption)
+            {
+                caption.FontSize = 11;
+                caption.Margin = new Thickness(0, 0, 0, 0);
+            }
             return row;
         }
         StackPanel InnerCard(string automationId)
         {
             var rows = new StackPanel { Background = Brushes.Transparent };
             var card = Card(rows, 0);
-            card.Padding = new Thickness(14, 1, 14, 1);
-            card.Margin = new Thickness(0, 4, 0, 0);
+            card.Padding = new Thickness(12, 0, 12, 0);
+            card.Margin = new Thickness(0, 3, 0, 0);
             System.Windows.Automation.AutomationProperties.SetAutomationId(card, automationId);
             sheet.Children.Add(card);
             return rows;
@@ -1169,6 +1193,7 @@ public sealed partial class CryptDriveWindow
             var subOptionDisabledReason = Loc.T("「仮想 USB ドライブとしてマウント」をオンにすると設定できます");
             Action<bool>? updateUsbSubOptionsEnabled = null;
             System.Windows.Controls.Primitives.ToggleButton? usbToggle = null;
+            System.Windows.Controls.Primitives.ToggleButton? cliToggle = null;
             usbToggle = ToggleSwitch(pendingUsbMount, isChecked =>
             {
                 if (isChecked && !DokanUsbDriveProvider.IsDriverInstalled)
@@ -1178,6 +1203,12 @@ public sealed partial class CryptDriveWindow
                 }
                 usbToggle!.IsChecked = isChecked;
                 onUsbMountChanged(isChecked);
+                if (isChecked)
+                {
+                    onCliModeChanged(false);
+                    if (cliToggle is not null && cliToggle.IsChecked == true)
+                        cliToggle.IsChecked = false;
+                }
                 if (!DokanUsbDriveProvider.IsDriverInstalled)
                     ConfigureEnabled(usbToggle, isChecked, Loc.T("Dokan Library（v2）を別途インストールすると有効化できます"));
                 updateUsbSubOptionsEnabled?.Invoke(isChecked);
@@ -1261,6 +1292,25 @@ public sealed partial class CryptDriveWindow
 
                 experimental.Children.Add(usbSubOptions);
             }
+
+            experimental.Children.Add(SheetDivider());
+            cliToggle = ToggleSwitch(pendingCliMode, isChecked =>
+            {
+                cliToggle!.IsChecked = isChecked;
+                onCliModeChanged(isChecked);
+                if (isChecked)
+                {
+                    onUsbMountChanged(false);
+                    if (usbToggle is not null && usbToggle.IsChecked == true)
+                        usbToggle.IsChecked = false;
+                    updateUsbSubOptionsEnabled?.Invoke(false);
+                }
+            });
+            System.Windows.Automation.AutomationProperties.SetAutomationId(cliToggle, "CliModeToggle");
+            experimental.Children.Add(SheetQuickSetting(
+                Loc.T("CLI・自動バックアップ専用モード（エクスプローラー非表示）"),
+                Loc.T("Windows エクスプローラーの左サイドバーから非表示にし（ローカル容量 0・追加ドライバー不要）、この保管庫のみ CryptDrive.exe コマンドラインからの暗号化読み書きを許可します（「CryptDriveで開く」からはいつでも閲覧できます）。"),
+                cliToggle));
         }
         var busy = IsVaultBusyWithTransfers(vault.Id);
         var canMutate = !busy && !IsMutatingVault;
@@ -1281,8 +1331,8 @@ public sealed partial class CryptDriveWindow
         }
         // (reserve one line under the danger actions with Visibility.Hidden when idle so standard SizeToContent.Height stays height-invariant)
         var waits = Caption(Loc.T("※ファイルの転送やアップロードが完了するまで、どちらも実行できません。"));
-        waits.FontSize = 11.5;
-        waits.Margin = new Thickness(0, 0, 0, 2);
+        waits.FontSize = 11;
+        waits.Margin = new Thickness(0);
         waits.Visibility = busy ? Visibility.Visible : Visibility.Hidden;
         System.Windows.Automation.AutomationProperties.SetAutomationId(waits, "DangerTransferNote");
         danger.Children.Add(waits);
@@ -1290,7 +1340,7 @@ public sealed partial class CryptDriveWindow
 
         var frame = new Border
         {
-            Child = sheet, Padding = new Thickness(14, 4, 14, 4), BorderThickness = new Thickness(1),
+            Child = sheet, Padding = new Thickness(12, 3, 12, 3), BorderThickness = new Thickness(1),
             CornerRadius = (CornerRadius)(TryFindResource("OverlayCornerRadius") ?? new CornerRadius(8))
         };
         frame.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
@@ -1306,13 +1356,13 @@ public sealed partial class CryptDriveWindow
         {
             meta.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var row = meta.RowDefinitions.Count - 1;
-            var icon = new TextBlock { Text = glyph, FontFamily = IconFont, FontSize = 13, Opacity = 0.75, Margin = new Thickness(0, 3, 8, 1), VerticalAlignment = VerticalAlignment.Top };
+            var icon = new TextBlock { Text = glyph, FontFamily = IconFont, FontSize = 12.5, Opacity = 0.75, Margin = new Thickness(0, 2, 8, 0), VerticalAlignment = VerticalAlignment.Top };
             Grid.SetRow(icon, row);
             meta.Children.Add(icon);
             var box = new TextBlock
             {
-                Text = value, Margin = new Thickness(0, 1, 0, 1), TextWrapping = TextWrapping.NoWrap,
-                TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false
+                Text = value, Margin = new Thickness(0), TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false
             };
             // (what it is, and what is kept there, said to screen readers: nothing shows on the pointer)
             System.Windows.Automation.AutomationProperties.SetName(box, name);
@@ -1326,7 +1376,7 @@ public sealed partial class CryptDriveWindow
             }
             else
             {
-                var what = new TextBlock { Text = label, FontSize = 12.5, Opacity = 0.65, Margin = new Thickness(0, 1, 10, 1), VerticalAlignment = VerticalAlignment.Top };
+                var what = new TextBlock { Text = label, FontSize = 12, Opacity = 0.65, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top };
                 Grid.SetRow(what, row);
                 Grid.SetColumn(what, 1);
                 meta.Children.Add(what);
@@ -1416,7 +1466,7 @@ public sealed partial class CryptDriveWindow
     {
         if (vault.SyncFolder.Length == 0) return null;
         var effectiveUsb = TrayApplication.EffectivelyUsesVirtualUsb(vault, hasActiveExplorerProvider);
-        return !effectiveUsb || Directory.Exists(vault.SyncFolder) ? ShownFolder(vault.SyncFolder) : null;
+        return (!effectiveUsb && !vault.CliMode) || Directory.Exists(vault.SyncFolder) ? ShownFolder(vault.SyncFolder) : null;
     }
 
     /// <summary>
@@ -1427,7 +1477,7 @@ public sealed partial class CryptDriveWindow
     {
         var mountedLetter = DokanUsbDriveProvider.MountedLetterFor(vault.Id);
         var effectiveUsb = TrayApplication.EffectivelyUsesVirtualUsb(vault, hasActiveExplorerProvider, mountedLetter);
-        var hasLocalFolder = vault.SyncFolder.Length > 0 && (!effectiveUsb || Directory.Exists(vault.SyncFolder));
+        var hasLocalFolder = vault.SyncFolder.Length > 0 && ((!effectiveUsb && !vault.CliMode) || Directory.Exists(vault.SyncFolder));
         string pcLine;
         if (hasLocalFolder)
         {
@@ -1528,7 +1578,7 @@ public sealed partial class CryptDriveWindow
         var cloudPresence = VaultCloudStatus.For(vault, accountScope);
         var cloudUnavailable = cloudPresence is VaultCloudPresence.InTrash or VaultCloudPresence.Missing;
         var problem = OpenProblem(vault, unlocked, usable, ready, accountScope);
-        var exploreProblem = OpenProblem(vault, unlocked, usable, effectiveUsb || ready, accountScope);
+        var exploreProblem = OpenProblem(vault, unlocked, usable, effectiveUsb || vault.CliMode || ready, accountScope);
         var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         void Add(Button button) { button.Margin = new Thickness(0, 0, 8, 4); actions.Children.Add(button); }
         Button first;
@@ -1563,7 +1613,10 @@ public sealed partial class CryptDriveWindow
         var open = ActionButton(Loc.T("エクスプローラーで開く"), () => OpenInExplorer(vault), glyph: "\uEC50");
         // (a vault without an Explorer folder of its own never gets here: AppSettings.Normalized gives every vault in
         // Google Drive one, and only those can be opened)
-        ConfigureEnabled(open, problem is null && ready, problem ?? PreparingConnection);
+        if (vault.CliMode)
+            ConfigureEnabled(open, enabled: false, Loc.T("CLI 専用モード中は Windows エクスプローラーに表示されません"));
+        else
+            ConfigureEnabled(open, problem is null && ready, problem ?? PreparingConnection);
         Add(open);
         Add(ActionButton(Loc.T("設定"), toggleSettings, glyph: "\uE713"));
         return actions;
@@ -1654,7 +1707,7 @@ public sealed partial class CryptDriveWindow
 
     /// <summary>Whether the vault has a folder (or virtual USB drive) of its own in Windows Explorer (its bridge connects it there once unlocked).</summary>
     internal static bool ShownInExplorer(VaultProfile vault) =>
-        vault.ExplorerSync && vault.SyncFolder.Length > 0 || UsesVirtualUsb(vault);
+        !vault.CliMode && (vault.ExplorerSync && vault.SyncFolder.Length > 0 || UsesVirtualUsb(vault));
 
     /// <summary>
     /// Why a vault's card cannot open it now, the same words for "CryptDriveで開く" and "エクスプローラーで開く" (null: both
@@ -1853,6 +1906,7 @@ public sealed partial class CryptDriveWindow
             : native == false ? ("#DC2626", Loc.T("この形式の保管庫には対応していません（Cryptomator 1.7以降で作った保管庫に対応）"))
             : !unlocked ? ("#9CA3AF", Loc.T("ロック中（保管庫のパスワードで解錠します）"))
             // (each vault is an entry of its own in the navigation pane, under its name; its folder or USB drive on a line below)
+            : vault.CliMode ? ("#16A34A", Loc.T("CLI 専用モード（エクスプローラー非表示・ローカル容量 0）"))
             : usbLetter is { } usbOnly ? ("#16A34A", Loc.F("使用中（仮想 USB ドライブ {0}: としてマウント中）", usbOnly))
             : inUse ? ("#16A34A", Loc.F("使用中（エクスプローラーの左側に「{0}」として表示しています）", vault.Name))
             : ((string?)null, Loc.T("解錠済み　Google ドライブに接続しています…"));
@@ -1874,6 +1928,23 @@ public sealed partial class CryptDriveWindow
         var words = new TextBlock { Text = state, FontSize = 12, TextWrapping = TextWrapping.Wrap };
         Grid.SetColumn(words, 1);
         status.Children.Add(words);
+        if (vault.CliMode)
+        {
+            var cliPath = Loc.T("CLI 専用モード（エクスプローラー非表示・ローカル容量 0）");
+            status.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            status.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var path = new TextBlock
+            {
+                Text = cliPath, FontSize = 12, Opacity = unlockedHere ? 0.72 : 0.55, Margin = new Thickness(0, 2, 0, 0), Background = Brushes.Transparent,
+                TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = cliPath
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(path, "VaultSyncFolder");
+            Grid.SetColumn(path, 1);
+            Grid.SetRow(path, 1);
+            status.Children.Add(path);
+            return status;
+        }
         if (effectiveUsb)
         {
             var usbPath = usbLetter is { } mounted ? $"{mounted}:\\" : Loc.T("仮想 USB ドライブ（解錠時にマウント）");
@@ -2240,6 +2311,9 @@ public sealed partial class CryptDriveWindow
         if (!ConfirmRemove(DialogOwner, vault, _providerFor(vault.Id) is not null)) return;
         // (something may have started while the dialog was open)
         if (!await IdleOrToldAsync(vault, includePendingVirtualUsbSaves: false)) return;
+        if (Windows.DokanUsbDriveProvider.PendingSaveCountFor(vault.Id) > 0
+            && !await ConfirmPendingVirtualUsbSavesAsync(DialogOwner, [vault.Id], Loc.T("一覧から削除する"), Loc.T("未送信の変更を破棄して削除する")))
+            return;
         // Locked first, while it is still in the list (opus M-9, run-5-opus N2): its transfers are called off, its
         // bridge disconnects and takes its folder out of Explorer (LockedExplorerFolder.HideWhileLocked, which notes the
         // files kept here that were in sync), and only then does the list change. Taken off the list before, a bridge
@@ -2342,39 +2416,45 @@ public sealed partial class CryptDriveWindow
                 Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: Explorer still uses the vault's folder; it was left as it is.");
                 return false;
             }
-            // Re-load current settings right before cleanup (P1-6a): if settings cannot be read, or another registered
-            // vault or active provider now claims this folder (e.g. immediate re-import with the same name), abort safely.
-            var current = AppSettings.Load();
-            if (current.Unread)
+            var deleted = false;
+            await RunSyncFolderCleanupExclusivelyAsync(vault.Id, folder, ct =>
             {
-                Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: settings.json could not be read; its folder on this PC was left as it is.");
-                return false;
-            }
-            var others = current.Vaults.Where(other => other.Id != vault.Id).ToList();
-            var fullFolder = Normalize(folder);
-            if (VaultCatalog.VaultFolderDeletionProblem(folder, others) is not null
-                || others.Any(other => _providerFor(other.Id) is { } active && Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase))
-                || _providers().Any(active => Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase)))
-            {
-                Console.WriteLine($"{AppLog.Redacted(vault.Id)}: folder is now claimed by another vault or cannot be deleted; background cleanup skipped.");
-                return false;
-            }
-            try
-            {
-                // (the files the vault holds, read before the note of those kept in sync at the lock goes)
-                var verified = CloudFilesProvider.InSyncFiles(folder, localOnly, vaultId: vault.Id);
-                var deleted = VaultCatalog.DeleteVaultFolder(folder, others, verified, localOnly);
-                Windows.LockedExplorerFolder.TakeHiddenMark(folder);
-                // (the vault's sync baselines and conflict-copy records on this PC go too: they named its files, and the vault is
-                // no longer on this PC's list, Fable N-6. Its provider has let go of the folder above, so nothing writes them again)
-                Windows.SyncState.ForgetRecordsOf(folder, vault.Id);
-                return deleted;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not clean up local folder: {AppLog.Describe(error)}");
-                return false;
-            }
+                if (ct.IsCancellationRequested) return;
+                // Re-load current settings right before cleanup (P1-6a): if settings cannot be read, or another registered
+                // vault or active provider now claims this folder (e.g. immediate re-import with the same name), abort safely.
+                var current = AppSettings.Load();
+                if (current.Unread)
+                {
+                    Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: settings.json could not be read; its folder on this PC was left as it is.");
+                    return;
+                }
+                var others = current.Vaults.Where(other => other.Id != vault.Id).ToList();
+                var fullFolder = Normalize(folder);
+                if (VaultCatalog.VaultFolderDeletionProblem(folder, others) is not null
+                    || Windows.ShellSyncRootRegistration.IsRegistered(folder)
+                    || _providerFor(vault.Id) is not null
+                    || others.Any(other => _providerFor(other.Id) is { } active && Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase))
+                    || _providers().Any(active => Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Console.WriteLine($"{AppLog.Redacted(vault.Id)}: folder is now claimed by another vault or cannot be deleted; background cleanup skipped.");
+                    return;
+                }
+                try
+                {
+                    // (the files the vault holds, read before the note of those kept in sync at the lock goes)
+                    var verified = CloudFilesProvider.InSyncFiles(folder, localOnly, vaultId: vault.Id);
+                    deleted = VaultCatalog.DeleteVaultFolder(folder, others, verified, localOnly);
+                    Windows.LockedExplorerFolder.TakeHiddenMark(folder);
+                    // (the vault's sync baselines and conflict-copy records on this PC go too: they named its files, and the vault is
+                    // no longer on this PC's list, Fable N-6. Its provider has let go of the folder above, so nothing writes them again)
+                    Windows.SyncState.ForgetRecordsOf(folder, vault.Id);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not clean up local folder: {AppLog.Describe(error)}");
+                }
+            });
+            return deleted;
         });
         LastLocalFolderDeletion = deletion;
         return deletion;

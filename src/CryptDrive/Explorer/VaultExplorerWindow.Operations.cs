@@ -989,10 +989,10 @@ public sealed partial class VaultExplorerWindow
         // format (cut or copied in any explorer window), then File Explorer's files: each read once.
         var ownCut = _cut is { } own && own.ClipboardSequence == sequence ? own : null;
         var ownCopy = ownCut is null && _copy is { } mine && mine.ClipboardSequence == sequence ? mine : null;
-        var onClipboard = ownCut is null && ownCopy is null ? ClipboardVaultItems(patient: true) : null;
+        var onClipboard = ownCut is null && ownCopy is null ? await ClipboardVaultItemsAsync(patient: true) : null;
         IReadOnlyList<string> paths = [];
         var move = false;
-        if (ownCut is null && ownCopy is null && onClipboard is null) (paths, move) = ClipboardFiles(patient: true);
+        if (ownCut is null && ownCopy is null && onClipboard is null) (paths, move) = await ClipboardFilesAsync(patient: true);
         if (GetClipboardSequenceNumber() != sequence) return null;
         // What was cut here, or in another explorer window (on the clipboard as cut, "Preferred DropEffect" = move): moved.
         var cut = ownCut ?? (onClipboard is { Move: true } other ? new VaultCut(other.Items.FsId, other.Items.Paths, sequence) : null);
@@ -1239,7 +1239,25 @@ public sealed partial class VaultExplorerWindow
     /// (the vault's root is never an item of it, F-9).
     /// </summary>
     /// <param name="patient">A paste (true): the items listed but not readable at that instant are asked for again (as <see cref="ClipboardFiles"/>).</param>
-    private static (VaultCopy Items, bool Move)? ClipboardVaultItems(bool patient = false)
+    private static (VaultCopy Items, bool Move)? ClipboardVaultItems()
+    {
+        try
+        {
+            var data = Clipboard.GetDataObject();
+            if (data?.GetData(ItemsFormat) is string items)
+            {
+                if (ItemsOf(items) is not var (fsId, paths)) return null;
+                return (new VaultCopy(fsId, paths, GetClipboardSequenceNumber()), ClipboardSaysMoveImmediate(data));
+            }
+        }
+        catch (Exception error) when (error is System.Runtime.InteropServices.ExternalException or InvalidOperationException or ArgumentException or NotSupportedException)
+        {
+            Console.Error.WriteLine($"Could not read the clipboard: {error.GetType().Name}");
+        }
+        return null;
+    }
+
+    private static async Task<(VaultCopy Items, bool Move)?> ClipboardVaultItemsAsync(bool patient = false)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -1249,7 +1267,7 @@ public sealed partial class VaultExplorerWindow
                 if (data?.GetData(ItemsFormat) is string items)
                 {
                     if (ItemsOf(items) is not var (fsId, paths)) return null;
-                    return (new VaultCopy(fsId, paths, GetClipboardSequenceNumber()), ClipboardSaysMove(data));
+                    return (new VaultCopy(fsId, paths, GetClipboardSequenceNumber()), await ClipboardSaysMoveAsync(data));
                 }
                 if (!patient || !Listed(ItemsFormat)) return null;
             }
@@ -1259,7 +1277,7 @@ public sealed partial class VaultExplorerWindow
                 if (!patient) return null;
             }
             if (attempt >= ClipboardRetries) return null;
-            Thread.Sleep(ClipboardRetryDelay);
+            await Task.Delay(ClipboardRetryDelay);
         }
     }
 
@@ -1680,7 +1698,25 @@ public sealed partial class VaultExplorerWindow
     /// A paste (true): files listed on the clipboard but not readable at that instant are asked for again (see
     /// <see cref="ClipboardSaysMove"/>) before "nothing to paste" is said. A look for the menus (false): at once.
     /// </param>
-    internal static (IReadOnlyList<string> Paths, bool Move) ClipboardFiles(bool patient = false)
+    internal static (IReadOnlyList<string> Paths, bool Move) ClipboardFiles()
+    {
+        try
+        {
+            var data = Clipboard.GetDataObject();
+            if (data?.GetData(DataFormats.FileDrop) is string[] dropped)
+            {
+                var paths = dropped.Where(path => path.Length > 0).Select(path => Path.GetFullPath(path).TrimEnd('\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                return (paths, ClipboardSaysMoveImmediate(data));
+            }
+        }
+        catch (Exception error) when (error is System.Runtime.InteropServices.ExternalException or InvalidOperationException or ArgumentException or NotSupportedException)
+        {
+            Console.Error.WriteLine($"Could not read the clipboard: {error.GetType().Name}");
+        }
+        return ([], false);
+    }
+
+    internal static async Task<(IReadOnlyList<string> Paths, bool Move)> ClipboardFilesAsync(bool patient = false)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -1690,7 +1726,7 @@ public sealed partial class VaultExplorerWindow
                 if (data?.GetData(DataFormats.FileDrop) is string[] dropped)
                 {
                     var paths = dropped.Where(path => path.Length > 0).Select(path => Path.GetFullPath(path).TrimEnd('\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                    return (paths, ClipboardSaysMove(data));
+                    return (paths, await ClipboardSaysMoveAsync(data));
                 }
                 if (!patient || !Listed(CF_HDROP)) return ([], false);
             }
@@ -1700,7 +1736,7 @@ public sealed partial class VaultExplorerWindow
                 if (!patient) return ([], false);
             }
             if (attempt >= ClipboardRetries) return ([], false);
-            Thread.Sleep(ClipboardRetryDelay);
+            await Task.Delay(ClipboardRetryDelay);
         }
     }
 
@@ -1732,7 +1768,20 @@ public sealed partial class VaultExplorerWindow
     /// not readable, it is taken as copied, the way that deletes nothing anywhere (a cut pasted as a copy leaves its
     /// source where it was; a copy is never taken for a cut).
     /// </summary>
-    private static bool ClipboardSaysMove(System.Windows.IDataObject data)
+    private static bool ClipboardSaysMoveImmediate(System.Windows.IDataObject data)
+    {
+        try
+        {
+            if (data.GetData(PreferredDropEffectFormat) is MemoryStream stream && DropEffectOf(stream) is { } effect and not 0) return IsMove(effect);
+        }
+        catch (Exception error) when (error is System.Runtime.InteropServices.ExternalException or InvalidOperationException or OutOfMemoryException)
+        {
+            Console.Error.WriteLine($"Could not read the clipboard's effect yet: {error.GetType().Name}");
+        }
+        return false;
+    }
+
+    private static async Task<bool> ClipboardSaysMoveAsync(System.Windows.IDataObject data)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -1746,7 +1795,7 @@ public sealed partial class VaultExplorerWindow
                 Console.Error.WriteLine($"Could not read the clipboard's effect yet: {error.GetType().Name}");
             }
             if (attempt >= ClipboardRetries) return false;
-            Thread.Sleep(ClipboardRetryDelay);
+            await Task.Delay(ClipboardRetryDelay);
         }
     }
 
@@ -3162,14 +3211,21 @@ internal static class OpenedFiles
                     if (VaultFilesInUse.FindInDirectory(vaultDir, []) is { } open) return open;
                     continue;
                 }
+                var targetLeaf = Path.GetFileName(target);
                 foreach (var copyDir in Directory.EnumerateDirectories(vaultDir))
                 {
                     foreach (var candidate in Directory.EnumerateFiles(copyDir))
                     {
-                        if (!RelativePaths.TryGetValue(Path.GetFullPath(candidate), out var recorded)) continue;
-                        if (!string.Equals(recorded, target, StringComparison.OrdinalIgnoreCase) &&
-                            !recorded.StartsWith(targetPrefix!, StringComparison.OrdinalIgnoreCase))
+                        if (RelativePaths.TryGetValue(Path.GetFullPath(candidate), out var recorded))
+                        {
+                            if (!string.Equals(recorded, target, StringComparison.OrdinalIgnoreCase) &&
+                                !recorded.StartsWith(targetPrefix!, StringComparison.OrdinalIgnoreCase))
+                                continue;
+                        }
+                        else if (!string.Equals(Path.GetFileName(candidate), targetLeaf, StringComparison.OrdinalIgnoreCase))
+                        {
                             continue;
+                        }
                         if (VaultFilesInUse.FindInFile(candidate) is { } open) return open;
                     }
                 }

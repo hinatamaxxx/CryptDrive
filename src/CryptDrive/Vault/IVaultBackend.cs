@@ -34,15 +34,15 @@ public interface IVaultBackend : IAsyncDisposable
     /// </summary>
     async Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken cancellationToken = default)
     {
-        if (await CurrentFileAsync(vaultPath, cancellationToken) is not { IsDirectory: false } now || now.PlaintextSize != expectedSize)
+        if (await CurrentFileAsync(vaultPath, cancellationToken).ConfigureAwait(false) is not { IsDirectory: false } now || now.PlaintextSize != expectedSize)
             throw new StorageFileChangedException(vaultPath);
         return new VaultReadHandle((offset, destination, token) => ReadRangeAsync(vaultPath, offset, destination, token));
     }
 
     Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken cancellationToken = default) =>
-        expectedVersion is not null
-            ? throw new NotSupportedException("Version-bound OpenReadAsync must be overridden by the backend.")
-            : OpenReadAsync(vaultPath, expectedSize, cancellationToken);
+        expectedVersion is null
+            ? OpenReadAsync(vaultPath, expectedSize, cancellationToken)
+            : throw new NotSupportedException("Version-bound reads require an IVaultBackend implementation that enforces expectedVersion.");
     Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken cancellationToken = default);
     Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken cancellationToken = default);
     Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default);
@@ -114,6 +114,9 @@ public interface IVaultBackend : IAsyncDisposable
         await DeleteAsync(vaultPath, cancellationToken);
         return true;
     }
+
+    Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, string? expectedObjectId, CancellationToken cancellationToken = default) =>
+        DeleteVersionAsync(vaultPath, expectedVersion, cancellationToken);
 
     Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default);
 

@@ -130,8 +130,27 @@ internal static class ConflictNames
     public static string Free(string fileName, string mark, Func<string, bool> taken)
     {
         var (stem, extension) = (Path.GetFileNameWithoutExtension(fileName), Path.GetExtension(fileName));
-        var name = stem + mark + extension;
-        for (var number = 2; taken(name); number++) name = $"{stem}{mark} ({number}){extension}";
+        if (stem.Length == 0) (stem, extension) = (fileName, "");
+        string Build(string currentMark)
+        {
+            if (stem.Length + currentMark.Length + extension.Length <= 255)
+                return stem + currentMark + extension;
+            if (currentMark.Length + extension.Length < 255)
+            {
+                var maxStem = 255 - currentMark.Length - extension.Length;
+                var clippedStem = NativeVault.TruncateUtf16(stem, maxStem, trimTrailingDotOrSpace: currentMark.Length == 0 && extension.Length == 0);
+                return clippedStem + currentMark + extension;
+            }
+            if (currentMark.Length < 255)
+            {
+                var maxBase = 255 - currentMark.Length;
+                var clippedBase = NativeVault.TruncateUtf16(fileName, maxBase, trimTrailingDotOrSpace: currentMark.Length == 0);
+                return clippedBase + currentMark;
+            }
+            return NativeVault.TruncateUtf16(currentMark, 255, trimTrailingDotOrSpace: true);
+        }
+        var name = Build(mark);
+        for (var number = 2; taken(name); number++) name = Build($"{mark} ({number})");
         return name;
     }
 }

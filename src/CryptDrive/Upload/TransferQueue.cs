@@ -1400,15 +1400,51 @@ public sealed class TransferQueue
     /// A name <paramref name="taken"/> does not have (compared as Windows does, case aside): the name itself, or
     /// "name (2).ext" and on ("name (2)" for a folder: a dot in a folder's name is part of the name).
     /// </summary>
+    private static string FitLeafName(string stem, string suffix, string extension, string fallbackBase)
+    {
+        const int MaxLeaf = 255;
+        string candidate;
+        if (stem.Length + suffix.Length + extension.Length <= MaxLeaf)
+        {
+            candidate = stem + suffix + extension;
+        }
+        else if (suffix.Length + extension.Length < MaxLeaf)
+        {
+            var maxStem = MaxLeaf - suffix.Length - extension.Length;
+            var clippedStem = CryptDrive.Vault.NativeVault.TruncateUtf16(stem, maxStem, trimTrailingDotOrSpace: suffix.Length == 0 && extension.Length == 0);
+            candidate = clippedStem + suffix + extension;
+        }
+        else if (suffix.Length < MaxLeaf)
+        {
+            var maxBase = MaxLeaf - suffix.Length;
+            var clippedBase = CryptDrive.Vault.NativeVault.TruncateUtf16(fallbackBase, maxBase, trimTrailingDotOrSpace: suffix.Length == 0);
+            candidate = clippedBase + suffix;
+        }
+        else
+        {
+            candidate = CryptDrive.Vault.NativeVault.TruncateUtf16(suffix, MaxLeaf, trimTrailingDotOrSpace: true);
+        }
+        if (candidate.Length > 0 && candidate[^1] is '.' or ' ')
+        {
+            var trimmed = candidate.TrimEnd('.', ' ');
+            if (trimmed.Length > 0) candidate = trimmed;
+            else if (suffix.Length > 0) candidate = suffix.TrimStart();
+        }
+        return candidate;
+    }
+
     internal static string UniqueName(string name, bool isDirectory, Func<string, bool> taken)
     {
-        if (!taken(name)) return name;
         var stem = isDirectory ? name : Path.GetFileNameWithoutExtension(name);
         var extension = isDirectory ? "" : Path.GetExtension(name);
         if (stem.Length == 0) (stem, extension) = (name, "");
+        var initial = name.Length <= 255 && (name.Length == 0 || name[^1] is not ('.' or ' '))
+            ? name
+            : FitLeafName(stem, "", extension, name);
+        if (!taken(initial)) return initial;
         for (var index = 2; ; index++)
         {
-            var candidate = $"{stem} ({index}){extension}";
+            var candidate = FitLeafName(stem, $" ({index})", extension, name);
             if (!taken(candidate)) return candidate;
         }
     }
@@ -1647,14 +1683,17 @@ public sealed class TransferQueue
     internal static string FreeLocalName(string folder, string name, ISet<string>? taken = null, bool isDirectory = false)
     {
         bool Free(string candidate) => !File.Exists(candidate) && !Directory.Exists(candidate) && taken?.Contains(candidate) != true;
-        var path = Path.Combine(folder, name);
-        if (Free(path)) return path;
         var stem = isDirectory ? name : Path.GetFileNameWithoutExtension(name);
         var extension = isDirectory ? "" : Path.GetExtension(name);
         if (stem.Length == 0) (stem, extension) = (name, "");
+        var initialLeaf = name.Length <= 255 && (name.Length == 0 || name[^1] is not ('.' or ' '))
+            ? name
+            : FitLeafName(stem, "", extension, name);
+        var path = Path.Combine(folder, initialLeaf);
+        if (Free(path)) return path;
         for (var index = 2; ; index++)
         {
-            path = Path.Combine(folder, $"{stem} ({index}){extension}");
+            path = Path.Combine(folder, FitLeafName(stem, $" ({index})", extension, name));
             if (Free(path)) return path;
         }
     }

@@ -123,6 +123,35 @@ public sealed class CloudSyncRefinementsTests : IDisposable
         Loc.SetForTesting(Loc.Source);
     }
 
+    [Fact]
+    public void V1112_VaultFilesInUse_LeadingSlashNoRootEscape_And_ShellSyncRootRegistration_TrailingSlashNormalization()
+    {
+        var syncFolder = Path.Combine(_root, "sync-root");
+        var sub = Path.Combine(syncFolder, "sub");
+        Directory.CreateDirectory(sub);
+        var file = Path.Combine(sub, "locked.bin");
+        File.WriteAllText(file, "abc");
+
+        Assert.Equal(
+            ShellSyncRootRegistration.SyncRootId(syncFolder),
+            ShellSyncRootRegistration.SyncRootId(syncFolder + Path.DirectorySeparatorChar));
+
+        var vault = new VaultProfile { Id = "v1112-lock", Name = "V1112", SyncFolder = syncFolder };
+        using var hold = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        var prevDelay = VaultFilesInUse.TransientRetryDelayMs;
+        VaultFilesInUse.TransientRetryDelayMs = 0;
+        try
+        {
+            var found = VaultFilesInUse.FindInVaultTarget(vault, "/sub/locked.bin");
+            Assert.NotNull(found);
+            Assert.Equal(file, found!.Value.FilePath);
+        }
+        finally
+        {
+            VaultFilesInUse.TransientRetryDelayMs = prevDelay;
+        }
+    }
+
     public void Dispose()
     {
         VaultFilesInUse.TransientRetryDelayMs = 150;

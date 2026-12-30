@@ -58,6 +58,9 @@ public sealed class DriveOutcomeUnknownException(string message, Exception? inne
 /// <summary>A change Google Drive reports (see <see cref="DriveApi.ChangesAsync"/>).</summary>
 public sealed record DriveChange(string FileId, bool Removed, DriveItem? Item);
 
+/// <summary>A single file revision returned by Google Drive's <c>revisions.list</c>.</summary>
+public sealed record DriveRevision(string Id, string? Md5Checksum, long Size, DateTime ModifiedUtc);
+
 /// <summary>
 /// The parts of the Google Drive API (v3) CryptDrive uses, signed in with <see cref="GoogleAuth"/>. Busy answers (429,
 /// 403 rate limits, 5xx) are retried with growing waits, as Google asks. An access token Google refuses (401) before it
@@ -219,6 +222,18 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     /// </param>
     private async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> create, CancellationToken token, HttpStatusCode? allow = null, bool once = false, Func<CancellationToken, Task>? beforeRetry = null)
     {
+        Func<CancellationToken, Task<bool>>? guard = beforeRetry is null
+            ? null
+            : async ct =>
+            {
+                await beforeRetry(ct).ConfigureAwait(false);
+                return true;
+            };
+        return (await TrySendAsync(create, token, allow, once, guard).ConfigureAwait(false))!;
+    }
+
+    private async Task<HttpResponseMessage?> TrySendAsync(Func<HttpRequestMessage> create, CancellationToken token, HttpStatusCode? allow = null, bool once = false, Func<CancellationToken, Task<bool>>? beforeRetry = null)
+    {
         var renewedToken = false;
         for (var attempt = 0; ; attempt++)
         {
@@ -241,8 +256,13 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             {
                 throw new DriveOutcomeUnknownException(Loc.T("Google ドライブに接続できませんでした。もう一度お試しください。"), error);
             }
-            // A dropped connection, or no answer in time (not a cancellation): try again.
-            catch (Exception error) when (attempt < 5 && Transient(error, token)) { await Backoff(attempt, token).ConfigureAwait(false); continue; }
+            // A dropped connection, or no answer in time (not a cancellation): try again (re-validating before retry when bound).
+            catch (Exception error) when (attempt < 5 && Transient(error, token))
+            {
+                await Backoff(attempt, token).ConfigureAwait(false);
+                if (beforeRetry is not null && !await beforeRetry(token).ConfigureAwait(false)) return null;
+                continue;
+            }
             catch (OperationCanceledException error) when (Cancellation.IsTimeout(error, token)) { throw Cancellation.AsFailure(error); }
             // (an answer that came after the sign-in changed is not looked at)
             if (!Admitted())
@@ -267,7 +287,7 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
                     rejectAccessToken(bearer);
                     return true;
                 });
-                if (beforeRetry is not null) await beforeRetry(token).ConfigureAwait(false);
+                if (beforeRetry is not null && !await beforeRetry(token).ConfigureAwait(false)) return null;
                 continue;
             }
             // (a 5xx to a request that makes something new: Google may have made it all the same)
@@ -275,7 +295,7 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             if (busy && attempt < 6)
             {
                 await Backoff(attempt, token).ConfigureAwait(false);
-                if (beforeRetry is not null) await beforeRetry(token).ConfigureAwait(false);
+                if (beforeRetry is not null && !await beforeRetry(token).ConfigureAwait(false)) return null;
                 continue;
             }
             throw Failure(Loc.T("Google ドライブの操作に失敗しました"), response.StatusCode, body);
@@ -665,15 +685,16 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     }
 
     /// <summary>Moves a file or folder to Google Drive's trash (restorable there for 30 days). Never uses files.delete. Returns the item's post-trash version when reported by Drive.</summary>
-    public Task<long?> TrashAsync(string id, CancellationToken token) =>
-        InOperationAsync(ct => TrashCoreAsync(id, ct), token);
+    public Task<long?> TrashAsync(string id, CancellationToken token, Func<CancellationToken, Task<bool>>? beforeRetry = null) =>
+        InOperationAsync(ct => TrashCoreAsync(id, ct, beforeRetry), token);
 
-    private async Task<long?> TrashCoreAsync(string id, CancellationToken token)
+    private async Task<long?> TrashCoreAsync(string id, CancellationToken token, Func<CancellationToken, Task<bool>>? beforeRetry)
     {
-        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Patch, $"{Base}/files/{Uri.EscapeDataString(id)}?fields=version&supportsAllDrives=true")
+        using var response = await TrySendAsync(() => new HttpRequestMessage(HttpMethod.Patch, $"{Base}/files/{Uri.EscapeDataString(id)}?fields=version&supportsAllDrives=true")
         {
             Content = new StringContent("{\"trashed\":true}", Encoding.UTF8, "application/json")
-        }, token).ConfigureAwait(false);
+        }, token, beforeRetry: beforeRetry).ConfigureAwait(false);
+        if (response is null) return null;
         var body = await ReadStringIdleAsync(response.Content, token).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(body)) return null;
         try
@@ -682,6 +703,69 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             return node is not null && long.TryParse(node.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var version) ? version : null;
         }
         catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    /// <summary>Restores a file or folder from Google Drive's trash (<c>trashed=false</c>).</summary>
+    public Task<DriveItem?> UntrashAsync(string id, CancellationToken token) =>
+        InOperationAsync(ct => UntrashCoreAsync(id, ct), token);
+
+    private async Task<DriveItem?> UntrashCoreAsync(string id, CancellationToken token)
+    {
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Patch, $"{Base}/files/{Uri.EscapeDataString(id)}?fields={ItemFields}&supportsAllDrives=true")
+        {
+            Content = new StringContent("{\"trashed\":false}", Encoding.UTF8, "application/json")
+        }, token, HttpStatusCode.NotFound).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        var body = await ReadStringIdleAsync(response.Content, token).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(body) ? null : ToItem(JsonNode.Parse(body)!);
+    }
+
+    /// <summary>Lists revisions of a Drive file (<c>revisions.list</c>, oldest to newest).</summary>
+    public Task<IReadOnlyList<DriveRevision>> ListRevisionsAsync(string fileId, CancellationToken token) =>
+        InOperationAsync(ct => ListRevisionsCoreAsync(fileId, ct), token);
+
+    private async Task<IReadOnlyList<DriveRevision>> ListRevisionsCoreAsync(string fileId, CancellationToken token)
+    {
+        var revisions = new List<DriveRevision>();
+        string? page = null;
+        for (var pages = 0; pages < 20; pages++)
+        {
+            var url = $"{Base}/files/{Uri.EscapeDataString(fileId)}/revisions?fields=nextPageToken,revisions(id,md5Checksum,size,modifiedTime)&pageSize=1000&supportsAllDrives=true"
+                      + (page is null ? "" : "&pageToken=" + Uri.EscapeDataString(page));
+            var json = await JsonAsync(() => new HttpRequestMessage(HttpMethod.Get, url), token).ConfigureAwait(false);
+            if (json["revisions"] is JsonArray arr)
+            {
+                foreach (var rev in arr)
+                {
+                    if ((string?)rev?["id"] is not { Length: > 0 } revId) continue;
+                    var md5 = (string?)rev!["md5Checksum"] is { Length: > 0 } checksum ? checksum : null;
+                    var size = long.TryParse((string?)rev["size"], out var parsedSize) ? parsedSize : 0;
+                    var modified = DateTime.TryParse((string?)rev["modifiedTime"], System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var parsedTime)
+                        ? parsedTime : DateTime.MinValue;
+                    revisions.Add(new DriveRevision(revId, md5, size, modified));
+                }
+            }
+            page = (string?)json["nextPageToken"];
+            if (string.IsNullOrEmpty(page)) break;
+        }
+        return revisions;
+    }
+
+    /// <summary>Downloads a specific revision's media stream into <paramref name="destination"/>.</summary>
+    public Task DownloadRevisionAsync(string fileId, string revisionId, Stream destination, CancellationToken token) =>
+        InOperationAsync(async ct => { await DownloadRevisionCoreAsync(fileId, revisionId, destination, ct).ConfigureAwait(false); return true; }, token);
+
+    private async Task DownloadRevisionCoreAsync(string fileId, string revisionId, Stream destination, CancellationToken token)
+    {
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get,
+            $"{Base}/files/{Uri.EscapeDataString(fileId)}/revisions/{Uri.EscapeDataString(revisionId)}?alt=media&supportsAllDrives=true"), token).ConfigureAwait(false);
+        await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var buffer = new byte[64 * 1024];
+        int read;
+        while ((read = await ReadStreamIdleAsync(stream, buffer, idle, token).ConfigureAwait(false)) > 0)
+            await destination.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
     }
 
     /// <summary>

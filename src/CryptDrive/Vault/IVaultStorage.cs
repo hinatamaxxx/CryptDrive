@@ -227,10 +227,10 @@ public interface IVaultStorage : IDisposable
     Task<StorageEntry?> FindAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(Find(path));
 
     async Task<bool> FileExistsAsync(string path, CancellationToken cancellationToken = default) =>
-        await FindAsync(path, cancellationToken) is { IsDirectory: false };
+        await FindAsync(path, cancellationToken).ConfigureAwait(false) is { IsDirectory: false };
 
     async Task<bool> DirectoryExistsAsync(string path, CancellationToken cancellationToken = default) =>
-        await FindAsync(path, cancellationToken) is { IsDirectory: true };
+        await FindAsync(path, cancellationToken).ConfigureAwait(false) is { IsDirectory: true };
 
     Task<IReadOnlyList<StorageEntry>> ListAsync(string directory, CancellationToken cancellationToken = default) => Task.FromResult(List(directory));
 
@@ -282,8 +282,8 @@ public interface IVaultStorage : IDisposable
     /// </summary>
     async Task CopyFileAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken = default)
     {
-        if (await FileExistsAsync(destinationPath, cancellationToken)) throw new IOException(Loc.F("「{0}」はすでにあります。", VaultStorage.Name(destinationPath)));
-        await WriteAllBytesAsync(destinationPath, await ReadAllBytesAsync(sourcePath, cancellationToken), cancellationToken);
+        if (await FileExistsAsync(destinationPath, cancellationToken).ConfigureAwait(false)) throw new IOException(Loc.F("「{0}」はすでにあります。", VaultStorage.Name(destinationPath)));
+        await WriteAllBytesAsync(destinationPath, await ReadAllBytesAsync(sourcePath, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -313,7 +313,7 @@ public interface IVaultStorage : IDisposable
     {
         var listed = new System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<StorageEntry>>(StringComparer.Ordinal);
         await Parallel.ForEachAsync(directories.Distinct(StringComparer.Ordinal), new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = cancellationToken },
-            async (directory, token) => listed[directory] = await ListAsync(directory, token));
+            async (directory, token) => listed[directory] = await ListAsync(directory, token).ConfigureAwait(false)).ConfigureAwait(false);
         return listed;
     }
 }
@@ -638,6 +638,9 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
 
     public byte[] ReadAllBytes(string path) => File.ReadAllBytes(Full(path));
 
+    private static bool IsUnreadableVersion(string? version) =>
+        version is null || version == "?" || version.EndsWith(":?", StringComparison.Ordinal);
+
     /// <summary>
     /// One handle for the whole reading (FileShare.Read: no one writes to, replaces or deletes the file meanwhile). Its
     /// revision is a number of this opening alone: nothing read through another opening is ever taken for it.
@@ -645,13 +648,28 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
     public Task<IStorageReadSession> OpenReadSessionAsync(string path, string? expectedVersion, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var full = Full(path);
+        try
+        {
+            using var probe = CryptDrive.Windows.FileHandles.Open(full, CryptDrive.Windows.FileHandles.ReadAttributes, FileShare.ReadWrite | FileShare.Delete);
+            if (CryptDrive.Windows.FileHandles.IsForeignReparse(CryptDrive.Windows.FileHandles.AttributeTag(probe).ReparseTag))
+                throw new IOException(Loc.F("「{0}」はシンボリックリンクなどのため、同期していません。", path));
+        }
+        catch (DirectoryNotFoundException) { throw new FileNotFoundException(Loc.T("保管庫にファイルがありません。"), path); }
         Microsoft.Win32.SafeHandles.SafeFileHandle handle;
-        try { handle = File.OpenHandle(Full(path), FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.Asynchronous); }
+        try { handle = File.OpenHandle(full, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.Asynchronous); }
         catch (DirectoryNotFoundException) { throw new FileNotFoundException(Loc.T("保管庫にファイルがありません。"), path); }
         try
         {
+            if (CryptDrive.Windows.FileHandles.IsForeignReparse(CryptDrive.Windows.FileHandles.AttributeTag(handle).ReparseTag))
+                throw new IOException(Loc.F("「{0}」はシンボリックリンクなどのため、同期していません。", path));
             // (the version chosen, compared on the very handle the reading is made through: its id, length, time and bytes)
-            if (expectedVersion is not null && VersionOn(handle).Version != expectedVersion) throw new StorageFileChangedException(path);
+            if (expectedVersion is not null)
+            {
+                var (_, version, content) = VersionOn(handle);
+                if (content is null || IsUnreadableVersion(expectedVersion) || IsUnreadableVersion(version) || version != expectedVersion)
+                    throw new StorageFileChangedException(path);
+            }
             var id = CryptDrive.Windows.FileHandles.TryIdentity(handle)?.ToString() ?? "noid";
             var session = new LocalReadSession(path, handle, id, $"local:{id}:{Guid.NewGuid():N}", RandomAccess.GetLength(handle));
             return Task.FromResult<IStorageReadSession>(session);
@@ -776,9 +794,13 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
     /// </summary>
     private static bool Matches(Microsoft.Win32.SafeHandles.SafeFileHandle handle, StorageTarget expected)
     {
-        var (identity, version, _) = VersionOn(handle);
+        if (CryptDrive.Windows.FileHandles.IsForeignReparse(CryptDrive.Windows.FileHandles.AttributeTag(handle).ReparseTag))
+            return false;
+        var (identity, version, content) = VersionOn(handle);
         if (expected.ObjectId is not null && expected.ObjectId != identity) return false;
-        return expected.Version is null || expected.Version == version;
+        if (expected.Version is null) return true;
+        if (content is null || IsUnreadableVersion(expected.Version) || IsUnreadableVersion(version)) return false;
+        return expected.Version == version;
     }
 
     public async Task<MutationResult> MutateAsync(StorageTarget expected, StorageMutation change, CancellationToken cancellationToken)
@@ -797,6 +819,10 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return new MutationResult(MutationOutcome.Conflict, Detail: "gone"); }
         using (handle)
         {
+            if (CryptDrive.Windows.FileHandles.IsForeignReparse(CryptDrive.Windows.FileHandles.AttributeTag(handle).ReparseTag))
+                return new MutationResult(MutationOutcome.Conflict, Detail: "reparse");
+            if (directory && expected.Version is not null)
+                return new MutationResult(MutationOutcome.Conflict, Detail: "directory");
             if (!directory && !Matches(handle, expected) || directory && expected.ObjectId is { } id && id != CryptDrive.Windows.FileHandles.TryIdentity(handle)?.ToString())
                 return new MutationResult(MutationOutcome.Conflict, Detail: "changed");
             if (change is StorageMutation.Delete && !directory)

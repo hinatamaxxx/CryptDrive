@@ -522,7 +522,10 @@ public sealed class NativeVaultBackend : IVaultBackend
     public Task<string?> DirectoryObjectIdAsync(string vaultPath, CancellationToken cancellationToken = default) =>
         vault.DirectoryIdAsync(vaultPath, cancellationToken);
 
-    public async Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken cancellationToken = default)
+    public Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken cancellationToken = default) =>
+        DeleteVersionAsync(vaultPath, expectedVersion, expectedObjectId: null, cancellationToken);
+
+    public async Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, string? expectedObjectId, CancellationToken cancellationToken = default)
     {
         await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -533,8 +536,14 @@ public sealed class NativeVaultBackend : IVaultBackend
             {
                 existed = true;
                 vaultPath = existing.Path;
-                // The storage compares the version with the object it finds at the path itself (never an id remembered).
-                try { await vault.DeleteAsync(vaultPath, expectedVersion, cancellationToken).ConfigureAwait(false); }
+                if (!string.IsNullOrEmpty(expectedObjectId) && !string.Equals(existing.ObjectId, expectedObjectId, StringComparison.Ordinal))
+                {
+                    var normalizedMismatch = NativeVault.Normalize(vaultPath);
+                    lock (_indexSync) InvalidateListedDirectory(Parent(normalizedMismatch));
+                    return false;
+                }
+                // The storage compares the version (and object id when given) with the object it finds at the path itself.
+                try { await vault.DeleteAsync(vaultPath, expectedVersion, expectedObjectId, cancellationToken).ConfigureAwait(false); }
                 catch (StorageConflictException) { return false; }
             }
             vaultPath = NativeVault.Normalize(vaultPath);
@@ -574,8 +583,10 @@ public sealed class NativeVaultBackend : IVaultBackend
             NativeVault.Entry? existing;
             if (expectedVersion is null && !isCaseOnlyRequest && expectedSourceVersion is null)
             {
-                existing = await vault.FindAsync(candidateOld, cancellationToken).ConfigureAwait(false)
-                    ?? await FindExistingAsync(oldPath, cancellationToken).ConfigureAwait(false);
+                var cached = await vault.FindAsync(candidateOld, cancellationToken).ConfigureAwait(false);
+                existing = cached is not null && (string.IsNullOrEmpty(expectedSourceObjectId) || string.Equals(cached.ObjectId, expectedSourceObjectId, StringComparison.Ordinal))
+                    ? cached
+                    : await FindExistingAsync(oldPath, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -612,8 +623,8 @@ public sealed class NativeVaultBackend : IVaultBackend
             }
             else
             {
-                if ((expectedSourceObjectId is { Length: > 0 } && existing.ObjectId is { Length: > 0 } && !string.Equals(existing.ObjectId, expectedSourceObjectId, StringComparison.Ordinal))
-                    || (expectedSourceVersion is { Length: > 0 } && existing.Version is { Length: > 0 } && !string.Equals(existing.Version, expectedSourceVersion, StringComparison.Ordinal)))
+                if ((expectedSourceObjectId is { Length: > 0 } && !string.Equals(existing.ObjectId, expectedSourceObjectId, StringComparison.Ordinal))
+                    || (expectedSourceVersion is { Length: > 0 } && !string.Equals(existing.Version, expectedSourceVersion, StringComparison.Ordinal)))
                 {
                     var normalizedMismatch = NativeVault.Normalize(existing.Path);
                     lock (_indexSync)

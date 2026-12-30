@@ -302,6 +302,7 @@ public sealed class DriveVaultStorage : IVaultStorage
     private const int MaxCheckedAtEntries = 20_000;
     private const int MaxOpenedEntries = 4_096;
     private const int MaxDirEpochEntries = 4_096;
+    private const int MaxForgottenEntries = 4_096;
     private const int MaxListedStampEntries = 16_384;
     private const int MaxListEpochRetries = 3;
     private const long TrashConsistencyMs = 60_000;
@@ -457,7 +458,24 @@ public sealed class DriveVaultStorage : IVaultStorage
     {
         lock (_cacheGate)
         {
+            var conflictPrimary = _conflictOf.GetValueOrDefault(path);
+            var rivalPaths = _rivals.GetValueOrDefault(path)?.ToArray();
             DropLocked(path, bumpSelfAndBelow: true, bumpParent: true);
+            if (rivalPaths is { Length: > 0 })
+            {
+                foreach (var rivalPath in rivalPaths)
+                    DropLocked(rivalPath, bumpSelfAndBelow: true, bumpParent: false);
+            }
+            if (conflictPrimary is not null)
+            {
+                if (_rivals.TryGetValue(conflictPrimary, out var list))
+                {
+                    var remaining = list.Where(r => !string.Equals(r, path, StringComparison.Ordinal)).ToList();
+                    if (remaining.Count == 0) _rivals.TryRemove(conflictPrimary, out _);
+                    else _rivals[conflictPrimary] = remaining;
+                }
+                MarkForgottenLocked(conflictPrimary);
+            }
             MarkForgottenLocked(path);
             if (path.Length > 0) _listed.TryRemove(VaultStorage.Parent(path), out _);
             for (var ancestor = VaultStorage.Parent(path); ancestor.Length > 0; ancestor = VaultStorage.Parent(ancestor))
@@ -473,6 +491,26 @@ public sealed class DriveVaultStorage : IVaultStorage
 
     private void MarkForgottenLocked(string path)
     {
+        if (_forgotten.Count >= MaxForgottenEntries && !_forgotten.ContainsKey(path))
+        {
+            foreach (var stale in _forgotten.Keys.Where(k => !_items.ContainsKey(k)).ToArray())
+                _forgotten.TryRemove(stale, out _);
+            if (_forgotten.Count >= MaxForgottenEntries)
+            {
+                var evictCount = _forgotten.Count - (MaxForgottenEntries / 2);
+                foreach (var pair in _forgotten.OrderBy(p => p.Value).Take(evictCount).ToArray())
+                {
+                    _forgotten.TryRemove(pair.Key, out _);
+                    if (_items.TryRemove(pair.Key, out var oldItem))
+                    {
+                        _itemEpoch.Remove(pair.Key);
+                        if (oldItem is not null) _paths.TryRemove(new KeyValuePair<string, string>(oldItem.Id, pair.Key));
+                    }
+                    if (pair.Key.Length > 0) _listed.TryRemove(VaultStorage.Parent(pair.Key), out _);
+                }
+                TouchGlobalEpochLocked();
+            }
+        }
         _forgotten[path] = Interlocked.Increment(ref _stamp);
         _opened.TryRemove(path, out _);
     }
@@ -563,9 +601,32 @@ public sealed class DriveVaultStorage : IVaultStorage
                 TouchParentOf(key);
             }
         foreach (var key in _rivals.Keys.Where(gone).ToArray())
-            if (_rivals.TryRemove(key, out _)) TouchParentOf(key);
+            if (_rivals.TryRemove(key, out var removedRivals))
+            {
+                TouchParentOf(key);
+                foreach (var rivalPath in removedRivals)
+                {
+                    if (gone(rivalPath)) continue;
+                    _conflictOf.TryRemove(rivalPath, out _);
+                    if (_items.TryRemove(rivalPath, out var rivalItem))
+                    {
+                        _itemEpoch.Remove(rivalPath);
+                        if (rivalItem is not null) _paths.TryRemove(new KeyValuePair<string, string>(rivalItem.Id, rivalPath));
+                    }
+                    _opened.TryRemove(rivalPath, out _);
+                }
+            }
         foreach (var key in _conflictOf.Keys.Where(gone).ToArray())
-            if (_conflictOf.TryRemove(key, out _)) TouchParentOf(key);
+            if (_conflictOf.TryRemove(key, out var primaryPath))
+            {
+                TouchParentOf(key);
+                if (!gone(primaryPath) && _rivals.TryGetValue(primaryPath, out var primaryRivals))
+                {
+                    var remaining = primaryRivals.Where(r => !string.Equals(r, key, StringComparison.Ordinal)).ToList();
+                    if (remaining.Count == 0) _rivals.TryRemove(primaryPath, out _);
+                    else _rivals[primaryPath] = remaining;
+                }
+            }
         foreach (var key in _listed.Keys.Where(gone).ToArray())
             if (_listed.TryRemove(key, out _)) { TouchFolder(key); TouchParentOf(key); }
         foreach (var key in _made.Keys.Where(gone).ToArray())
@@ -1053,7 +1114,8 @@ public sealed class DriveVaultStorage : IVaultStorage
             : key.Length > directory.Length + 1 && key[directory.Length] == '/' && key.StartsWith(directory, StringComparison.Ordinal) && key.IndexOf('/', directory.Length + 1) < 0;
 
     private static List<(string Path, Named Named)> GroupChildren(string directory, IReadOnlyList<DriveItem> children) =>
-        children.GroupBy(child => child.Name, StringComparer.Ordinal)
+        children.Where(child => child.Name.Length > 0 && !child.Name.Contains('/'))
+            .GroupBy(child => child.Name, StringComparer.Ordinal)
             .Select(group => (Path: VaultStorage.Combine(directory, group.Key), Named: Resolve(group.ToList())))
             .Where(group => group.Named is not null).Select(group => (group.Path, Named: group.Named!)).ToList();
 
@@ -1510,6 +1572,7 @@ public sealed class DriveVaultStorage : IVaultStorage
         string? sentMd5 = null;
         var sentLength = 0L;
         var sentParent = asked.Item?.ParentId ?? asked.Parent.Id;
+        HashSet<string>? preUploadRevisionIds = null;
         DriveItem made;
         if (asked.Item is not { } existing)
         {
@@ -1537,7 +1600,22 @@ public sealed class DriveVaultStorage : IVaultStorage
                     sentMd5 = hashing.Md5;
                     sentLength = hashing.BytesWritten;
                 }, cancellationToken, existingFileId: existing.Id, verifyBeforeRetry: VerifyExisting,
-                    beforeFinalChunk: async () => VerifyExisting(await NowAsync(existing, cancellationToken).ConfigureAwait(false)))).ConfigureAwait(false));
+                    beforeFinalChunk: async () =>
+                    {
+                        if (expected?.Version is not null && preUploadRevisionIds is null)
+                        {
+                            try
+                            {
+                                var preRevs = await api.ListRevisionsAsync(existing.Id, cancellationToken).ConfigureAwait(false);
+                                preUploadRevisionIds = preRevs.Select(r => r.Id).Where(id => !string.IsNullOrEmpty(id)).ToHashSet(StringComparer.Ordinal);
+                            }
+                            catch (Exception ex) when (ex is IOException or HttpRequestException)
+                            {
+                                preUploadRevisionIds = null;
+                            }
+                        }
+                        VerifyExisting(await NowAsync(existing, cancellationToken).ConfigureAwait(false));
+                    })).ConfigureAwait(false));
             }
             catch (StorageConflictException) when (expected is not null)
             {
@@ -1554,6 +1632,10 @@ public sealed class DriveVaultStorage : IVaultStorage
         var expectedLength = length >= 0 ? length : sentLength;
         var unconfirmed = made.Size != expectedLength || sentMd5 is null || made.Md5Checksum is not { } madeMd5 ||
                           !string.Equals(madeMd5, sentMd5, StringComparison.OrdinalIgnoreCase) || made.ParentId != sentParent;
+        if (!unconfirmed && expected?.Version is not null && asked.Item is { } overwritten && preUploadRevisionIds is not null && made.Md5Checksum is { Length: > 0 } confirmedMd5)
+        {
+            await TryRescueConcurrentOverwriteAsync(path, sentParent, overwritten.Name, made, preUploadRevisionIds, confirmedMd5).ConfigureAwait(false);
+        }
         if (!unconfirmed && parentCommitted && asked.Item is not null)
         {
             foreach (var copy in asked.Copies)
@@ -1562,8 +1644,15 @@ public sealed class DriveVaultStorage : IVaultStorage
                 try
                 {
                     if (await NowAsync(copy, CancellationToken.None).ConfigureAwait(false) is not { Trashed: false } live || !StillAsLooked(live, copy)) continue;
-                    var trashedVersion = await api.TrashAsync(copy.Id, CancellationToken.None).ConfigureAwait(false);
-                    MarkTrashed(copy.Id, trashedVersion);
+                    long? retryCopyVersion = null;
+                    var trashedVersion = await api.TrashAsync(copy.Id, CancellationToken.None, async ct =>
+                    {
+                        var recheck = await api.GetIncludingTrashAsync(copy.Id, ct).ConfigureAwait(false);
+                        if (recheck is null || recheck.Trashed) { retryCopyVersion = recheck?.Version; return false; }
+                        if (!StillAsLooked(recheck, copy)) throw new StorageConflictException(path, "changed");
+                        return true;
+                    }).ConfigureAwait(false);
+                    MarkTrashed(copy.Id, trashedVersion ?? retryCopyVersion);
                 }
                 catch (Exception error) when (error is IOException or HttpRequestException || Cancellation.IsTimeout(error, CancellationToken.None))
                 {
@@ -1573,6 +1662,107 @@ public sealed class DriveVaultStorage : IVaultStorage
         }
         if (unconfirmed) Console.Error.WriteLine("An uploaded file's content could not be confirmed as the bytes sent (no receipt is made on it).");
         return new MutationResult(MutationOutcome.Applied, ToEntry(path, made)) { ContentUnconfirmed = unconfirmed };
+    }
+
+    /// <summary>
+    /// Detects concurrent mid-upload overwrites by other devices via exact revision-ID set subtraction
+    /// <c>R_post \ (R_pre U {r_own})</c> on Google Drive's <c>revisions.list</c>. Because Drive sorts
+    /// <c>revisions.list</c> by client-supplied <c>modifiedTime</c> ascending rather than server commit order,
+    /// index/timestamp heuristics fail whenever any device uploads an older <c>modifiedTime</c>; set subtraction
+    /// is completely order-independent and guarantees zero false positives on sequential saves.
+    /// </summary>
+    private async Task TryRescueConcurrentOverwriteAsync(string path, string parentId, string fileName, DriveItem made, IReadOnlySet<string> preUploadRevisionIds, string newMd5)
+    {
+        try
+        {
+            var revisions = await api.ListRevisionsAsync(made.Id, CancellationToken.None).ConfigureAwait(false);
+            if (revisions.Count < 2) return;
+
+            string? ownRevisionId = null;
+            if (made.HeadRevisionId is { Length: > 0 } headId
+                && revisions.Any(r => string.Equals(r.Id, headId, StringComparison.Ordinal)))
+            {
+                ownRevisionId = headId;
+            }
+            else
+            {
+                for (var i = revisions.Count - 1; i >= 0; i--)
+                {
+                    var rev = revisions[i];
+                    if (!preUploadRevisionIds.Contains(rev.Id)
+                        && string.Equals(rev.Md5Checksum, newMd5, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ownRevisionId = rev.Id;
+                        break;
+                    }
+                }
+            }
+
+            var rivals = new List<DriveRevision>();
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+            var seenMd5s = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rev in revisions)
+            {
+                if (preUploadRevisionIds.Contains(rev.Id)) continue;
+                if (ownRevisionId is not null && string.Equals(rev.Id, ownRevisionId, StringComparison.Ordinal)) continue;
+                if (rev.Md5Checksum is not { Length: > 0 } md5) continue;
+                if (string.Equals(md5, newMd5, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!seenIds.Add(rev.Id) || !seenMd5s.Add(md5)) continue;
+                rivals.Add(rev);
+            }
+            if (rivals.Count == 0) return;
+
+            foreach (var rival in rivals)
+            {
+                var rescuedModified = rival.ModifiedUtc != DateTime.MinValue && rival.ModifiedUtc < made.ModifiedUtc
+                    ? rival.ModifiedUtc
+                    : made.ModifiedUtc.AddSeconds(-1);
+                if (rival.Size <= 4 * 1024 * 1024)
+                {
+                    using var buffer = new MemoryStream(rival.Size > 0 ? (int)rival.Size : 0);
+                    await api.DownloadRevisionAsync(made.Id, rival.Id, buffer, CancellationToken.None).ConfigureAwait(false);
+                    var len = buffer.Length;
+                    await api.UploadAsync(parentId, fileName, len, rescuedModified, async output =>
+                    {
+                        buffer.Position = 0;
+                        await buffer.CopyToAsync(output, CancellationToken.None).ConfigureAwait(false);
+                    }, CancellationToken.None).ConfigureAwait(false);
+                }
+                else
+                {
+                    var tempFile = Path.Combine(Path.GetTempPath(), $"cryptdrive-rev-{Guid.NewGuid():N}.tmp");
+                    try
+                    {
+                        long len;
+                        await using (var fs = new FileStream(tempFile, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
+                        {
+                            await api.DownloadRevisionAsync(made.Id, rival.Id, fs, CancellationToken.None).ConfigureAwait(false);
+                            len = fs.Length;
+                        }
+                        await api.UploadAsync(parentId, fileName, len, rescuedModified, async output =>
+                        {
+                            await using var input = new FileStream(tempFile, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
+                            await input.CopyToAsync(output, CancellationToken.None).ConfigureAwait(false);
+                        }, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        try { if (File.Exists(tempFile)) File.Delete(tempFile); }
+                        catch (Exception cleanupError) when (cleanupError is IOException or UnauthorizedAccessException) { }
+                    }
+                }
+            }
+            Forget(path);
+            Console.Error.WriteLine("Detected a concurrent overwrite on Drive and preserved the previous revision as a conflict copy.");
+        }
+        catch (DriveApiException error) when (error.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+        {
+            // Drive omitted or refused revision history (e.g. shared viewer/editor restrictions): keep the completed upload.
+        }
+        catch (Exception error) when (error is IOException or HttpRequestException || Cancellation.IsTimeout(error, CancellationToken.None))
+        {
+            Console.Error.WriteLine($"Could not inspect Drive revisions after overwrite: {CryptDrive.Windows.AppLog.Describe(error)}");
+        }
     }
 
     /// <summary>A stream that passes what is written on and keeps the MD5 of it (Drive's checksum of a file, compared with the bytes sent).</summary>
@@ -1741,17 +1931,28 @@ public sealed class DriveVaultStorage : IVaultStorage
         Forget(path);
         var item = await CurrentAsync(path, cancellationToken).ConfigureAwait(false);
         if (item is not { IsFolder: true }) return false;
-        if (_rivals.TryGetValue(path, out var rivals) && rivals.Count > 0) return false;
-        if (await HasLiveChildAsync(item.Id, allowedFile, cancellationToken).ConfigureAwait(false)) return false;
-        if (_copies.TryGetValue(path, out var copies))
+        DriveItem[] verifiedFolderCopies;
+        lock (_cacheGate)
         {
-            foreach (var copy in copies)
-            {
-                if (!copy.IsFolder || copy.Id == item.Id) continue;
-                if (await HasLiveChildAsync(copy.Id, allowedFile, cancellationToken).ConfigureAwait(false)) return false;
-            }
+            if (_rivals.TryGetValue(path, out var rivals) && rivals.Count > 0) return false;
+            verifiedFolderCopies = _items.TryGetValue(path, out var cached) && cached is { IsFolder: true } && cached.Id == item.Id
+                ? (_copies.GetValueOrDefault(path) ?? []).Where(c => c.IsFolder && c.Id != item.Id).ToArray()
+                : [];
         }
-        var result = await DeleteCoreAsync(path, new StorageTarget(path, item.Id, item.ParentId, item.Name, null), cancellationToken).ConfigureAwait(false);
+        if (await HasLiveChildAsync(item.Id, allowedFile, cancellationToken).ConfigureAwait(false)) return false;
+        var verifiedCopyIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var copy in verifiedFolderCopies)
+        {
+            if (await HasLiveChildAsync(copy.Id, allowedFile, cancellationToken).ConfigureAwait(false)) return false;
+            verifiedCopyIds.Add(copy.Id);
+        }
+        var result = await DeleteCoreAsync(
+            path,
+            new StorageTarget(path, item.Id, item.ParentId, item.Name, null),
+            cancellationToken,
+            verifiedEmptyFolderCopyIds: verifiedCopyIds,
+            recheckEmptyAllowedFile: allowedFile,
+            recheckEmptyAfterTrash: true).ConfigureAwait(false);
         return result.Outcome == MutationOutcome.Applied;
     }
 
@@ -1789,7 +1990,13 @@ public sealed class DriveVaultStorage : IVaultStorage
     /// <c>files.delete</c>). When <paramref name="expected"/> is given, verifies object id, parent folder, name, and
     /// version via <c>files.get</c> before trashing; any mismatch returns <see cref="MutationOutcome.Conflict"/>.
     /// </summary>
-    private async Task<MutationResult> DeleteCoreAsync(string path, StorageTarget? expected, CancellationToken cancellationToken)
+    private async Task<MutationResult> DeleteCoreAsync(
+        string path,
+        StorageTarget? expected,
+        CancellationToken cancellationToken,
+        IReadOnlySet<string>? verifiedEmptyFolderCopyIds = null,
+        string? recheckEmptyAllowedFile = null,
+        bool recheckEmptyAfterTrash = false)
     {
         var item = expected is null
             ? await CurrentAsync(path, cancellationToken).ConfigureAwait(false)
@@ -1816,9 +2023,52 @@ public sealed class DriveVaultStorage : IVaultStorage
             }
             item = now;
         }
-        var copies = _copies.GetValueOrDefault(path) ?? [];
-        var trashedVersion = await ChangeAsync([path], () => api.TrashAsync(item.Id, cancellationToken)).ConfigureAwait(false);
-        MarkTrashed(item.Id, trashedVersion);
+        DriveItem[] copies;
+        lock (_cacheGate)
+        {
+            copies = _items.TryGetValue(path, out var cached) && cached is not null && cached.Id == item.Id
+                ? (_copies.GetValueOrDefault(path) ?? [])
+                    .Where(c => c.Id != item.Id
+                        && (item.IsFolder
+                            ? c.IsFolder && (verifiedEmptyFolderCopyIds is null || verifiedEmptyFolderCopyIds.Contains(c.Id))
+                            : !c.IsFolder && SameContent(c, item)))
+                    .ToArray()
+                : [];
+        }
+        long? retryTrashedVersion = null;
+        long? trashedVersion;
+        try
+        {
+            trashedVersion = await ChangeAsync([path], () => api.TrashAsync(item.Id, cancellationToken, async ct =>
+            {
+                var current = await api.GetIncludingTrashAsync(item.Id, ct).ConfigureAwait(false);
+                if (current is null || current.Trashed)
+                {
+                    retryTrashedVersion = current?.Version;
+                    return false;
+                }
+                if (!StillAsLooked(current, item) || (expected is not null && !IsTarget(current, expected)))
+                    throw new StorageConflictException(path, "changed");
+                return true;
+            })).ConfigureAwait(false);
+        }
+        catch (StorageConflictException) when (expected is not null)
+        {
+            InvalidateMismatchedItem(path);
+            return new MutationResult(MutationOutcome.Conflict, Detail: "changed");
+        }
+        MarkTrashed(item.Id, trashedVersion ?? retryTrashedVersion);
+        if (recheckEmptyAfterTrash && item.IsFolder && await HasLiveChildAsync(item.Id, recheckEmptyAllowedFile, CancellationToken.None).ConfigureAwait(false))
+        {
+            try { await api.UntrashAsync(item.Id, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception error) when (error is IOException or HttpRequestException || Cancellation.IsTimeout(error, CancellationToken.None))
+            {
+                Console.Error.WriteLine($"Could not restore non-empty folder from Drive's trash: {CryptDrive.Windows.AppLog.Describe(error)}");
+            }
+            _trashedAt.TryRemove(item.Id, out _);
+            Forget(path);
+            return new MutationResult(MutationOutcome.Conflict, Detail: "not empty");
+        }
         foreach (var copy in copies)
         {
             if (copy.Id == item.Id) continue;
@@ -1826,8 +2076,21 @@ public sealed class DriveVaultStorage : IVaultStorage
             {
                 if (await NowAsync(copy, CancellationToken.None).ConfigureAwait(false) is { } current && StillAsLooked(current, copy))
                 {
-                    var copyTrashedVersion = await api.TrashAsync(copy.Id, CancellationToken.None).ConfigureAwait(false);
-                    MarkTrashed(copy.Id, copyTrashedVersion);
+                    long? retryCopyVersion = null;
+                    var copyTrashedVersion = await api.TrashAsync(copy.Id, CancellationToken.None, async ct =>
+                    {
+                        var recheck = await api.GetIncludingTrashAsync(copy.Id, ct).ConfigureAwait(false);
+                        if (recheck is null || recheck.Trashed) { retryCopyVersion = recheck?.Version; return false; }
+                        if (!StillAsLooked(recheck, copy)) throw new StorageConflictException(path, "changed");
+                        return true;
+                    }).ConfigureAwait(false);
+                    MarkTrashed(copy.Id, copyTrashedVersion ?? retryCopyVersion);
+                    if (recheckEmptyAfterTrash && copy.IsFolder && await HasLiveChildAsync(copy.Id, recheckEmptyAllowedFile, CancellationToken.None).ConfigureAwait(false))
+                    {
+                        try { await api.UntrashAsync(copy.Id, CancellationToken.None).ConfigureAwait(false); }
+                        catch (Exception restoreErr) when (restoreErr is IOException or HttpRequestException || Cancellation.IsTimeout(restoreErr, CancellationToken.None)) { }
+                        _trashedAt.TryRemove(copy.Id, out _);
+                    }
                 }
             }
             catch (Exception error) when (error is IOException or HttpRequestException || Cancellation.IsTimeout(error, CancellationToken.None))
@@ -1892,13 +2155,14 @@ public sealed class DriveVaultStorage : IVaultStorage
     private async Task<MutationResult> MoveCoreAsync(string oldPath, string newPath, StorageTarget? expected, CancellationToken cancellationToken)
     {
         bool canReuseRecentFileCheck = false;
-        if (expected is null)
+        if (expected is null || expected.Version is null)
         {
             lock (_cacheGate)
             {
                 canReuseRecentFileCheck = !_forgotten.ContainsKey(oldPath)
                     && _items.TryGetValue(oldPath, out var cachedItem)
                     && cachedItem is { IsFolder: false, Md5Checksum: not null }
+                    && (expected?.ObjectId is null || cachedItem.Id == expected.ObjectId)
                     && (!_copies.TryGetValue(oldPath, out var existingCopies) || existingCopies.Count == 0);
             }
         }
@@ -1915,7 +2179,11 @@ public sealed class DriveVaultStorage : IVaultStorage
             InvalidateMismatchedItem(oldPath);
             return new MutationResult(MutationOutcome.Conflict, Detail: "another item");
         }
-        var now = expected is null ? item : await NowAsync(item, cancellationToken).ConfigureAwait(false);
+        var now = expected is null
+            ? item
+            : (canReuseRecentFileCheck && _checkedAt.TryGetValue(item.Id, out var recentCheckAt) && Environment.TickCount64 - recentCheckAt < OpenedCountsFor)
+                ? item
+                : await NowAsync(item, cancellationToken).ConfigureAwait(false);
         if (now is null || now.Trashed || now.Name != item.Name ||
             item.ParentId is not null && now.ParentId != item.ParentId ||
             expected is not null && !IsTarget(now, expected))
@@ -1985,8 +2253,15 @@ public sealed class DriveVaultStorage : IVaultStorage
                 if (!copyParentStillLive) continue;
                 if (!copy.IsFolder)
                 {
-                    var trashedVersion = await api.TrashAsync(copy.Id, CancellationToken.None).ConfigureAwait(false);
-                    MarkTrashed(copy.Id, trashedVersion);
+                    long? retryCopyVersion = null;
+                    var trashedVersion = await api.TrashAsync(copy.Id, CancellationToken.None, async ct =>
+                    {
+                        var recheck = await api.GetIncludingTrashAsync(copy.Id, ct).ConfigureAwait(false);
+                        if (recheck is null || recheck.Trashed) { retryCopyVersion = recheck?.Version; return false; }
+                        if (!StillAsLooked(recheck, copy)) throw new StorageConflictException(oldPath, "changed");
+                        return true;
+                    }).ConfigureAwait(false);
+                    MarkTrashed(copy.Id, trashedVersion ?? retryCopyVersion);
                     trashedFileCopyIds.Add(copy.Id);
                     continue;
                 }
@@ -2216,15 +2491,38 @@ public sealed class DriveVaultStorage : IVaultStorage
         var next = await api.StartPageTokenAsync(cancellationToken).ConfigureAwait(false);
         lock (_cacheGate)
         {
-            foreach (var key in _items.Keys.ToArray()) MarkForgottenLocked(key);
-            foreach (var key in _listed.Keys.ToArray()) _listed.TryRemove(key, out _);
-            TouchGlobalEpochLocked();
+            // Keep _paths (itemId -> known path, including rootId -> "") so subsequent change feed events
+            // still map known Drive file/folder IDs to their folders while _items/_listed/_forgotten reset cleanly.
+            ClearCachesLocked(clearPaths: false);
         }
         _small.Clear();
         FoldersChanged?.Invoke(null);
         _pageToken = next;
         SavePageToken();
         return null;
+    }
+
+    private void ClearCachesLocked(bool clearPaths)
+    {
+        _items.Clear();
+        _copies.Clear();
+        _rivals.Clear();
+        _conflictOf.Clear();
+        if (clearPaths) _paths.Clear();
+        else _paths[rootId] = "";
+        _listed.Clear();
+        _forgotten.Clear();
+        _opened.Clear();
+        _made.Clear();
+        _itemEpoch.Clear();
+        TouchGlobalEpochLocked();
+    }
+
+    /// <summary>Drops all in-memory path/folder/forgotten caches (called on vault lock or feed restart).</summary>
+    internal void ClearCaches()
+    {
+        lock (_cacheGate) ClearCachesLocked(clearPaths: true);
+        _small.Clear();
     }
 
     /// <summary>Keeps where the feed was read up to; written under a temporary name and swapped in, so it is never half written.</summary>
@@ -2240,5 +2538,5 @@ public sealed class DriveVaultStorage : IVaultStorage
         catch (Exception error) when (!Cancellation.IsRequested(error, cancellationToken)) { return true; }
     }
 
-    public void Dispose() { }
+    public void Dispose() => ClearCaches();
 }

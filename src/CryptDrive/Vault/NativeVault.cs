@@ -125,10 +125,27 @@ public sealed partial class NativeVault : IDisposable
     /// </summary>
     public static bool IsSafeName(string name)
     {
-        if (name.Length == 0 || name is "." or ".." || name[^1] is '.' or ' ') return false;
+        if (name.Length is 0 or > 255 || name is "." or ".." || name[^1] is '.' or ' ') return false;
         foreach (var c in name)
             if (c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' || char.IsControl(c) || IsBidiControl(c)) return false;
         return !IsReservedDeviceName(name);
+    }
+
+    /// <summary>Truncates <paramref name="text"/> to at most <paramref name="maxLength"/> UTF-16 code units without splitting a surrogate pair.</summary>
+    internal static string TruncateUtf16(string text, int maxLength, bool trimTrailingDotOrSpace = false)
+    {
+        if (maxLength <= 0 || text.Length == 0) return "";
+        var len = Math.Min(text.Length, maxLength);
+        if (len > 0 && len < text.Length && char.IsHighSurrogate(text[len - 1]))
+            len--;
+        var result = len == text.Length ? text : text[..len];
+        if (trimTrailingDotOrSpace)
+        {
+            result = result.TrimEnd('.', ' ');
+            if (result.Length > 0 && char.IsHighSurrogate(result[^1]))
+                result = result[..^1];
+        }
+        return result;
     }
 
     /// <summary>The bidirectional controls that can disguise a name (embedding, override, isolate and mark characters).</summary>
@@ -464,19 +481,70 @@ public sealed partial class NativeVault : IDisposable
             entries = read;
         }
         var count = entries.Count;
+        var takenForRivals = entries.Select(entry => entry.Entry.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < count; i++)
         {
             var current = entries[i];
-            if (!current.Entry.IsDirectory) continue;
-            foreach (var (fresh, rivalNode) in await SplitRivalDirectoriesAsync(path, id, current.Entry.Name, current.NodePath, cancellationToken).ConfigureAwait(false))
+            if (current.Entry.IsDirectory)
             {
-                var rivalDirId = readDirectoryIds ? await ReadDirectoryIdAsync(In(rivalNode, "dir.c9r"), cancellationToken).ConfigureAwait(false) : null;
-                entries.Add(new ListedEntry(new Entry(fresh, VaultStorage.Combine(path, fresh), true, 0, current.Entry.ModifiedUtc), fresh, rivalNode, rivalDirId));
+                foreach (var (fresh, rivalNode) in await SplitRivalDirectoriesAsync(path, id, current.Entry.Name, current.NodePath, cancellationToken).ConfigureAwait(false))
+                {
+                    takenForRivals.Add(fresh);
+                    var rivalDirId = readDirectoryIds ? await ReadDirectoryIdAsync(In(rivalNode, "dir.c9r"), cancellationToken).ConfigureAwait(false) : null;
+                    entries.Add(new ListedEntry(new Entry(fresh, VaultStorage.Combine(path, fresh), true, 0, current.Entry.ModifiedUtc), fresh, rivalNode, rivalDirId));
+                }
+            }
+            else if (current.NodePath.EndsWith(".c9s", StringComparison.OrdinalIgnoreCase))
+            {
+                var contentRivals = _storage.Rivals(In(current.NodePath, "contents.c9r"));
+                if (contentRivals.Count > 0)
+                    entries.AddRange(await NameShortenedRivalFilesAsync(path, id, current.Entry.Name, current.NodePath, contentRivals, takenForRivals, cancellationToken).ConfigureAwait(false));
             }
         }
         if (listed.Any(item => item.ConflictOf is not null))
             entries.AddRange(await NameRivalFilesAsync(path, id, folder, listed.Where(item => item.ConflictOf is not null).ToList(), entries, cancellationToken).ConfigureAwait(false));
         return entries;
+    }
+
+    /// <summary>Surfaces rival <c>contents.c9r</c> copies inside a shortened <c>.c9s</c> folder under unique vault filenames.</summary>
+    private async Task<List<ListedEntry>> NameShortenedRivalFilesAsync(
+        string path, string id, string baseName, string nodePath, IReadOnlyList<StorageEntry> rivals, HashSet<string> taken, CancellationToken cancellationToken)
+    {
+        var named = new List<ListedEntry>();
+        foreach (var rival in rivals)
+        {
+            if (rival.IsDirectory) continue;
+            string? made = null;
+            try
+            {
+                var fresh = RivalName(baseName, taken.Contains);
+                var target = Node(id, fresh);
+                if (target.Shortened)
+                {
+                    made = target.NodePath;
+                    await _storage.CreateDirectoryAsync(target.NodePath, cancellationToken).ConfigureAwait(false);
+                    await _storage.WriteAllBytesAsync(In(target.NodePath, "name.c9s"), Encoding.UTF8.GetBytes(target.EncryptedName), cancellationToken).ConfigureAwait(false);
+                }
+                var targetContents = ContentsPath(target.NodePath);
+                await _storage.MoveAsync(In(nodePath, rival.Name), targetContents, cancellationToken).ConfigureAwait(false);
+                var moved = await _storage.FindAsync(targetContents, cancellationToken).ConfigureAwait(false) ?? rival;
+                taken.Add(fresh);
+                named.Add(new ListedEntry(
+                    new Entry(fresh, VaultStorage.Combine(path, fresh), false, CryptomatorFormat.ListedSize(moved.Size), moved.ModifiedUtc, moved.Version, moved.ObjectId, moved.Content),
+                    fresh,
+                    target.NodePath,
+                    null));
+                IndexChanged(VaultStorage.Combine(path, fresh));
+                Console.Error.WriteLine("Two files of one name were found in the vault: the second was given a name of its own.");
+            }
+            catch (Exception error) when (error is System.Security.Cryptography.CryptographicException or FormatException or ArgumentException) { }
+            catch (Exception error) when (error is IOException or HttpRequestException or UnauthorizedAccessException)
+            {
+                if (made is not null) await RemoveUnfinishedAsync(made).ConfigureAwait(false);
+                Console.Error.WriteLine($"A second file of one name could not be given a name of its own yet: {error.GetType().Name}");
+            }
+        }
+        return named;
     }
 
     /// <summary>
@@ -772,12 +840,16 @@ public sealed partial class NativeVault : IDisposable
         // (the folder the user saw is no longer the one at the path: nothing is written, contract A)
         binding.RequireParent(parent, parentId);
         var (node, encrypted, shortened) = Node(parentId, name);
+        if (shortened || binding.ExpectedVersion is not null || binding.ExpectedObjectId is not null)
+            ForgetNode(parentId, name);
         if (await FindLiveNodeAsync(parentId, name, cancellationToken).ConfigureAwait(false) is { } existing)
         {
             if (existing.IsDirectory) throw new IOException(Loc.F("同じ名前のフォルダー「{0}」があります。", name));
             if (createOnly) throw new StorageConflictException(path, "already exists");
             (node, encrypted, shortened) = existing.Node;
         }
+        if (shortened && await _storage.FileExistsAsync(In(node, "dir.c9r"), cancellationToken).ConfigureAwait(false))
+            throw new IOException(Loc.F("同じ名前のフォルダー「{0}」があります。", name));
         var contents = ContentsPath(node);
         // Whatever was kept of the file's old contents (its key, bytes fetched ahead) is of another revision from here on.
         ForgetVersions(contents);
@@ -1018,10 +1090,13 @@ public sealed partial class NativeVault : IDisposable
     /// object it changes, and anything else there now is a conflict (<see cref="StorageConflictException"/>), nothing
     /// deleted. Without a version (a folder, a caller that chose none) as <see cref="DeleteAsync(string, CancellationToken)"/>.
     /// </summary>
-    public async Task DeleteAsync(string path, string? expectedVersion, CancellationToken cancellationToken)
+    public async Task DeleteAsync(string path, string? expectedVersion, CancellationToken cancellationToken) =>
+        await DeleteAsync(path, expectedVersion, expectedObjectId: null, cancellationToken).ConfigureAwait(false);
+
+    public async Task DeleteAsync(string path, string? expectedVersion, string? expectedObjectId, CancellationToken cancellationToken)
     {
         if (expectedVersion is null) { await DeleteAsync(path, cancellationToken).ConfigureAwait(false); return; }
-        await DeleteVersionedAsync(path, expectedVersion, expectedObjectId: null, cancellationToken).ConfigureAwait(false);
+        await DeleteVersionedAsync(path, expectedVersion, expectedObjectId, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task DeleteVersionedAsync(string path, string expectedVersion, string? expectedObjectId, CancellationToken cancellationToken)
@@ -1523,13 +1598,53 @@ public sealed partial class NativeVault : IDisposable
         }
         else
         {
-            if (!await AreAncestorsIntactAsync(parentLinks, cancellationToken).ConfigureAwait(false))
-                throw new StorageConflictException(path, "ancestor moved");
-            cancellationToken.ThrowIfCancellationRequested();
-            await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
-            ForgetRawName(parentId, name, node);
+            await DeleteUnversionedRegularFileAsync(node, parentId, name, path, live.Payload, parentLinks, cancellationToken).ConfigureAwait(false);
         }
         return true;
+    }
+
+    private async Task DeleteUnversionedRegularFileAsync(
+        string node,
+        string parentId,
+        string name,
+        string logicalPath,
+        StorageEntry? found,
+        IReadOnlyList<AncestorLink>? ancestors,
+        CancellationToken cancellationToken)
+    {
+        if (!await AreAncestorsIntactAsync(ancestors, cancellationToken).ConfigureAwait(false))
+            throw new StorageConflictException(logicalPath, "ancestor moved");
+        ForgetVersions(node);
+        cancellationToken.ThrowIfCancellationRequested();
+        var live = found ?? await _storage.FindAsync(node, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), logicalPath);
+        if (live.IsDirectory) throw new IOException(Loc.F("「{0}」はフォルダーです。", name));
+        if (live.Version is { } version)
+        {
+            var mutated = await _storage.MutateAsync(
+                new StorageTarget(node, live.ObjectId, live.ParentId, VaultStorage.Name(node), version),
+                new StorageMutation.Delete(),
+                cancellationToken).ConfigureAwait(false);
+            if (mutated.Outcome != MutationOutcome.Unsupported)
+            {
+                if (mutated.Outcome == MutationOutcome.Conflict && mutated.Detail == "gone")
+                {
+                    _storage.Forget(node);
+                    if (await _storage.FindAsync(node, cancellationToken).ConfigureAwait(false) is null)
+                        throw new FileNotFoundException(Loc.T("保管庫にありません。"), logicalPath);
+                }
+                mutated.Required(logicalPath);
+                ForgetRawName(parentId, name, node);
+                return;
+            }
+        }
+        else if (_storage is DriveVaultStorage or LocalVaultStorage)
+        {
+            throw new StorageConflictException(logicalPath, "unversioned file");
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        await _storage.DeleteAsync(node, CancellationToken.None).ConfigureAwait(false);
+        ForgetRawName(parentId, name, node);
     }
 
     private async Task DeleteDirectoryNodeRecursiveAsync(
@@ -1706,11 +1821,10 @@ public sealed partial class NativeVault : IDisposable
         {
             if (!isDirectory
                 && binding.ExpectedObjectId is { Length: > 0 } expectedObjId
-                && found.ObjectId is { Length: > 0 }
                 && !string.Equals(found.ObjectId, expectedObjId, StringComparison.Ordinal))
                 throw new StorageConflictException(oldPath, "another item");
             // One name entry, renamed or moved in one step (bound to the version chosen and to its replacing, when given).
-            var moved = await MoveStoredAsync(source.NodePath, target.NodePath, isDirectory ? binding with { ExpectedVersion = null } : binding, found, oldPath, returnEntry, cancellationToken).ConfigureAwait(false);
+            var moved = await MoveStoredAsync(source.NodePath, target.NodePath, isDirectory ? binding with { ExpectedVersion = null, ExpectedObjectId = null } : binding, found, oldPath, returnEntry, cancellationToken).ConfigureAwait(false);
             ForgetRawName(oldParentId, oldName, source.NodePath);
             return moved;
         }
@@ -1731,12 +1845,11 @@ public sealed partial class NativeVault : IDisposable
                 : found;
             if (!isDirectory
                 && binding.ExpectedObjectId is { Length: > 0 } expectedShortenedObjId
-                && moving.ObjectId is { Length: > 0 }
                 && !string.Equals(moving.ObjectId, expectedShortenedObjId, StringComparison.Ordinal))
                 throw new StorageConflictException(oldPath, "another item");
             if (targetIsFolder) await _storage.CreateDirectoryAsync(target.NodePath, cancellationToken).ConfigureAwait(false);
             if (target.Shortened) await _storage.WriteAllBytesAsync(In(target.NodePath, "name.c9s"), Encoding.UTF8.GetBytes(target.EncryptedName), cancellationToken).ConfigureAwait(false);
-            movedEntry = await MoveStoredAsync(payload, targetPayload, isDirectory ? binding with { ExpectedVersion = null } : binding, moving, oldPath, returnEntry, cancellationToken).ConfigureAwait(false);
+            movedEntry = await MoveStoredAsync(payload, targetPayload, isDirectory ? binding with { ExpectedVersion = null, ExpectedObjectId = null } : binding, moving, oldPath, returnEntry, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -1757,15 +1870,24 @@ public sealed partial class NativeVault : IDisposable
     /// </summary>
     private async Task<StorageEntry?> MoveStoredAsync(string from, string to, ChangeBinding binding, StorageEntry found, string path, bool returnEntry, CancellationToken cancellationToken)
     {
-        if (binding.ExpectedVersion is null)
+        if (binding.ExpectedVersion is null && string.IsNullOrEmpty(binding.ExpectedObjectId))
         {
             await _storage.MoveAsync(from, to, cancellationToken).ConfigureAwait(false);
             if (!returnEntry) return null;
             try { return await _storage.FindAsync(to, cancellationToken).ConfigureAwait(false); }
             catch (Exception ex) when (ex is IOException or HttpRequestException) { return null; }
         }
-        var result = (await _storage.MutateAsync(new StorageTarget(from, found.ObjectId, found.ParentId, VaultStorage.Name(from), binding.ExpectedVersion),
-            new StorageMutation.Move(to), cancellationToken).ConfigureAwait(false)).Required(path);
+        var targetObjectId = !string.IsNullOrEmpty(binding.ExpectedObjectId) ? binding.ExpectedObjectId : found.ObjectId;
+        var mutated = await _storage.MutateAsync(new StorageTarget(from, targetObjectId, found.ParentId, VaultStorage.Name(from), binding.ExpectedVersion),
+            new StorageMutation.Move(to), cancellationToken).ConfigureAwait(false);
+        if (mutated.Outcome == MutationOutcome.Unsupported && binding.ExpectedVersion is null)
+        {
+            await _storage.MoveAsync(from, to, cancellationToken).ConfigureAwait(false);
+            if (!returnEntry) return null;
+            try { return await _storage.FindAsync(to, cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is IOException or HttpRequestException) { return null; }
+        }
+        var result = mutated.Required(path);
         if (!returnEntry || result.Entry is not null) return result.Entry;
         try { return await _storage.FindAsync(to, cancellationToken).ConfigureAwait(false); }
         catch (Exception ex) when (ex is IOException or HttpRequestException) { return null; }
@@ -1776,8 +1898,23 @@ public sealed partial class NativeVault : IDisposable
     /// <summary>Temporary aside name used during 3-step zero-WAL <see cref="ReplaceAsync"/>.</summary>
     internal static string MakeAsideName(string name, DateTime utcNow)
     {
-        var aside = $"{name}{AsideMark}{utcNow:yyyyMMdd'T'HHmmss'Z'}-{Guid.NewGuid().ToString("N")[..8]}";
-        return aside.Length <= 255 ? aside : $"{AsideMark}{Guid.NewGuid():N}";
+        var suffix = $"{AsideMark}{utcNow:yyyyMMdd'T'HHmmss'Z'}-{Guid.NewGuid().ToString("N")[..8]}";
+        var maxPrefix = 255 - suffix.Length;
+        if (name.Length <= maxPrefix) return name + suffix;
+        var (stem, extension) = (Path.GetFileNameWithoutExtension(name), Path.GetExtension(name));
+        if (stem.Length == 0) (stem, extension) = (name, "");
+        string prefix;
+        if (extension.Length > 0 && extension.Length < maxPrefix)
+        {
+            var clippedStem = TruncateUtf16(stem, maxPrefix - extension.Length);
+            prefix = clippedStem.Length > 0 ? clippedStem + extension : TruncateUtf16(name, maxPrefix);
+        }
+        else
+        {
+            prefix = TruncateUtf16(name, maxPrefix);
+        }
+        if (prefix.Length == 0) prefix = "_";
+        return prefix + suffix;
     }
 
     /// <summary>
@@ -1803,6 +1940,17 @@ public sealed partial class NativeVault : IDisposable
         source = Normalize(source);
         destination = Normalize(destination);
         var toSetAside = Normalize(existingPath ?? destination);
+        if (string.Equals(source, toSetAside, StringComparison.Ordinal))
+        {
+            if (string.Equals(source, destination, StringComparison.Ordinal)) return;
+            if (move)
+            {
+                var directBinding = new ChangeBinding(targetParentId, expectedSourceVersion ?? expectedVersion, FilesOnly: filesOnly, ExpectedObjectId: expectedSourceObjectId);
+                _ = await MoveReturningEntryAsync(source, destination, directBinding, returnEntry: false, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            throw new IOException(Loc.F("「{0}」はすでにあります。", Split(destination).Name));
+        }
         var (asideParent, existingName) = Split(toSetAside);
         var aside = VaultStorage.Combine(asideParent, MakeAsideName(existingName, DateTime.UtcNow));
 
@@ -1891,6 +2039,8 @@ public sealed partial class NativeVault : IDisposable
             ? await ProbeLiveNodeAsync(target, cancellationToken).ConfigureAwait(false) is not null
             : await FindLiveNodeAsync(destinationParentId, destinationName, cancellationToken).ConfigureAwait(false) is not null;
         if (destinationOccupied) throw new IOException(Loc.F("「{0}」はすでにあります。", destinationName));
+        if (binding.ExpectedObjectId is { Length: > 0 } || binding.ExpectedVersion is { Length: > 0 })
+            ForgetNode(sourceParentId, sourceName);
         var live = await FindLiveNodeAsync(sourceParentId, sourceName, cancellationToken).ConfigureAwait(false)
             ?? throw new FileNotFoundException(Loc.T("保管庫にありません。"), sourcePath);
         var source = live.Node;
@@ -1898,6 +2048,8 @@ public sealed partial class NativeVault : IDisposable
         {
             if (binding.FilesOnly) throw new StorageConflictException(sourcePath, "directory");
             var copiedId = await ReadDirectoryIdAsync(live.MarkerPath, cancellationToken).ConfigureAwait(false);
+            if (binding.ExpectedObjectId is { Length: > 0 } expectedDirId && !string.Equals(copiedId, expectedDirId, StringComparison.Ordinal))
+                throw new StorageConflictException(sourcePath, "directory replaced");
             if (copiedId.Length > 0 && destinationChain.Contains(copiedId))
                 throw new IOException(Loc.F("「{0}」をそのフォルダー自身の中へコピーできません。", sourceName));
             // (listed before the copy is made: the new directory is never among what is copied. A listing that could
@@ -1909,6 +2061,11 @@ public sealed partial class NativeVault : IDisposable
             foreach (var child in children) await CopyAsync(child.Path, destinationPath + "/" + child.Name, childBinding, depth + 1, cancellationToken).ConfigureAwait(false);
             return;
         }
+        var payload = live.Payload;
+        if (binding.ExpectedObjectId is { Length: > 0 } expectedFileObjId && !string.Equals(payload.ObjectId, expectedFileObjId, StringComparison.Ordinal))
+            throw new StorageConflictException(sourcePath, "another item");
+        if (binding.ExpectedVersion is { Length: > 0 } expectedFileVer && !string.Equals(payload.Version, expectedFileVer, StringComparison.Ordinal))
+            throw new StorageConflictException(sourcePath, "changed");
         var contents = ContentsPath(source.NodePath);
         if (!await _storage.FileExistsAsync(contents, cancellationToken).ConfigureAwait(false)) throw new FileNotFoundException(Loc.T("保管庫にファイルがありません。"), sourcePath);
         ForgetVersions(ContentsPath(target.NodePath));

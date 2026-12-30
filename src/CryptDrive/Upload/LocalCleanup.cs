@@ -428,7 +428,7 @@ internal static class LocalCleanup
         try
         {
             top = new DirectoryInfo(root);
-            if (!top.Exists || top.LinkTarget is not null) return folders;
+            if (!top.Exists || top.LinkTarget is not null || FileHandles.IsForeignReparseAt(top.FullName, directory: true)) return folders;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return folders; }
         pending.Push(top);
@@ -442,7 +442,7 @@ internal static class LocalCleanup
                 foreach (var inner in PlaceholderCompatibility.ListHere(directory).OfType<DirectoryInfo>())
                 {
                     if (stop.IsCancellationRequested) break;
-                    if (inner.LinkTarget is null) pending.Push(inner);
+                    if (inner.LinkTarget is null && !FileHandles.IsForeignReparseAt(inner.FullName, directory: true)) pending.Push(inner);
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }

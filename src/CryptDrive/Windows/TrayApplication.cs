@@ -915,6 +915,7 @@ public sealed class TrayApplication : IDisposable
                 return;
             }
             var all = current.Vaults;
+            var allById = all.ToDictionary(vault => vault.Id);
             if (StoreLicense.IsLicensed) _ = NativeUnlock.WarmUpAsync(all);
             var shown = all.Where(UsesExplorerSync).ToList();
             // A vault mirrored to folders of this PC runs too, shown in Explorer or not.
@@ -966,7 +967,7 @@ public sealed class TrayApplication : IDisposable
             // cannot confirm its teardown stays, is never replaced with a new connection, retains an actionable retry delegate
             // for subsequent passes, and fails the caller waiting for the bridges to settle (a sign-out then keeps its grant).
             lock (_bridges)
-                PreRegisterFormerRoots(stopping, wanted, _pendingFormerRootCleanups);
+                PreRegisterFormerRoots(stopping, wanted, _pendingFormerRootCleanups, allById);
             var attemptedFormerRootCleanups = new HashSet<(string VaultId, string FormerRootUpper)>();
             var unsettled = await StopBridgesAsync(
                 stopping,
@@ -999,7 +1000,8 @@ public sealed class TrayApplication : IDisposable
                     var cleaned = await TryCleanUpFormerSyncRootAsync(pendingTarget);
                     if (cleaned)
                         lock (_bridges) _pendingFormerRootCleanups.Remove(pendingKey);
-                });
+                },
+                allById);
             if (IsExitingOrDisposed)
             {
                 if (unsettled.Count > 0) throw new BridgeTeardownException(unsettled);
@@ -1055,8 +1057,20 @@ public sealed class TrayApplication : IDisposable
             PruneBridgeWarnings(wanted, toStart);
             if (string.IsNullOrEmpty(AppSettings.SandboxFolder))
             {
+                var cliVaultsWithSyncFolder = latest.Vaults.Where(v => v.CliMode && v.SyncFolder.Length > 0).ToList();
                 await Task.Run(() =>
                 {
+                    foreach (var cliVault in cliVaultsWithSyncFolder)
+                    {
+                        var formerSyncRoot = Path.GetFullPath(cliVault.SyncFolder);
+                        if (keep.Any(k => NormalizeFolderPath(k).Equals(NormalizeFolderPath(formerSyncRoot), StringComparison.OrdinalIgnoreCase)))
+                            continue;
+                        if (ShellSyncRootRegistration.IsRegistered(formerSyncRoot))
+                        {
+                            try { LockedExplorerFolder.HideWhileLocked(formerSyncRoot, cliVault.Name, cliVault.Id); }
+                            catch (Exception error) { Console.Error.WriteLine($"{AppLog.Redacted(cliVault.Id)}: could not hide former Explorer sync root for CLI mode: {AppLog.Describe(error)}"); }
+                        }
+                    }
                     try { ShellSyncRootRegistration.RemoveStaleRegistrations(keep); }
                     catch (Exception error) { Console.Error.WriteLine($"{AppLog.Describe(error)} {error.StackTrace}"); }
                     // The empty folders of vaults no longer shown (taken off the list, or turned off) are removed too.
@@ -1106,11 +1120,12 @@ public sealed class TrayApplication : IDisposable
     internal static void PreRegisterFormerRoots(
         IEnumerable<Bridge> stopping,
         IReadOnlyDictionary<string, VaultProfile> wanted,
-        Dictionary<(string VaultId, string FormerRootUpper), PendingFormerRoot> pendingFormerRootCleanups)
+        Dictionary<(string VaultId, string FormerRootUpper), PendingFormerRoot> pendingFormerRootCleanups,
+        IReadOnlyDictionary<string, VaultProfile>? allVaults = null)
     {
         foreach (var running in stopping)
         {
-            if (running.Vault.SyncFolder.Length == 0 || !ShouldHideFormerSyncRoot(running.Vault, running.VirtualUsb, wanted))
+            if (running.Vault.SyncFolder.Length == 0 || !ShouldHideFormerSyncRoot(running.Vault, running.VirtualUsb, wanted, allVaults))
                 continue;
             var formerRoot = NormalizeFolderPath(running.Vault.SyncFolder);
             var pendingKey = PendingFormerRootKey(running.Vault.Id, formerRoot);
@@ -1343,7 +1358,8 @@ public sealed class TrayApplication : IDisposable
         Dictionary<string, Bridge> bridges,
         IReadOnlyDictionary<string, VaultProfile> wanted,
         Action<string> removeProvider,
-        Func<VaultProfile, Task> hideFormerSyncRoot)
+        Func<VaultProfile, Task> hideFormerSyncRoot,
+        IReadOnlyDictionary<string, VaultProfile>? allVaults = null)
     {
         foreach (var running in stopping)
         {
@@ -1363,7 +1379,7 @@ public sealed class TrayApplication : IDisposable
                 if (bridges.TryGetValue(running.Vault.Id, out var owned) && ReferenceEquals(owned, running)) bridges.Remove(running.Vault.Id);
             removeProvider(running.Vault.Id);
             running.Stop.Dispose();
-            if (ShouldHideFormerSyncRoot(running.Vault, running.VirtualUsb, wanted))
+            if (ShouldHideFormerSyncRoot(running.Vault, running.VirtualUsb, wanted, allVaults))
                 await hideFormerSyncRoot(running.Vault);
         }
         return unsettled;
@@ -1371,7 +1387,7 @@ public sealed class TrayApplication : IDisposable
 
     /// <summary>Whether the vault is configured to mount exclusively as a Dokan virtual USB drive.</summary>
     internal static bool UsesVirtualUsb(VaultProfile vault) =>
-        vault.UsbDriveMount && DokanUsbDriveProvider.IsDriverInstalled;
+        !vault.CliMode && vault.UsbDriveMount && DokanUsbDriveProvider.IsDriverInstalled;
 
     /// <summary>
     /// Whether <paramref name="vault"/> is currently operating in Virtual USB mode rather than a deferred Explorer Sync
@@ -1384,9 +1400,9 @@ public sealed class TrayApplication : IDisposable
         return mounted is not null || !hasActiveExplorerProvider;
     }
 
-    /// <summary>Whether the vault mounts as a standard Windows Explorer Cloud Files SyncRoot (mutually exclusive with <see cref="UsesVirtualUsb"/>).</summary>
+    /// <summary>Whether the vault mounts as a standard Windows Explorer Cloud Files SyncRoot (mutually exclusive with <see cref="UsesVirtualUsb"/> and <see cref="VaultProfile.CliMode"/>).</summary>
     internal static bool UsesExplorerSync(VaultProfile vault) =>
-        !UsesVirtualUsb(vault) && vault.ExplorerSync && vault.SyncFolder.Length > 0;
+        !vault.CliMode && !UsesVirtualUsb(vault) && vault.ExplorerSync && vault.SyncFolder.Length > 0;
 
     /// <summary>
     /// Whether a vault runs a bridge: shown in Windows Explorer (or virtual USB drive), and not another Google account's (its sign-in
@@ -1436,11 +1452,15 @@ public sealed class TrayApplication : IDisposable
         && !AccountChanged(runningVault, nextVault)
         && UsesVirtualUsb(nextVault);
 
-    /// <summary>Whether a stopped Explorer-mode bridge is transitioning into virtual USB mode and must hide its former sync root.</summary>
-    internal static bool ShouldHideFormerSyncRoot(VaultProfile runningVault, bool runningVirtualUsb, IReadOnlyDictionary<string, VaultProfile> wanted) =>
+    /// <summary>Whether a stopped Explorer-mode bridge is transitioning into virtual USB or CLI dedicated mode and must hide its former sync root.</summary>
+    internal static bool ShouldHideFormerSyncRoot(
+        VaultProfile runningVault,
+        bool runningVirtualUsb,
+        IReadOnlyDictionary<string, VaultProfile> wanted,
+        IReadOnlyDictionary<string, VaultProfile>? allVaults = null) =>
         BridgeOwnsExplorerSyncRoot(runningVault, runningVirtualUsb)
-        && wanted.TryGetValue(runningVault.Id, out var nextVault)
-        && UsesVirtualUsb(nextVault);
+        && ((wanted.TryGetValue(runningVault.Id, out var nextVault) && UsesVirtualUsb(nextVault))
+            || (allVaults is not null && allVaults.TryGetValue(runningVault.Id, out var nextInAll) && nextInAll.CliMode));
 
     /// <summary>
     /// Whether an ending bridge takes its vault's Explorer folder out of Explorer on its way out, as a locked vault's
@@ -1711,8 +1731,9 @@ public sealed class TrayApplication : IDisposable
                 Dialogs.Message(_window.IsVisible ? _window : null, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(open));
                 return;
             }
+            var startupStatus = await StartupRegistration.ReadAsync();
             if (!Dialogs.Confirm(_window.IsVisible ? _window : null, Loc.T("CryptDrive を終了しますか？"),
-                    Loc.F("終了すると、エクスプローラーの左側に表示されている保管庫を開けなくなります。{0}\n\nもう一度使うときはスタートメニューから CryptDrive を起動してください。{1}", (_window.Busy ? Loc.T("実行中の転送も中止されます（送信済みのファイルは Google ドライブに残ります）。") : ""), (StartupRegistration.IsEnabled ? Loc.T("次回 Windows にサインインしたときは自動で起動します。") : "")), Loc.T("終了する"), cancelFirst: true, cancelText: Loc.T("しない"))) return;
+                    Loc.F("終了すると、エクスプローラーの左側に表示されている保管庫を開けなくなります。{0}\n\nもう一度使うときはスタートメニューから CryptDrive を起動してください。{1}", (_window.Busy ? Loc.T("実行中の転送も中止されます（送信済みのファイルは Google ドライブに残ります）。") : ""), (startupStatus.IsEnabled ? Loc.T("次回 Windows にサインインしたときは自動で起動します。") : "")), Loc.T("終了する"), cancelFirst: true, cancelText: Loc.T("しない"))) return;
             var unlockedAfter = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
             if (await Task.Run(() => VaultFilesInUse.FindInAnyVault(unlockedAfter)) is var (_, openAfter))
             {
@@ -1728,10 +1749,16 @@ public sealed class TrayApplication : IDisposable
         {
             UnregisterSignalWaits();
             _clickWait.Stop();
-            var applying = await _applying.WaitAsync(TimeSpan.FromSeconds(30));
             Bridge[] bridges;
-            lock (_bridges) bridges = _bridges.Values.ToArray();
-            if (applying) _applying.Release();
+            var applying = await _applying.WaitAsync(TimeSpan.FromSeconds(30));
+            try
+            {
+                lock (_bridges) bridges = _bridges.Values.ToArray();
+            }
+            finally
+            {
+                if (applying) _applying.Release();
+            }
             // The transfers stop writing (and close the vaults they opened) before the vaults' views are closed.
             try { await _window.CancelAllAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
             catch (TimeoutException) { Console.Error.WriteLine("Some transfers did not stop in time."); }

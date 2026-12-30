@@ -96,8 +96,10 @@ public static class VaultFilesInUse
     public static FileInUseInfo? FindInDirectory(string root, IReadOnlyCollection<string> localOnly, CancellationToken stop = default)
     {
         if (stop.IsCancellationRequested || string.IsNullOrEmpty(root) || !Directory.Exists(root)) return null;
+        var rootInfo = new DirectoryInfo(root);
+        if (!rootInfo.Exists || rootInfo.LinkTarget is not null || IsForeignReparseDirectory(rootInfo.FullName)) return null;
         var pending = new Stack<DirectoryInfo>();
-        pending.Push(new DirectoryInfo(root));
+        pending.Push(rootInfo);
         while (pending.Count > 0)
         {
             if (stop.IsCancellationRequested) return null;
@@ -164,9 +166,9 @@ public static class VaultFilesInUse
             return usbOpen;
         if (vault.SyncFolder.Length > 0)
         {
-            var local = vaultRelativePath.Length == 0
+            var local = normalized.Length == 0
                 ? vault.SyncFolder
-                : Path.Combine(vault.SyncFolder, vaultRelativePath.Replace('/', '\\'));
+                : Path.Combine(vault.SyncFolder, normalized.Replace('/', '\\'));
             if (FindInPath(local, VaultCatalog.LocalOnlyFolders(vault)) is { } synced)
                 return synced;
         }

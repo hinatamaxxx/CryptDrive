@@ -308,7 +308,7 @@ public sealed partial class CryptDriveWindow : Window
         });
         StoreLicense.Changed += licenseChanged;
         Closed += (_, _) => StoreLicense.Changed -= licenseChanged;
-        Action storeUpdateChanged = () => Dispatcher.BeginInvoke(RefreshInBackground);
+        Action storeUpdateChanged = () => Dispatcher.BeginInvoke(OnStorePackageUpdaterChanged);
         StorePackageUpdater.Changed += storeUpdateChanged;
         Closed += (_, _) => StorePackageUpdater.Changed -= storeUpdateChanged;
         // Back and forward through the pages, as in a browser: the mouse's side buttons, Alt+← and Alt+→.
@@ -337,9 +337,12 @@ public sealed partial class CryptDriveWindow : Window
         Closed += (_, _) =>
         {
             _closePolicy = WindowClosePolicy.Closed;
+            CancelStoreUpdatePreview();
+            ResetSisterOAuthPreview();
             _activityTimer.Stop();
             _powerGuard.Dispose();
         };
+        ConsumeInAppUpdateCompletion();
         Refresh();
         UpdateActivity();
     }
@@ -511,7 +514,7 @@ public sealed partial class CryptDriveWindow : Window
         if (job.Kind == TransferKind.Download && !job.HasOpenWhenDoneOption)
             return job.Destination.Length > 0 && Directory.Exists(job.Destination) ? new ExplorerTarget(job.Destination, "", true) : null;
         var targetVault = vaults.FirstOrDefault(vault => vault.Id == job.VaultId);
-        if (targetVault is null) return null;
+        if (targetVault is null || targetVault.CliMode) return null;
         var relative = job.Destination.Replace('/', Path.DirectorySeparatorChar).Trim(Path.DirectorySeparatorChar);
         if (CryptDrive.Windows.DokanUsbDriveProvider.MountedLetterFor(targetVault.Id) is { } usbLetter)
         {
@@ -1820,6 +1823,13 @@ public sealed partial class CryptDriveWindow : Window
     private void RememberDismissedSisterClient(string clientId)
     {
         if (string.IsNullOrEmpty(clientId)) return;
+#if !STORE_BUILD
+        if (Google.GoogleAuth.IsDevSisterPreviewActive)
+        {
+            _settings = _settings with { DismissedSisterClientId = clientId };
+            return;
+        }
+#endif
         try
         {
             _settings = AppSettings.Update(s => s with { DismissedSisterClientId = clientId });
@@ -1833,6 +1843,13 @@ public sealed partial class CryptDriveWindow : Window
 
     private void ClearDismissedSisterClient()
     {
+#if !STORE_BUILD
+        if (Google.GoogleAuth.IsDevSisterPreviewActive)
+        {
+            _settings = _settings with { DismissedSisterClientId = "" };
+            return;
+        }
+#endif
         if (string.IsNullOrEmpty(_settings.DismissedSisterClientId) && string.IsNullOrEmpty(AppSettings.Load().DismissedSisterClientId))
             return;
         try

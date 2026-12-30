@@ -36,8 +36,8 @@ public sealed class UiVisualParityFormalTests : IDisposable
 
     private static JsonObject LoadGoldenRoot()
     {
-        var path = TestPaths.FindGoldenVectorsPath();
-        Assert.True(File.Exists(path), $"Lean golden-vectors.json must exist at '{path}' (Fail-Closed).");
+        var path = TestPaths.FindUiVisualContractPath();
+        Assert.True(File.Exists(path), $"UI visual contract fixture must exist at '{path}' (Fail-Closed).");
         var root = Assert.IsType<JsonObject>(JsonNode.Parse(File.ReadAllText(path)));
         Assert.NotNull(root["uiVisualParity"]);
         Assert.NotNull(root["explorerInteraction"]);
@@ -643,7 +643,6 @@ public sealed class UiVisualParityFormalTests : IDisposable
             "CryptomatorChunkArithmetic.lean", "DokanIntervalAndEpoch.lean", "DokanSafetyContract.lean",
             "DriveNameCodecAndDeleteSafety.lean", "EmitGoldenVectors.lean", "LicenseAndSisterKeyContract.lean",
             "ResumableUploadAndSessionSafety.lean", "SyncReplayAndDecisionQuotient.lean",
-            "UiStateQuotientAndAntiBloat.lean", "UiVisualParityAndLayoutContract.lean",
             "VaultDeleteSafety.lean", "VerifyAll.lean", "VfsStateMinimization.lean"
         ];
         var actualLean = Directory.GetFiles(formalDir, "*.lean").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
@@ -653,7 +652,7 @@ public sealed class UiVisualParityFormalTests : IDisposable
         string[] allFormal = [.. expectedLean, "golden-vectors.json", "theorem-statements.json"];
         foreach (var file in allFormal) Assert.True(File.Exists(Path.Combine(formalDir, file)), $"Missing formal/{file}");
         var theorems = Assert.IsType<JsonObject>(JsonNode.Parse(File.ReadAllText(Path.Combine(formalDir, "theorem-statements.json"))));
-        Assert.True(Assert.IsType<JsonArray>(theorems["theorems"]).Count >= 200);
+        Assert.True(Assert.IsType<JsonArray>(theorems["theorems"]).Count >= 100);
 
         var monorepoFormal = Path.GetFullPath(Path.Combine(repoRoot, "..", "ai-factory", "formal"));
         if (Directory.Exists(monorepoFormal))

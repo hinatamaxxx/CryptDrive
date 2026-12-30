@@ -39,6 +39,8 @@ public sealed record VaultProfile
     public string UsbDriveLetter { get; init; } = "";
     /// <summary>Allow sandboxed tools and background Windows services on this PC to access the mounted virtual USB drive letter (omits Dokan CurrentSession isolation when true).</summary>
     public bool UsbAllowOtherSessions { get; init; }
+    /// <summary>Hide this vault from Windows Explorer (0 local disk, no driver) and allow CryptDrive.exe CLI encrypted read/write access for this vault.</summary>
+    public bool CliMode { get; init; }
 
     /// <summary>
     /// What a later version wrote of this vault that this one does not know: kept as read and written back (final audit
@@ -54,9 +56,23 @@ public sealed record VaultProfile
     public bool Equals(VaultProfile? other) =>
         other is not null && Id == other.Id && Name == other.Name && EncryptedFolder == other.EncryptedFolder && DrivePath == other.DrivePath &&
         ExplorerSync == other.ExplorerSync && SyncFolder == other.SyncFolder && SkipRebuildableFolders == other.SkipRebuildableFolders &&
-        UsbDriveMount == other.UsbDriveMount && UsbDriveLetter == other.UsbDriveLetter && UsbAllowOtherSessions == other.UsbAllowOtherSessions;
+        UsbDriveMount == other.UsbDriveMount && UsbDriveLetter == other.UsbDriveLetter && UsbAllowOtherSessions == other.UsbAllowOtherSessions &&
+        CliMode == other.CliMode;
 
-    public override int GetHashCode() => HashCode.Combine(Id, Name, EncryptedFolder, SyncFolder, ExplorerSync, UsbDriveMount, UsbDriveLetter, UsbAllowOtherSessions);
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Id);
+        hash.Add(Name);
+        hash.Add(EncryptedFolder);
+        hash.Add(SyncFolder);
+        hash.Add(ExplorerSync);
+        hash.Add(UsbDriveMount);
+        hash.Add(UsbDriveLetter);
+        hash.Add(UsbAllowOtherSessions);
+        hash.Add(CliMode);
+        return hash.ToHashCode();
+    }
 }
 
 public static class VaultCatalog
@@ -126,7 +142,7 @@ public static class VaultCatalog
             if (full.Equals(usbRoot, StringComparison.OrdinalIgnoreCase)) return (vault, "");
             if (full.StartsWith(usbRoot + "\\", StringComparison.OrdinalIgnoreCase)) return (vault, full[(usbRoot.Length + 1)..].Replace('\\', '/'));
         }
-        foreach (var vault in list.Where(vault => vault.ExplorerSync && vault.SyncFolder.Length > 0))
+        foreach (var vault in list.Where(vault => !vault.CliMode && vault.ExplorerSync && vault.SyncFolder.Length > 0))
         {
             if (Windows.TrayApplication.EffectivelyUsesVirtualUsb(vault, hasActiveExplorerProvider?.Invoke(vault.Id) == true)) continue;
             if (TryFullPath(vault.SyncFolder) is not { } root) continue;

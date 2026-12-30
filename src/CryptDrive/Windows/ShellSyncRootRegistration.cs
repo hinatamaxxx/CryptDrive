@@ -194,8 +194,9 @@ public static class ShellSyncRootRegistration
 
     private static string GetId(string root)
     {
+        var normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var userId = WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("No Windows user SID.");
-        var rootHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root)))[..16];
+        var rootHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))[..16];
         return $"CryptDrive!{userId}!{rootHash}";
     }
 }

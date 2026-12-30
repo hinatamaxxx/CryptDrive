@@ -1107,6 +1107,7 @@ public sealed class StorePackageTests
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComGetPtr(nint self, out nint value);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComGetUInt64(nint self, out ulong value);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComEventInvoke(nint self, nint sender, nint args);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComProgressInvoke(nint self, nint asyncInfo, StorePackageUpdater.StorePackageUpdateStatusAbi status);
 
     private sealed class FakeComObject : IDisposable
     {
@@ -1429,7 +1430,7 @@ public sealed class StorePackageTests
                         Assert.NotNull(FindByAutomationId(pageBefore, "StoreCheckUpdateButton"));
                         Assert.Null(FindByAutomationId(pageBefore, "StoreInstallUpdateButton"));
 
-                        // 2. External 0x80073D02 event flips StoreUpdateCard to "更新して再起動" (StoreInstallUpdateButton) + pending caption!
+                        // 2. External 0x80073D02 event flips StoreUpdateCard to "更新して再起動" (StoreInstallUpdateButton) + pending caption + manual-unlock inline sub-status!
                         StorePackageUpdater.SimulateExternalUpdateBlockedForTesting("9.9.9");
                         Pump();
                         var pageAfter = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
@@ -1437,45 +1438,48 @@ public sealed class StorePackageTests
                         Assert.NotNull(FindByAutomationId(pageAfter, "StoreInstallUpdateButton"));
                         var pendingStatus = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(pageAfter, "StoreUpdatePendingStatus"));
                         Assert.Contains("9.9.9", pendingStatus.Text);
+                        var pendingSubStatus = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(pageAfter, "StoreUpdateSubStatus"));
+                        Assert.Equal("自動解錠オフの保管庫は再起動後にパスワードの再入力が必要です", pendingSubStatus.Text);
 
                         // Balloon click routing opens Page.Updates when pending update balloon is active.
                         Assert.True(TrayApplication.ShouldOpenUpdatesPageOnBalloonClick(pendingUpdateBalloonActive: true, hasPendingUpdate: true));
                         Assert.False(TrayApplication.ShouldOpenUpdatesPageOnBalloonClick(pendingUpdateBalloonActive: false, hasPendingUpdate: true));
                         Assert.False(TrayApplication.ShouldOpenUpdatesPageOnBalloonClick(pendingUpdateBalloonActive: true, hasPendingUpdate: false));
 
-                        // 3. Active transfer blocks TryInstallStoreUpdateAsync BEFORE confirmation or Store API call.
+                        // 3. Active transfer blocks TryInstallStoreUpdateAsync inline (zero modal popups) BEFORE Store API call.
                         var transferGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                         var job = window.Queue.Enqueue(new TransferJob("Upload", "", async (_, ct) => await transferGate.Task.WaitAsync(ct)));
                         Pump();
                         shownDialogs.Clear();
                         Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
-                        Assert.Single(shownDialogs);
-                        Assert.Equal("転送中のため更新できません", shownDialogs[0].Title);
+                        Assert.Empty(shownDialogs);
+                        var blockedTransferPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Equal("転送中のため更新できません", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(blockedTransferPage, "StoreUpdateStatusHeadline")).Text);
                         Assert.Empty(appliedArgs);
                         transferGate.TrySetResult();
                         while (!job.Finished.IsCompleted) { Pump(); Thread.Sleep(10); }
 
-                        // 4. Open file in an unlocked vault blocks TryInstallStoreUpdateAsync.
+                        // 4. Open file in an unlocked vault blocks TryInstallStoreUpdateAsync inline (zero modal popups).
                         CryptDriveWindow.FindFilesInUseForUpdateTesting = _ => (manualVault, new FileInUseInfo(Path.Combine(vaultDir, "notes.docx"), "notes.docx", "Word"));
                         shownDialogs.Clear();
                         Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
-                        Assert.Single(shownDialogs);
-                        Assert.Equal("ファイルが使用中です", shownDialogs[0].Title);
-                        Assert.Contains("notes.docx", shownDialogs[0].Body);
+                        Assert.Empty(shownDialogs);
+                        var blockedFilePage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Equal("ファイルが使用中です", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(blockedFilePage, "StoreUpdateStatusHeadline")).Text);
+                        Assert.Contains("notes.docx", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(blockedFilePage, "StoreUpdateSubStatus")).Text);
                         Assert.Empty(appliedArgs);
                         CryptDriveWindow.FindFilesInUseForUpdateTesting = null;
 
-                        // 5. Idle + manual-unlock vault unlocked -> confirmation includes AutoUnlock OFF security notice & registers "gui" (never secrets!).
+                        // 5. Idle + manual-unlock vault unlocked -> installs directly without redundant modal popup & registers "gui" (never secrets!).
                         shownDialogs.Clear();
-                        confirmAnswer = true;
+                        confirmAnswer = false;
                         Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
-                        Assert.Single(shownDialogs);
-                        Assert.Equal("CryptDrive を更新して再起動しますか？", shownDialogs[0].Title);
-                        Assert.Contains("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[0].Body);
+                        Assert.Empty(shownDialogs);
                         Assert.Equal(["gui"], appliedArgs);
                         Assert.Equal([("gui", 3u)], registeredRestarts);
+                        Assert.Equal(AppUpdater.CurrentVersion, AppSettings.Load().InAppUpdateFromVersion);
 
-                        // 6. Idle + window hidden + NO manual-unlock vault unlocked -> registers "tray" silently!
+                        // 6. Idle + window hidden + NO manual-unlock vault unlocked -> registers "tray" silently with zero popups!
                         NativeUnlock.Lock(manualVault);
                         shownDialogs.Clear();
                         appliedArgs.Clear();
@@ -1483,8 +1487,7 @@ public sealed class StorePackageTests
                         StorePackageUpdater.SimulateExternalUpdateBlockedForTesting();
                         Pump();
                         Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
-                        Assert.Single(shownDialogs);
-                        Assert.DoesNotContain("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[0].Body);
+                        Assert.Empty(shownDialogs);
                         Assert.Equal(["tray"], appliedArgs);
                         Assert.Equal([("tray", 3u)], registeredRestarts);
                     }
@@ -1692,7 +1695,7 @@ public sealed class StorePackageTests
                         var registeredRestarts = new List<(string Args, uint Flags)>();
                         StorePackageUpdater.RegisterRestartForTesting = (args, flags) => registeredRestarts.Add((args, flags));
 
-                        // 1. Download-first ordering + manual-unlock vault unlocked during the first scan (Opus LOW-1) shows notice.
+                        // 1. Download-first ordering + manual-unlock vault unlocked during the first scan registers "gui" (zero modal popups).
                         var scanCount = 0;
                         CryptDriveWindow.FindFilesInUseForUpdateTesting = _ =>
                         {
@@ -1714,10 +1717,9 @@ public sealed class StorePackageTests
 
                         Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
                         Assert.Equal(["download", "install:gui"], phases);
-                        Assert.Single(shownDialogs);
-                        Assert.Contains("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[0].Body);
+                        Assert.Empty(shownDialogs);
 
-                        // 2. Transfer started DURING DownloadUpdatesOnlyAsync aborts BEFORE DownloadAndInstallUpdatesAsync (Opus MEDIUM-1).
+                        // 2. Transfer started DURING DownloadUpdatesOnlyAsync aborts BEFORE DownloadAndInstallUpdatesAsync (inline banner, zero popups).
                         NativeUnlock.Lock(manualVault);
                         phases.Clear();
                         shownDialogs.Clear();
@@ -1738,11 +1740,13 @@ public sealed class StorePackageTests
 
                         Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
                         Assert.Equal(["download"], phases);
-                        Assert.Contains(shownDialogs, d => d.Title == "転送中のため更新できません");
+                        Assert.Empty(shownDialogs);
+                        var postDownloadPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Equal("転送中のため更新できません", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(postDownloadPage, "StoreUpdateStatusHeadline")).Text);
                         postDownloadGate.TrySetResult();
                         while (postDownloadJob is not null && !postDownloadJob.Finished.IsCompleted) { Pump(); Thread.Sleep(10); }
 
-                        // 3. Transfer started DURING the post-download findFilesInUse scan aborts BEFORE DownloadAndInstallUpdatesAsync (Opus MEDIUM-1).
+                        // 3. Transfer started DURING the post-download findFilesInUse scan aborts BEFORE DownloadAndInstallUpdatesAsync (inline banner, zero popups).
                         phases.Clear();
                         shownDialogs.Clear();
                         var postScanGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1772,11 +1776,13 @@ public sealed class StorePackageTests
 
                         Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
                         Assert.Equal(["download"], phases);
-                        Assert.Contains(shownDialogs, d => d.Title == "転送中のため更新できません");
+                        Assert.Empty(shownDialogs);
+                        var postScanPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Equal("転送中のため更新できません", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(postScanPage, "StoreUpdateStatusHeadline")).Text);
                         postScanGate.TrySetResult();
                         while (postScanJob is not null && !postScanJob.Finished.IsCompleted) { Pump(); Thread.Sleep(10); }
 
-                        // 4. Manual-unlock vault unlocked DURING DownloadUpdatesOnlyAsync (not warned in step 2) triggers re-confirmation with notice and registers "gui".
+                        // 4. Manual-unlock vault unlocked DURING DownloadUpdatesOnlyAsync registers "gui" with zero modal popups.
                         phases.Clear();
                         shownDialogs.Clear();
                         CryptDriveWindow.FindFilesInUseForUpdateTesting = _ => null;
@@ -1794,9 +1800,7 @@ public sealed class StorePackageTests
 
                         Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
                         Assert.Equal(["download", "install:gui"], phases);
-                        Assert.Equal(2, shownDialogs.Count);
-                        Assert.DoesNotContain("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[0].Body);
-                        Assert.Contains("自動解錠がオフの保管庫は再起動後にロック状態へ戻る", shownDialogs[1].Body);
+                        Assert.Empty(shownDialogs);
                     }
                     finally
                     {
@@ -1821,6 +1825,679 @@ public sealed class StorePackageTests
         finally
         {
             if (manualVault is not null) NativeUnlock.Forget(manualVault);
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void StorePackageUpdateProgressHandler_ABI_invoke_updates_DownloadProgressPercent()
+    {
+        StorePackageUpdater.ResetForTesting();
+        try
+        {
+            var handler = StorePackageUpdater.CreateProgressHandler(
+                status => StorePackageUpdater.SetDownloadProgress(StorePackageUpdater.ProgressPercentFromStatus(status)));
+            try
+            {
+                foreach (var iid in new[] { WinRt.IUnknown, WinRt.IAgileObject, StorePackageUpdater.Abi.StorePackageUpdateProgressHandler })
+                {
+                    Assert.Equal(0, Marshal.QueryInterface(handler, in iid, out var same));
+                    Assert.Equal(handler, same);
+                    Assert.Equal(1, Marshal.Release(same));
+                }
+
+                Assert.Equal(48, Marshal.SizeOf<StorePackageUpdater.StorePackageUpdateStatusAbi>());
+                var invoke = Method<ComProgressInvoke>(handler, 3);
+                var status = new StorePackageUpdater.StorePackageUpdateStatusAbi
+                {
+                    PackageFamilyName = 0,
+                    PackageDownloadSizeInBytes = 100_000,
+                    PackageBytesDownloaded = 64_000,
+                    PackageDownloadProgress = 0.64,
+                    TotalDownloadProgress = 0.64,
+                    PackageUpdateState = 2
+                };
+                Assert.Equal(0, invoke(handler, 0, status));
+                Assert.Equal(64, StorePackageUpdater.DownloadProgressPercent);
+            }
+            finally
+            {
+                Assert.Equal(0, Marshal.Release(handler));
+            }
+        }
+        finally
+        {
+            StorePackageUpdater.ResetForTesting();
+        }
+    }
+
+    [Fact]
+    public void StoreUpdateCard_keeps_zero_pixel_button_position_across_all_update_states_and_shows_manual_unlock_notice()
+    {
+        var root = Path.Combine(TestIsolation.Root, "store-layout-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        VaultProfile? manualVault = null;
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            var vaultDir = CryptomatorVaultCreator.Create(Path.Combine(root, "manual-vault"), "pass1234").Folder;
+            var key = VaultKeys.UnlockWithPassword(vaultDir, "pass1234");
+            manualVault = new VaultProfile { Id = "v-layout-manual", Name = "ManualVault", EncryptedFolder = vaultDir, SyncFolder = "", ExplorerSync = false };
+
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    Loc.SetForTesting(Loc.Source);
+                    MsixPackage.KindForTesting.Value = PackageKind.Store;
+                    StoreLicense.LicensedForTesting.Value = true;
+                    AppSettings.PathForTesting.Value = settingsPath;
+                    StorePackageUpdater.ResetForTesting();
+                    new AppSettings { Vaults = [manualVault] }.Save();
+
+                    var window = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
+                    try
+                    {
+                        (double PrimaryY, double StoreBtnY, System.Windows.Controls.Border Card) MeasureState(string expectedPrimaryId)
+                        {
+                            var page = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                            page.Measure(new Size(page.Width, double.PositiveInfinity));
+                            page.Arrange(new Rect(0, 0, page.Width, page.DesiredSize.Height));
+                            page.UpdateLayout();
+
+                            var card = Assert.IsType<System.Windows.Controls.Border>(FindByAutomationId(page, "StoreUpdateCard"));
+                            var primary = Assert.IsType<System.Windows.Controls.Button>(FindByAutomationId(card, expectedPrimaryId));
+                            var storeBtn = Assert.IsType<System.Windows.Controls.Button>(FindByAutomationId(card, "OpenMicrosoftStoreButton"));
+                            return (primary.TranslatePoint(new Point(0, 0), card).Y, storeBtn.TranslatePoint(new Point(0, 0), card).Y, card);
+                        }
+
+                        // 1. DefaultIdle
+                        window.SetUpdateUiState(default);
+                        var baseline = MeasureState("StoreCheckUpdateButton");
+                        var idleBar = Assert.IsType<System.Windows.Controls.ProgressBar>(FindByAutomationId(baseline.Card, "StoreUpdateProgressBar"));
+                        Assert.Equal(Visibility.Hidden, idleBar.Visibility);
+
+                        // 2. Checking (spinner + visible progress bar)
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Checking));
+                        var checking = MeasureState("StoreCheckUpdateButton");
+                        Assert.NotNull(FindByAutomationId(checking.Card, "StoreUpdateSpinner"));
+                        var checkingBar = Assert.IsType<System.Windows.Controls.ProgressBar>(FindByAutomationId(checking.Card, "StoreUpdateProgressBar"));
+                        Assert.Equal(Visibility.Visible, checkingBar.Visibility);
+                        Assert.True(checkingBar.IsIndeterminate);
+                        Assert.True(Math.Abs(checking.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(checking.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 3. UpToDate (with LastUpdateCheckedUtc populated)
+                        AppSettings.Update(s => s with { LastUpdateCheckedUtc = DateTime.UtcNow.ToString("O") });
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Idle, CryptDriveWindow.StoreUpdateNoticeKind.UpToDate));
+                        var upToDate = MeasureState("StoreCheckUpdateButton");
+                        Assert.Equal("最新の状態です", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(upToDate.Card, "StoreUpdateStatusHeadline")).Text);
+                        Assert.Contains("最終確認:", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(upToDate.Card, "StoreUpdateSubStatus")).Text);
+                        Assert.Equal(Visibility.Hidden, Assert.IsType<System.Windows.Controls.ProgressBar>(FindByAutomationId(upToDate.Card, "StoreUpdateProgressBar")).Visibility);
+                        Assert.True(Math.Abs(upToDate.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(upToDate.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 4. PendingUpdate (9.9.9) + manual-unlock unlocked vault -> inline sub-status notice
+                        NativeUnlock.Unlock(manualVault, key, remember: false);
+                        StorePackageUpdater.SimulateExternalUpdateBlockedForTesting("9.9.9");
+                        window.SetUpdateUiState(default);
+                        var pending = MeasureState("StoreInstallUpdateButton");
+                        Assert.Contains("9.9.9", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(pending.Card, "StoreUpdatePendingStatus")).Text);
+                        Assert.Equal("自動解錠オフの保管庫は再起動後にパスワードの再入力が必要です",
+                            Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(pending.Card, "StoreUpdateSubStatus")).Text);
+                        Assert.True(Math.Abs(pending.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(pending.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 5. Downloading (45%) + manual-unlock inline sub-status notice
+                        StorePackageUpdater.SetDownloadProgress(45);
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Downloading));
+                        var downloading = MeasureState("StoreInstallUpdateButton");
+                        Assert.Contains("45%", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(downloading.Card, "StoreUpdateStatusHeadline")).Text);
+                        Assert.Equal("自動解錠オフの保管庫は再起動後にパスワードの再入力が必要です",
+                            Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(downloading.Card, "StoreUpdateSubStatus")).Text);
+                        var dlBar = Assert.IsType<System.Windows.Controls.ProgressBar>(FindByAutomationId(downloading.Card, "StoreUpdateProgressBar"));
+                        Assert.Equal(Visibility.Visible, dlBar.Visibility);
+                        Assert.False(dlBar.IsIndeterminate);
+                        Assert.Equal(45.0, dlBar.Value);
+                        Assert.True(Math.Abs(downloading.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(downloading.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 6. Restarting + manual-unlock inline sub-status notice
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Restarting));
+                        var restarting = MeasureState("StoreInstallUpdateButton");
+                        Assert.Equal("自動解錠オフの保管庫は再起動後にパスワードの再入力が必要です",
+                            Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(restarting.Card, "StoreUpdateSubStatus")).Text);
+                        Assert.True(Math.Abs(restarting.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(restarting.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 7. BlockedByTransfers
+                        NativeUnlock.Lock(manualVault);
+                        StorePackageUpdater.SetDownloadProgress(null);
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Idle, CryptDriveWindow.StoreUpdateNoticeKind.BlockedByTransfers));
+                        var blocked = MeasureState("StoreInstallUpdateButton");
+                        Assert.Equal("転送中のため更新できません", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(blocked.Card, "StoreUpdateStatusHeadline")).Text);
+                        Assert.True(Math.Abs(blocked.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(blocked.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 8. JustUpdated (current version)
+                        StorePackageUpdater.ResetForTesting();
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Idle, CryptDriveWindow.StoreUpdateNoticeKind.JustUpdated, AppUpdater.CurrentVersion));
+                        var justUpdated = MeasureState("StoreCheckUpdateButton");
+                        Assert.Equal($"バージョン {AppUpdater.CurrentVersion} に更新しました", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(justUpdated.Card, "StoreUpdateStatusHeadline")).Text);
+                        Assert.True(Math.Abs(justUpdated.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(justUpdated.StoreBtnY - baseline.StoreBtnY) < 0.5);
+                    }
+                    finally
+                    {
+                        window.Close();
+                        Dispatcher.CurrentDispatcher.InvokeShutdown();
+                        StorePackageUpdater.ResetForTesting();
+                        MsixPackage.KindForTesting.Value = null;
+                        StoreLicense.LicensedForTesting.Value = null;
+                        AppSettings.PathForTesting.Value = null;
+                        Loc.SetForTesting(Loc.Source);
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            if (manualVault is not null) NativeUnlock.Forget(manualVault);
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void InAppUpdateFromVersion_opens_Updates_page_with_completion_banner_only_after_in_app_update()
+    {
+        var root = Path.Combine(TestIsolation.Root, "store-postupd-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    Loc.SetForTesting(Loc.Source);
+                    MsixPackage.KindForTesting.Value = PackageKind.Store;
+                    StoreLicense.LicensedForTesting.Value = true;
+                    AppSettings.PathForTesting.Value = settingsPath;
+                    StorePackageUpdater.ResetForTesting();
+
+                    new AppSettings { InAppUpdateFromVersion = "1.1.11" }.Save();
+                    var updatedWindow = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false };
+                    try
+                    {
+                        Assert.Equal("", AppSettings.Load().InAppUpdateFromVersion);
+                        Assert.Equal(CryptDriveWindow.Page.Updates, updatedWindow.CurrentPageForTesting);
+                        var page = updatedWindow.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        var headline = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(page, "StoreUpdateStatusHeadline"));
+                        Assert.Equal($"バージョン {AppUpdater.CurrentVersion} に更新しました", headline.Text);
+                    }
+                    finally
+                    {
+                        updatedWindow.Close();
+                    }
+
+                    new AppSettings { InAppUpdateFromVersion = "" }.Save();
+                    var normalWindow = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false };
+                    try
+                    {
+                        Assert.Equal(CryptDriveWindow.Page.Vaults, normalWindow.CurrentPageForTesting);
+                        var page = normalWindow.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        var headline = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(page, "StoreUpdateStatusHeadline"));
+                        Assert.DoesNotContain("に更新しました", headline.Text);
+                    }
+                    finally
+                    {
+                        normalWindow.Close();
+                    }
+
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+                catch (Exception ex) { error = ex; }
+                finally
+                {
+                    StorePackageUpdater.ResetForTesting();
+                    MsixPackage.KindForTesting.Value = null;
+                    StoreLicense.LicensedForTesting.Value = null;
+                    AppSettings.PathForTesting.Value = null;
+                    Loc.SetForTesting(Loc.Source);
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+#if !STORE_BUILD
+    [Fact]
+    public void StoreUpdatePreviewToggle_enables_update_controls_on_non_store_builds_and_resets_when_turned_off()
+    {
+        var root = Path.Combine(TestIsolation.Root, "store-preview-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    Loc.SetForTesting(Loc.Source);
+                    MsixPackage.KindForTesting.Value = PackageKind.None;
+                    StoreLicense.LicensedForTesting.Value = true;
+                    AppSettings.PathForTesting.Value = settingsPath;
+                    StorePackageUpdater.ResetForTesting();
+                    new AppSettings().Save();
+
+                    var window = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false };
+                    try
+                    {
+                        var offPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Null(FindByAutomationId(offPage, "StoreCheckUpdateButton"));
+                        var toggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(FindByAutomationId(offPage, "StoreUpdatePreviewToggle"));
+                        Assert.False(toggle.IsChecked == true);
+
+                        toggle.IsChecked = true;
+                        var onPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.NotNull(FindByAutomationId(onPage, "StoreCheckUpdateButton"));
+                        Assert.NotNull(FindByAutomationId(onPage, "StoreUpdatePreviewUpToDateButton"));
+                        Assert.NotNull(FindByAutomationId(onPage, "StoreUpdatePreviewFullFlowButton"));
+                        var toggleOn = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(FindByAutomationId(onPage, "StoreUpdatePreviewToggle"));
+                        Assert.True(toggleOn.IsChecked == true);
+
+                        toggleOn.IsChecked = false;
+                        var resetPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Null(FindByAutomationId(resetPage, "StoreCheckUpdateButton"));
+                        Assert.Null(FindByAutomationId(resetPage, "StoreUpdatePreviewUpToDateButton"));
+                    }
+                    finally
+                    {
+                        window.Close();
+                        Dispatcher.CurrentDispatcher.InvokeShutdown();
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+                finally
+                {
+                    StorePackageUpdater.ResetForTesting();
+                    MsixPackage.KindForTesting.Value = null;
+                    StoreLicense.LicensedForTesting.Value = null;
+                    AppSettings.PathForTesting.Value = null;
+                    Loc.SetForTesting(Loc.Source);
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+#endif
+
+    [Fact]
+    public async Task CliMode_false_by_default_strictly_rejects_ls_put_get_mv_rm_even_when_unlocked_and_licensed()
+    {
+        var root = Path.Combine(TestIsolation.Root, "cli-disabled-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        VaultProfile? vault = null;
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            var vaultDir = CryptomatorVaultCreator.Create(Path.Combine(root, "vault"), "cli-pass-123").Folder;
+            var key = VaultKeys.UnlockWithPassword(vaultDir, "cli-pass-123");
+            var sampleFile = Path.Combine(root, "sample.txt");
+            await File.WriteAllTextAsync(sampleFile, "hello");
+            vault = new VaultProfile
+            {
+                Id = "v-cli-off",
+                Name = "RegularVault",
+                EncryptedFolder = vaultDir,
+                DrivePath = "/My Drive/CryptDrive/RegularVault",
+                ExplorerSync = false,
+                SyncFolder = ""
+            };
+            Assert.False(vault.CliMode);
+
+            AppSettings.PathForTesting.Value = settingsPath;
+            StoreLicense.LicensedForTesting.Value = true;
+            new AppSettings { Vaults = [vault] }.Save();
+            NativeUnlock.Unlock(vault, key, remember: false);
+
+            var commands = new[]
+            {
+                new[] { "ls", "RegularVault:" },
+                new[] { "put", sampleFile, "RegularVault:sample.txt" },
+                new[] { "get", "RegularVault:sample.txt", Path.Combine(root, "out.txt") },
+                new[] { "mv", "RegularVault:a.txt", "RegularVault:b.txt" },
+                new[] { "rm", "RegularVault:a.txt" }
+            };
+            foreach (var cmd in commands)
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                var code = await Program.RunCliAsync(cmd, stdout, stderr);
+                Assert.Equal(1, code);
+                Assert.Contains("CLI access is disabled", stderr.ToString());
+            }
+        }
+        finally
+        {
+            if (vault is not null) NativeUnlock.Forget(vault);
+            StoreLicense.LicensedForTesting.Value = null;
+            AppSettings.PathForTesting.Value = null;
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task CliMode_true_executes_put_ls_mv_get_rm_roundtrip_and_skip_unchanged_end_to_end()
+    {
+        var root = Path.Combine(TestIsolation.Root, "cli-e2e-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        VaultProfile? vault = null;
+        var prevKeysFolder = VaultKeys.RememberedFolderForTesting.Value;
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            var keysDir = Path.Combine(root, "keys");
+            var vaultDir = CryptomatorVaultCreator.Create(Path.Combine(root, "vault"), "cli-pass-999").Folder;
+            var key = VaultKeys.UnlockWithPassword(vaultDir, "cli-pass-999");
+
+            var srcDir = Path.Combine(root, "src");
+            var subDir = Path.Combine(srcDir, "nested");
+            Directory.CreateDirectory(subDir);
+            var fileA = Path.Combine(srcDir, "alpha.txt");
+            var fileB = Path.Combine(subDir, "beta.bin");
+            var alphaBytes = System.Text.Encoding.UTF8.GetBytes("CryptDrive CLI encrypted payload 日本語テスト");
+            var betaBytes = new byte[4096];
+            new Random(42).NextBytes(betaBytes);
+            await File.WriteAllBytesAsync(fileA, alphaBytes);
+            await File.WriteAllBytesAsync(fileB, betaBytes);
+
+            vault = new VaultProfile
+            {
+                Id = "v-cli-on",
+                Name = "t3-code",
+                EncryptedFolder = vaultDir,
+                DrivePath = "/My Drive/CryptDrive/t3-code",
+                ExplorerSync = true,
+                SyncFolder = Path.Combine(root, "sync-unused"),
+                CliMode = true
+            };
+
+            AppSettings.PathForTesting.Value = settingsPath;
+            VaultKeys.RememberedFolderForTesting.Value = keysDir;
+            StoreLicense.LicensedForTesting.Value = true;
+            new AppSettings { Vaults = [vault] }.Save();
+            // Save DPAPI auto-unlock key directly (simulating a fresh CLI process where the key is not cached in RAM).
+            VaultKeys.Remember(vault.Id, key, vault.Name);
+
+            // status reports cli-mode: on
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                Assert.Equal(0, await Program.RunCliAsync(["status"], stdout, stderr));
+                Assert.Contains("cli-mode: on", stdout.ToString());
+            }
+
+            // 1. put single file
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                Assert.Equal(0, await Program.RunCliAsync(["put", fileA, "t3-code:turn-deltas/alpha.txt"], stdout, stderr));
+                Assert.Contains("1 uploaded, 0 skipped", stdout.ToString());
+            }
+
+            // 2. put same file with --skip-unchanged -> skipped!
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                Assert.Equal(0, await Program.RunCliAsync(["put", fileA, "t3-code:turn-deltas/alpha.txt", "--skip-unchanged"], stdout, stderr));
+                Assert.Contains("0 uploaded, 1 skipped", stdout.ToString());
+            }
+
+            // 3. put directory recursively
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                Assert.Equal(0, await Program.RunCliAsync(["put", srcDir, "t3-code:backup"], stdout, stderr));
+                Assert.Contains("2 uploaded, 0 skipped", stdout.ToString());
+            }
+
+            // 4. ls --recursive --json
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                Assert.Equal(0, await Program.RunCliAsync(["ls", "t3-code:", "--recursive", "--json"], stdout, stderr));
+                using var doc = System.Text.Json.JsonDocument.Parse(stdout.ToString());
+                var paths = doc.RootElement.EnumerateArray().Select(e => e.GetProperty("Path").GetString()).ToHashSet(StringComparer.Ordinal);
+                Assert.Contains("turn-deltas", paths);
+                Assert.Contains("turn-deltas/alpha.txt", paths);
+                Assert.Contains("backup/alpha.txt", paths);
+                Assert.Contains("backup/nested/beta.bin", paths);
+            }
+
+            // 5. mv inside vault
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                Assert.Equal(0, await Program.RunCliAsync(["mv", "t3-code:turn-deltas/alpha.txt", "turn-deltas/alpha-renamed.txt"], stdout, stderr));
+            }
+
+            // 6. get single file & verify byte-identical decrypted round-trip
+            var outFile = Path.Combine(root, "out-alpha.txt");
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                Assert.Equal(0, await Program.RunCliAsync(["get", "t3-code:turn-deltas/alpha-renamed.txt", outFile], stdout, stderr));
+                Assert.Equal(alphaBytes, await File.ReadAllBytesAsync(outFile));
+            }
+
+            // 7. get directory recursively & verify byte-identical binary round-trip
+            var outDir = Path.Combine(root, "out-backup");
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                Assert.Equal(0, await Program.RunCliAsync(["get", "t3-code:backup", outDir], stdout, stderr));
+                Assert.Equal(alphaBytes, await File.ReadAllBytesAsync(Path.Combine(outDir, "alpha.txt")));
+                Assert.Equal(betaBytes, await File.ReadAllBytesAsync(Path.Combine(outDir, "nested", "beta.bin")));
+            }
+
+            // 8. rm file then rm empty directory (versioned / ID-bound delete)
+            {
+                var stdout = new StringWriter();
+                var stderr = new StringWriter();
+                Assert.Equal(0, await Program.RunCliAsync(["rm", "t3-code:turn-deltas/alpha-renamed.txt"], stdout, stderr));
+                Assert.Equal(0, await Program.RunCliAsync(["rm", "t3-code:turn-deltas"], stdout, stderr));
+                // Verify deleted
+                var lsOut = new StringWriter();
+                var lsErr = new StringWriter();
+                Assert.Equal(1, await Program.RunCliAsync(["ls", "t3-code:turn-deltas"], lsOut, lsErr));
+            }
+        }
+        finally
+        {
+            if (vault is not null) NativeUnlock.Forget(vault);
+            StoreLicense.LicensedForTesting.Value = null;
+            VaultKeys.RememberedFolderForTesting.Value = prevKeysFolder;
+            AppSettings.PathForTesting.Value = null;
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void VaultSettingsSheet_CliModeToggle_is_mutually_exclusive_with_UsbDriveMountToggle_and_TrayApplication_skips_mount_when_CliMode_true()
+    {
+        var root = Path.Combine(TestIsolation.Root, "cli-ui-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        VaultProfile? vault = null;
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            var vaultDir = CryptomatorVaultCreator.Create(Path.Combine(root, "vault"), "ui-pass-123").Folder;
+            var key = VaultKeys.UnlockWithPassword(vaultDir, "ui-pass-123");
+            var syncDir = Path.Combine(root, "sync");
+            var location = VaultStorage.GoogleDrivePrefix + "cli-ui-" + Guid.NewGuid().ToString("N");
+            VaultStorage.Register(new WindowPagesTests.DriveFolder(location, vaultDir));
+            vault = new VaultProfile
+            {
+                Id = "v-cli-ui",
+                Name = "CliUiVault",
+                EncryptedFolder = location,
+                DrivePath = "/My Drive/CryptDrive/CliUiVault",
+                ExplorerSync = true,
+                SyncFolder = syncDir,
+                UsbDriveMount = true,
+                CliMode = false
+            };
+
+            // Verify TrayApplication bridge eligibility when CliMode == true vs false
+            var cliVault = vault with { CliMode = true, UsbDriveMount = false };
+            Assert.False(TrayApplication.UsesExplorerSync(cliVault));
+            Assert.False(TrayApplication.UsesVirtualUsb(cliVault));
+            Assert.False(TrayApplication.WantsBridge(cliVault));
+            Assert.False(CryptDriveWindow.ShownInExplorer(cliVault));
+            Assert.True(TrayApplication.ShouldHideFormerSyncRoot(
+                vault with { UsbDriveMount = false },
+                runningVirtualUsb: false,
+                wanted: new Dictionary<string, VaultProfile>(),
+                allVaults: new Dictionary<string, VaultProfile> { [cliVault.Id] = cliVault }));
+
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    Loc.SetForTesting(Loc.Source);
+                    GoogleAccount.SignedInForTesting.Value = "someone@example.com";
+                    StoreLicense.LicensedForTesting.Value = true;
+                    AppSettings.PathForTesting.Value = settingsPath;
+                    DokanUsbDriveProvider.DriverInstalledForTesting.Value = true;
+                    new AppSettings { Vaults = [vault] }.Save();
+                    NativeUnlock.WarmUpAsync([vault]).GetAwaiter().GetResult();
+                    NativeUnlock.Unlock(vault, key, remember: false);
+
+                    var window = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false };
+                    try
+                    {
+                        var settingsWin = window.BuildVaultSettingsWindow(vault.Id);
+                        Assert.NotNull(settingsWin);
+                        try
+                        {
+                            var sheet = Assert.IsAssignableFrom<DependencyObject>(settingsWin!.Content);
+                            var usbToggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(FindByAutomationId(sheet, "UsbDriveMountToggle"));
+                            var cliToggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(FindByAutomationId(sheet, "CliModeToggle"));
+                            var letterCombo = Assert.IsAssignableFrom<System.Windows.Controls.ComboBox>(FindByAutomationId(sheet, "UsbDriveLetterCombo"));
+
+                            // Initially USB is ON, CLI is OFF
+                            Assert.True(usbToggle.IsChecked == true);
+                            Assert.False(cliToggle.IsChecked == true);
+                            Assert.True(letterCombo.IsEnabled);
+
+                            // Turning CliModeToggle ON turns UsbDriveMountToggle OFF and disables USB sub-options
+                            cliToggle.IsChecked = true;
+                            Assert.True(cliToggle.IsChecked == true);
+                            Assert.False(usbToggle.IsChecked == true);
+                            Assert.False(letterCombo.IsEnabled);
+
+                            // Turning UsbDriveMountToggle back ON turns CliModeToggle OFF and re-enables USB sub-options
+                            usbToggle.IsChecked = true;
+                            Assert.True(usbToggle.IsChecked == true);
+                            Assert.False(cliToggle.IsChecked == true);
+                            Assert.True(letterCombo.IsEnabled);
+                        }
+                        finally
+                        {
+                            window.CloseVaultSettingsForTesting();
+                        }
+
+                        // Save CliMode = true and inspect VaultSettingsSheet InfoLine + Vault card buttons
+                        AppSettings.Update(s => s with { Vaults = [cliVault] });
+                        var cliWin = window.BuildVaultSettingsWindow(cliVault.Id);
+                        Assert.NotNull(cliWin);
+                        try
+                        {
+                            var info = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId((DependencyObject)cliWin!.Content, "VaultInfoSyncFolder"));
+                            Assert.Equal("CLI 専用モード（エクスプローラー非表示・ローカル容量 0）", info.Text);
+                        }
+                        finally
+                        {
+                            window.CloseVaultSettingsForTesting();
+                        }
+
+                        // On the Vaults page card: "CryptDriveで開く" is enabled while "エクスプローラーで開く" is disabled
+                        var vaultsPage = window.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                        var buttons = new List<System.Windows.Controls.Button>();
+                        static void CollectButtons(DependencyObject node, List<System.Windows.Controls.Button> dst)
+                        {
+                            if (node is System.Windows.Controls.Button b) dst.Add(b);
+                            if (node is System.Windows.Controls.Panel p)
+                                foreach (UIElement c in p.Children) CollectButtons(c, dst);
+                            else if (node is System.Windows.Controls.Decorator dec && dec.Child is not null)
+                                CollectButtons(dec.Child, dst);
+                            else if (node is System.Windows.Controls.ContentControl cc && cc.Content is DependencyObject co)
+                                CollectButtons(co, dst);
+                        }
+                        CollectButtons(vaultsPage, buttons);
+                        var openInCd = Assert.Single(buttons, b => System.Windows.Automation.AutomationProperties.GetName(b) == "CryptDriveで開く");
+                        var openInExplorer = Assert.Single(buttons, b => System.Windows.Automation.AutomationProperties.GetName(b) == "エクスプローラーで開く");
+                        Assert.True(openInCd.IsEnabled);
+                        Assert.False(openInExplorer.IsEnabled);
+                    }
+                    finally
+                    {
+                        window.Close();
+                        Dispatcher.CurrentDispatcher.InvokeShutdown();
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+                finally
+                {
+                    DokanUsbDriveProvider.DriverInstalledForTesting.Value = null;
+                    StoreLicense.LicensedForTesting.Value = null;
+                    GoogleAccount.SignedInForTesting.Value = null;
+                    AppSettings.PathForTesting.Value = null;
+                    Loc.SetForTesting(Loc.Source);
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            if (vault is not null) NativeUnlock.Forget(vault);
             try { Directory.Delete(root, recursive: true); }
             catch (IOException) { }
         }

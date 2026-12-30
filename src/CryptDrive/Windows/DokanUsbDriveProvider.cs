@@ -60,6 +60,7 @@ public sealed class DokanUsbDriveProvider : IDisposable
     }
 
     private static readonly object MountGate = new();
+    private static readonly object DokanLifecycleGate = new();
     private static readonly HashSet<char> ReservedLetters = [];
     private static readonly ConcurrentDictionary<string, char> ActiveMounts = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, DokanUsbDriveProvider> ActiveProviders = new(StringComparer.Ordinal);
@@ -199,13 +200,20 @@ public sealed class DokanUsbDriveProvider : IDisposable
         return changed;
     }
 
+    [DllImport("dokan2.dll", CallingConvention = CallingConvention.StdCall)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint DokanVersion();
+
+    [DllImport("dokan2.dll", CallingConvention = CallingConvention.StdCall)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint DokanDriverVersion();
+
     private static bool ProbeDriverInstalled()
     {
         EnsureDokanDllImportResolverRegistered();
         try
         {
-            using var dokan = new Dokan(new NullLogger());
-            return dokan.Version > 0 && dokan.DriverVersion > 0;
+            return DokanVersion() > 0 && DokanDriverVersion() > 0;
         }
         catch (Exception)
         {
@@ -682,8 +690,13 @@ public sealed class DokanUsbDriveProvider : IDisposable
                 }
                 else
                 {
-                    _dokan = new Dokan(new NullLogger());
-                    _instance = new DokanInstanceBuilder(_dokan)
+                    Dokan dokan;
+                    lock (DokanLifecycleGate)
+                    {
+                        dokan = new Dokan(new NullLogger());
+                        _dokan = dokan;
+                    }
+                    _instance = new DokanInstanceBuilder(dokan)
                         .ConfigureLogger(() => new NullLogger())
                         .ConfigureOptions(options =>
                         {
@@ -727,8 +740,11 @@ public sealed class DokanUsbDriveProvider : IDisposable
                 triedMask |= 1u << (letter - 'A');
                 try { _instance?.Dispose(); } catch (Exception) { }
                 _instance = null;
-                try { _dokan?.Dispose(); } catch (Exception) { }
-                _dokan = null;
+                lock (DokanLifecycleGate)
+                {
+                    try { _dokan?.Dispose(); } catch (Exception) { }
+                    _dokan = null;
+                }
                 Console.Error.WriteLine($"{AppLog.Redacted(_vaultId)}: virtual USB mount contention on {letter}: ({AppLog.Describe(error)}); trying next drive letter.");
             }
             catch
@@ -750,8 +766,11 @@ public sealed class DokanUsbDriveProvider : IDisposable
                 _mountedLetter = null;
                 try { _instance?.Dispose(); } catch (Exception) { }
                 _instance = null;
-                try { _dokan?.Dispose(); } catch (Exception) { }
-                _dokan = null;
+                lock (DokanLifecycleGate)
+                {
+                    try { _dokan?.Dispose(); } catch (Exception) { }
+                    _dokan = null;
+                }
                 throw;
             }
         }
@@ -924,13 +943,16 @@ public sealed class DokanUsbDriveProvider : IDisposable
 
         await _operations.DrainAndDisposeAsync().ConfigureAwait(false);
 
-        if (_dokan is { } dokan)
+        lock (DokanLifecycleGate)
         {
-            _dokan = null;
-            try { dokan.Dispose(); }
-            catch (Exception error)
+            if (_dokan is { } dokan)
             {
-                Console.Error.WriteLine($"{AppLog.Redacted(_vaultId)}: Dokan dispose failed: {AppLog.Describe(error)}");
+                _dokan = null;
+                try { dokan.Dispose(); }
+                catch (Exception error)
+                {
+                    Console.Error.WriteLine($"{AppLog.Redacted(_vaultId)}: Dokan dispose failed: {AppLog.Describe(error)}");
+                }
             }
         }
 
@@ -993,7 +1015,14 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         DokanFileAccess.Delete | DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite |
         DokanFileAccess.GenericAll | DokanFileAccess.GenericExecute | DokanFileAccess.Execute;
 
-    private sealed record CachedDir(long ExpiresAtTicks, Dictionary<string, VaultEntry> ByName, bool HasCaseCollision = false, Dictionary<string, VaultEntry>? ByExactName = null);
+    private const int MaxCachedDirs = 4_096;
+
+    private sealed record CachedDir(
+        long ExpiresAtTicks,
+        Dictionary<string, VaultEntry> ByName,
+        bool HasCaseCollision = false,
+        Dictionary<string, VaultEntry>? ByExactName = null,
+        HashSet<string>? CollidingNames = null);
 
     private readonly record struct StreamingControl(
         SemaphoreSlim Slots,
@@ -1385,8 +1414,22 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         }
     }
 
-    private void BumpDirGenerationLocked(string dirPath) =>
+    private void EnforceDirCacheCeilingLocked()
+    {
+        if (_dirCache.Count > MaxCachedDirs || _dirGeneration.Count > MaxCachedDirs || _dirLocks.Count > MaxCachedDirs)
+        {
+            _globalDirGeneration++;
+            _dirCache.Clear();
+            _dirGeneration.Clear();
+            _dirLocks.Clear();
+        }
+    }
+
+    private void BumpDirGenerationLocked(string dirPath)
+    {
+        EnforceDirCacheCeilingLocked();
         _dirGeneration[dirPath] = (_dirGeneration.TryGetValue(dirPath, out var current) ? current : 0L) + 1L;
+    }
 
     private long CurrentDirGenerationLocked(string dirPath) =>
         _dirGeneration.TryGetValue(dirPath, out var gen) ? gen : 0L;
@@ -1562,6 +1605,10 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         }
 
         var gate = _dirLocks.GetOrAdd(dirPath, _ => new SemaphoreSlim(1, 1));
+        if (_dirLocks.Count > MaxCachedDirs)
+        {
+            lock (_dirCacheSync) EnforceDirCacheCeilingLocked();
+        }
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -1571,6 +1618,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             {
                 if (_dirCache.TryGetValue(dirPath, out var cached) && Environment.TickCount64 < cached.ExpiresAtTicks)
                     return cached;
+                EnforceDirCacheCeilingLocked();
                 globalGenBefore = _globalDirGeneration;
                 if (!_dirGeneration.TryGetValue(dirPath, out genBefore))
                 {
@@ -1582,13 +1630,14 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             Interlocked.Increment(ref _directoryListCalls);
             var children = await _vault.ListChildrenAsync(dirPath, ct).ConfigureAwait(false);
             var map = new Dictionary<string, VaultEntry>(children.Count, StringComparer.OrdinalIgnoreCase);
-            var hasCaseCollision = false;
+            HashSet<string>? collidingNames = null;
             foreach (var child in children)
             {
                 var name = LeafName(child.Path);
                 if (name.Length > 0 && !map.TryAdd(name, child))
-                    hasCaseCollision = true;
+                    (collidingNames ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(name);
             }
+            var hasCaseCollision = collidingNames is not null;
             Dictionary<string, VaultEntry>? exactMap = null;
             if (hasCaseCollision)
             {
@@ -1599,11 +1648,12 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     if (name.Length > 0) exactMap.TryAdd(name, child);
                 }
             }
-            var fresh = new CachedDir(Environment.TickCount64 + CacheTtlMs, map, hasCaseCollision, exactMap);
+            var fresh = new CachedDir(Environment.TickCount64 + CacheTtlMs, map, hasCaseCollision, exactMap, collidingNames);
             lock (_dirCacheSync)
             {
                 if (_globalDirGeneration == globalGenBefore && CurrentDirGenerationLocked(dirPath) == genBefore)
                 {
+                    EnforceDirCacheCeilingLocked();
                     _dirCache[dirPath] = fresh;
                     return fresh;
                 }
@@ -1658,6 +1708,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         var dir = await GetDirectoryAsync(resolvedParent, ct).ConfigureAwait(false);
         if (dir.ByExactName is not null && dir.ByExactName.TryGetValue(name, out var exact))
             return (exact, true, canonicalFromParent);
+        if (dir.CollidingNames is not null && dir.CollidingNames.Contains(name))
+            return (null, true, canonicalFromParent);
         return dir.ByName.TryGetValue(name, out var entry) ? (entry, true, canonicalFromParent) : (null, true, canonicalFromParent);
     }
 
@@ -1707,7 +1759,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             {
                 if (cached.ByExactName is not null && cached.ByExactName.TryGetValue(dirName, out var exact) && exact.IsDirectory && !string.IsNullOrEmpty(exact.ObjectId))
                     return exact.ObjectId;
-                if (!cached.HasCaseCollision
+                if (cached.CollidingNames?.Contains(dirName) != true
                     && cached.ByName.TryGetValue(dirName, out var ci) && ci.IsDirectory && !string.IsNullOrEmpty(ci.ObjectId))
                     return ci.ObjectId;
             }
@@ -1782,11 +1834,81 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         }
     }
 
+    private const string SyntheticAutorunName = "autorun.inf";
+    private const string SyntheticIconName = ".cryptdrive-volume.ico";
+    private const FileAttributes SyntheticAttributes = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
+    private static readonly byte[] SyntheticAutorunBytes = System.Text.Encoding.ASCII.GetBytes("[autorun]\r\nicon=.cryptdrive-volume.ico,0\r\n");
+    private static readonly Lazy<byte[]> SyntheticIconBytes = new(() =>
+    {
+        try
+        {
+            var path = AppIcon.IconFile;
+            return File.Exists(path) ? File.ReadAllBytes(path) : [];
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    });
+
+    private sealed class SyntheticFileHandle(string name, byte[] data, DateTime modifiedUtc)
+    {
+        public string Name { get; } = name;
+        public byte[] Data { get; } = data;
+        public DateTime ModifiedUtc { get; } = modifiedUtc;
+    }
+
+    private static bool TryGetSyntheticRootFile(string vaultPath, out string canonicalName, out byte[] data)
+    {
+        canonicalName = "";
+        data = [];
+        if (vaultPath.Length == 0 || vaultPath.Contains('/'))
+            return false;
+        var iconBytes = SyntheticIconBytes.Value;
+        if (iconBytes.Length == 0)
+            return false;
+        if (string.Equals(vaultPath, SyntheticAutorunName, StringComparison.OrdinalIgnoreCase))
+        {
+            canonicalName = SyntheticAutorunName;
+            data = SyntheticAutorunBytes;
+            return true;
+        }
+        if (string.Equals(vaultPath, SyntheticIconName, StringComparison.OrdinalIgnoreCase))
+        {
+            canonicalName = SyntheticIconName;
+            data = iconBytes;
+            return true;
+        }
+        return false;
+    }
+
+    private static FileInformation MakeSyntheticFileInfo(string name, long length, DateTime modifiedUtc) => new()
+    {
+        FileName = name,
+        Attributes = SyntheticAttributes,
+        CreationTime = modifiedUtc,
+        LastAccessTime = modifiedUtc,
+        LastWriteTime = modifiedUtc,
+        Length = length
+    };
+
     private async Task<NtStatus> CreateFileAsync(string vaultPath, DokanFileAccess access, FileMode mode, IDokanFileInfo info, CancellationToken ct)
     {
         var (entry, parentExists, canonicalPath) = await LookupEntryWithParentAsync(vaultPath, ct).ConfigureAwait(false);
         if (!parentExists)
             return DokanResult.PathNotFound;
+
+        if (entry is null && TryGetSyntheticRootFile(vaultPath, out var synthName, out var synthData))
+        {
+            if (info.IsDirectory)
+                return DokanResult.NotADirectory;
+            var wantsWriteOrDelete = (access & (DokanFileAccess.WriteData | DokanFileAccess.AppendData | DokanFileAccess.GenericWrite | DokanFileAccess.GenericAll | DokanFileAccess.Delete | DokanFileAccess.WriteAttributes | DokanFileAccess.WriteExtendedAttributes)) != 0
+                || mode is FileMode.Create or FileMode.CreateNew or FileMode.Truncate or FileMode.Append;
+            if (wantsWriteOrDelete)
+                return DokanResult.AccessDenied;
+            info.Context = new SyntheticFileHandle(synthName, synthData, _mountedUtc);
+            return mode == FileMode.OpenOrCreate ? DokanResult.AlreadyExists : DokanResult.Success;
+        }
 
         if (info.IsDirectory)
         {
@@ -1988,6 +2110,15 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         if (offset < 0) return DokanResult.InvalidParameter;
         if (buffer.Length == 0) return DokanResult.Success;
 
+        if (info.Context is SyntheticFileHandle synth)
+        {
+            if (offset >= synth.Data.Length) return DokanResult.Success;
+            var count = (int)Math.Min(buffer.Length, synth.Data.Length - offset);
+            Buffer.BlockCopy(synth.Data, (int)offset, buffer, 0, count);
+            bytesRead = count;
+            return DokanResult.Success;
+        }
+
         var vaultPath = ToVaultPath(fileName);
         try
         {
@@ -2030,6 +2161,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         bytesWritten = 0;
         if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
             return DokanResult.Unsuccessful;
+        if (info.Context is SyntheticFileHandle) return DokanResult.AccessDenied;
         if (info.Context is not FileHandle handle || handle.IsDirectory)
             return DokanResult.AccessDenied;
         if (handle.IsCleanedUp)
@@ -2395,7 +2527,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     }
                     else if (handle.ExpectedEntry?.Revision is { Length: > 0 } expectedRev)
                     {
-                        var deleted = Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.DeleteVersionAsync(vaultPath, expectedRev, ct)));
+                        var deleted = Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.DeleteVersionAsync(vaultPath, expectedRev, handle.ExpectedEntry.ObjectId, ct)));
                         if (deleted)
                             RemoveCachedEntry(SplitParent(vaultPath).Parent, vaultPath);
                         else
@@ -2403,8 +2535,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     }
                     else
                     {
-                        Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.DeleteAsync(vaultPath, ct)));
-                        RemoveCachedEntry(SplitParent(vaultPath).Parent, vaultPath);
+                        InvalidateDirectory(SplitParent(vaultPath).Parent);
                     }
                 }
                 return;
@@ -2799,6 +2930,24 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             {
                 Console.Error.WriteLine($"Virtual USB drive immediate pending save flush failed ({AppLog.Redacted(vaultPath)}): {AppLog.Describe(flushError)}");
             }
+            Exception? unnotifiedError = null;
+            lock (_pendingSavesLock)
+            {
+                foreach (var pending in _pendingSaves)
+                {
+                    if (!pending.IsRetired
+                        && !pending.IsFailureNotified
+                        && pending.VaultPath.Equals(vaultPath, StringComparison.OrdinalIgnoreCase)
+                        && pending.Sha256.AsSpan().SequenceEqual(sha256))
+                    {
+                        pending.AlertState = FailureAlertState.Notified;
+                        unnotifiedError = pending.LastError ?? error;
+                        break;
+                    }
+                }
+            }
+            if (unnotifiedError is not null)
+                RecordSaveFailureAndNotify(vaultPath, unnotifiedError);
             return;
         }
 
@@ -3296,7 +3445,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     // Transient error or conflict-copy name race persists: keep in RAM queue for the next retry cycle.
                     lock (_pendingSavesLock)
                     {
-                        pending.LastError = error;
+                        if (pending.LastError is not DirectoryReplacedException || error is DirectoryReplacedException)
+                            pending.LastError = error;
                         pending.LastAttemptUtc = DateTime.UtcNow;
                     }
                     Console.Error.WriteLine($"Virtual USB drive pending save retry deferred ({AppLog.Redacted(pending.VaultPath)}): {AppLog.Describe(error)}");
@@ -3308,7 +3458,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     byte[]? toWipe = null;
                     lock (_pendingSavesLock)
                     {
-                        pending.LastError = error;
+                        if (pending.LastError is not DirectoryReplacedException || error is DirectoryReplacedException)
+                            pending.LastError = error;
                         pending.LastAttemptUtc = DateTime.UtcNow;
                         shouldNotify = !pending.IsFailureNotified;
                         pending.AlertState = FailureAlertState.Notified;
@@ -3336,6 +3487,11 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
     public void CloseFile(string fileName, IDokanFileInfo info)
     {
+        if (info.Context is SyntheticFileHandle)
+        {
+            info.Context = null;
+            return;
+        }
         if (info.Context is not FileHandle handle) return;
         info.Context = null;
         _openHandles.TryRemove(handle.Id, out _);
@@ -3359,6 +3515,12 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         fileInfo = default;
         if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
             return DokanResult.Unsuccessful;
+
+        if (info.Context is SyntheticFileHandle synth)
+        {
+            fileInfo = MakeSyntheticFileInfo(synth.Name, synth.Data.Length, synth.ModifiedUtc);
+            return DokanResult.Success;
+        }
 
         if (info.Context is FileHandle handle)
         {
@@ -3393,7 +3555,15 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         try
         {
             var (entry, _) = Sync(ct => LookupEntryAsync(vaultPath, ct));
-            if (entry is null) return DokanResult.FileNotFound;
+            if (entry is null)
+            {
+                if (TryGetSyntheticRootFile(vaultPath, out var synthName, out var synthData))
+                {
+                    fileInfo = MakeSyntheticFileInfo(synthName, synthData.Length, _mountedUtc);
+                    return DokanResult.Success;
+                }
+                return DokanResult.FileNotFound;
+            }
             fileInfo = MakeFileInfo(LeafName(entry.Path), entry.IsDirectory, entry.PlaintextSize, entry.ModifiedUtc.UtcDateTime);
             return DokanResult.Success;
         }
@@ -3420,13 +3590,16 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 if (dirPath.Length > 0 && !HasValidCachedDirectory(dirPath))
                 {
                     var (dirEntry, _) = await LookupEntryAsync(dirPath, ct).ConfigureAwait(false);
-                    if (dirEntry is { IsDirectory: true })
-                        dirPath = dirEntry.Path;
+                    if (dirEntry is not { IsDirectory: true })
+                        return null;
+                    dirPath = dirEntry.Path;
                 }
                 return await GetDirectoryAsync(dirPath, ct).ConfigureAwait(false);
             });
-            var list = new List<FileInformation>(dir.ByName.Count);
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (dir is null) return DokanResult.PathNotFound;
+            var entriesSource = dir.ByExactName ?? dir.ByName;
+            var list = new List<FileInformation>(entriesSource.Count);
+            var seen = new HashSet<string>(dir.ByExactName is not null ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
 
             // Overlay any in-flight write sessions directly inside this directory so Explorer sees them immediately.
             foreach (var (writePath, session) in _activeWrites)
@@ -3441,13 +3614,21 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 list.Add(MakeFileInfo(name, isDirectory: false, session.CurrentLength, session.EffectiveLastWriteUtc));
             }
 
-            foreach (var (name, entry) in dir.ByName)
+            foreach (var (name, entry) in entriesSource)
             {
                 var leaf = LeafName(entry.Path);
                 var displayName = leaf.Length > 0 ? leaf : name;
                 if (!seen.Add(displayName)) continue;
                 if (!DokanHelper.DokanIsNameInExpression(searchPattern, displayName, ignoreCase: true)) continue;
                 list.Add(MakeFileInfo(displayName, entry.IsDirectory, entry.PlaintextSize, entry.ModifiedUtc.UtcDateTime));
+            }
+
+            if (dirPath.Length == 0 && list.Count == 0
+                && !string.IsNullOrEmpty(searchPattern)
+                && !searchPattern.Contains('*') && !searchPattern.Contains('?')
+                && TryGetSyntheticRootFile(searchPattern, out var synthName, out var synthData))
+            {
+                list.Add(MakeSyntheticFileInfo(synthName, synthData.Length, _mountedUtc));
             }
 
             files = list;
@@ -3463,6 +3644,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
     {
         if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
             return DokanResult.Unsuccessful;
+        if (info.Context is SyntheticFileHandle)
+            return DokanResult.AccessDenied;
 
         var vaultPath = info.Context is FileHandle ctxHandle ? ctxHandle.VaultPath : ToVaultPath(fileName);
         if (vaultPath.Length == 0) return DokanResult.AccessDenied;
@@ -3479,8 +3662,17 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         try
         {
             var (entry, _) = Sync(ct => LookupEntryAsync(vaultPath, ct));
-            if (entry is null) return DokanResult.FileNotFound;
+            if (entry is null)
+                return TryGetSyntheticRootFile(vaultPath, out _, out _) ? DokanResult.AccessDenied : DokanResult.FileNotFound;
             if (entry.IsDirectory) return DokanResult.AccessDenied;
+            if (info.Context is FileHandle fileHandle
+                && fileHandle.ExpectedEntry?.ObjectId is { Length: > 0 } expectedObjId
+                && !string.IsNullOrEmpty(entry.ObjectId)
+                && !string.Equals(entry.ObjectId, expectedObjId, StringComparison.Ordinal))
+            {
+                InvalidateDirectory(SplitParent(entry.Path).Parent);
+                return DokanResult.FileNotFound;
+            }
             return DokanResult.Success;
         }
         catch (Exception error)
@@ -3540,6 +3732,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
     {
         if (Volatile.Read(ref _disposed) != 0 || _stop.IsCancellationRequested)
             return DokanResult.Unsuccessful;
+        if (info.Context is SyntheticFileHandle)
+            return DokanResult.AccessDenied;
         if (info.Context is FileHandle { IsCleanedUp: true })
             return DokanResult.AccessDenied;
 
@@ -3639,11 +3833,12 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     newPath = canonicalDestForNew;
 
                     var uncommittedSourcePath = ownedUncommitted.CurrentVaultPath;
-                    caseOnly = string.Equals(SplitParent(uncommittedSourcePath).Parent, SplitParent(newPath).Parent, StringComparison.Ordinal)
+                    caseOnly = destForNew is null
+                        && string.Equals(SplitParent(uncommittedSourcePath).Parent, SplitParent(newPath).Parent, StringComparison.Ordinal)
                         && string.Equals(uncommittedSourcePath, newPath, StringComparison.OrdinalIgnoreCase);
                     var sameActiveWriteKey = string.Equals(oldPath, newPath, StringComparison.OrdinalIgnoreCase);
 
-                    if (destForNew is not null && !caseOnly)
+                    if (destForNew is not null)
                     {
                         if (!replace) return DokanResult.AlreadyExists;
                         if (destForNew.IsDirectory) return DokanResult.AccessDenied;
@@ -3827,19 +4022,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     }
                     else
                     {
-                        if (expectedSourceObjectId is not null)
-                        {
-                            var liveSource = await _vault.CurrentFileAsync(source.Path, ct).ConfigureAwait(false);
-                            if (liveSource is null
-                                || liveSource.IsDirectory
-                                || (!string.IsNullOrEmpty(liveSource.ObjectId) && !string.Equals(liveSource.ObjectId, expectedSourceObjectId, StringComparison.Ordinal)))
-                            {
-                                InvalidateDirectory(SplitParent(sourceCanonical).Parent);
-                                return DokanResult.SharingViolation;
-                            }
-                        }
-                        await _vault.DeleteAsync(dest.Path, ct).ConfigureAwait(false);
-                        moved = await _vault.MoveAsync(source.Path, newPath, expectedSourceObjectId, expectedSourceVersion: null, ct).ConfigureAwait(false);
+                        InvalidateDirectory(SplitParent(newPath).Parent);
+                        return DokanResult.SharingViolation;
                     }
                 }
                 else
@@ -4289,12 +4473,13 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
     {
         var handles = _openHandles.Values.ToArray();
         var pendingUploads = new List<Task>(handles.Length);
+        var seenSessions = new HashSet<WriteSession>(ReferenceEqualityComparer.Instance);
         List<(string VaultPath, Exception Error)>? abortedDirty = null;
         foreach (var handle in handles)
         {
-            if (handle.WriteSession is { } session)
+            if (handle.WriteSession is { } session && seenSessions.Add(session))
             {
-                if (session.IsDirty && !session.IsFaulted)
+                if (!session.IsFaulted && (session.IsDirty || session.IsStreaming))
                     (abortedDirty ??= []).Add((session.CurrentVaultPath, new IOException(Loc.T("Google ドライブへのアップロードに失敗しました"))));
                 session.Abort();
                 var upload = session.WaitForUploadAsync();
@@ -4357,10 +4542,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         {
             _dirCache.Clear();
             _dirGeneration.Clear();
+            _dirLocks.Clear();
         }
-        foreach (var (_, gate) in _dirLocks.ToArray())
-            gate.Dispose();
-        _dirLocks.Clear();
         _streamingSlots.Dispose();
     }
 
@@ -4738,7 +4921,9 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             Preloaded = 64,
             ExistedInVault = 128,
             /// <summary>The last write time was set by the program, not by the writing.</summary>
-            ExplicitLastWrite = 256
+            ExplicitLastWrite = 256,
+            /// <summary>An active RAM CommitAsync is reading _ram; Dispose defers ZeroMemory until it finishes.</summary>
+            RamCommitting = 512
         }
         private int _state;
 
@@ -5712,45 +5897,62 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     MemoryStream ram;
                     lock (_stateLock)
                     {
+                        if (Is(State.Disposed) || _ram is null) return false;
                         declaredEof = _declaredEndOfFile;
-                        ram = _ram!;
+                        ram = _ram;
+                        Change(add: State.RamCommitting);
                     }
-                    // Never zero-fill multi-GB pre-sized files when source crashed or cancelled before writing data.
-                    if (declaredEof is { } targetLen && targetLen > RamBufferThreshold && ram.Length < targetLen)
+                    try
                     {
-                        Poison();
-                        throw new IOException("Incomplete pre-sized write stream.");
-                    }
-
-                    var (vaultPath, expectedEntry, modifiedUtc, expectedParentObjectId) = await CommitTargetAsync(ct).ConfigureAwait(false);
-                    byte[]? sha256 = null;
-                    if (computeSha256)
-                    {
-                        if (ram.TryGetBuffer(out var seg) && seg.Array is not null)
-                            sha256 = SHA256.HashData(seg.Array.AsSpan(seg.Offset, checked((int)ram.Length)));
-                        else
+                        // Never zero-fill multi-GB pre-sized files when source crashed or cancelled before writing data.
+                        if (declaredEof is { } targetLen && targetLen > RamBufferThreshold && ram.Length < targetLen)
                         {
-                            ram.Position = 0;
-                            sha256 = SHA256.HashData(ram);
+                            Poison();
+                            throw new IOException("Incomplete pre-sized write stream.");
                         }
-                    }
-                    ram.Position = 0;
-                    var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, ram, expectedEntry, modifiedUtc, ct, expectedParentObjectId).ConfigureAwait(false);
-                    lock (_stateLock)
-                    {
-                        _lastCommittedEntry = committedEntry;
-                        _lastCommittedSha256 = sha256;
-                    }
-                    if (keepRamForFurtherWrites)
-                    {
+
+                        var (vaultPath, expectedEntry, modifiedUtc, expectedParentObjectId) = await CommitTargetAsync(ct).ConfigureAwait(false);
+                        byte[]? sha256 = null;
+                        if (computeSha256)
+                        {
+                            if (ram.TryGetBuffer(out var seg) && seg.Array is not null)
+                                sha256 = SHA256.HashData(seg.Array.AsSpan(seg.Offset, checked((int)ram.Length)));
+                            else
+                            {
+                                ram.Position = 0;
+                                sha256 = SHA256.HashData(ram);
+                            }
+                        }
+                        ram.Position = 0;
+                        var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, ram, expectedEntry, modifiedUtc, ct, expectedParentObjectId).ConfigureAwait(false);
                         lock (_stateLock)
                         {
-                            _declaredEndOfFile = null;
-                            ResetRamWrittenRangesLocked(ram.Length);
+                            _lastCommittedEntry = committedEntry;
+                            _lastCommittedSha256 = sha256;
+                            if (keepRamForFurtherWrites)
+                            {
+                                _declaredEndOfFile = null;
+                                ResetRamWrittenRangesLocked(ram.Length);
+                            }
                         }
+                        Change(remove: keepRamForFurtherWrites ? State.Dirty | State.CommitClaimed : State.Dirty);
+                        return true;
                     }
-                    Change(remove: keepRamForFurtherWrites ? State.Dirty | State.CommitClaimed : State.Dirty);
-                    return true;
+                    finally
+                    {
+                        MemoryStream? deferredDispose = null;
+                        lock (_stateLock)
+                        {
+                            Change(remove: State.RamCommitting);
+                            if (Is(State.Disposed) && _ram is not null)
+                            {
+                                deferredDispose = _ram;
+                                _ram = null;
+                                Volatile.Write(ref _ramLength, 0);
+                            }
+                        }
+                        ZeroAndDisposeMemoryStream(deferredDispose);
+                    }
                 }
 
                 _streaming.BeginPusher();
@@ -5849,10 +6051,20 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             CancellationTokenSource? uploadCts;
             lock (_stateLock)
             {
-                (task, ram, uploadCts) = (_uploadTask, _ram, _uploadCts);
-                _ram = null;
+                task = _uploadTask;
+                uploadCts = _uploadCts;
                 _uploadCts = null;
-                Volatile.Write(ref _ramLength, 0);
+                if (Is(State.RamCommitting))
+                {
+                    // Defer ZeroAndDisposeMemoryStream to CommitAsync's finally block so PutVersionEntryAsync never reads a disposed stream.
+                    ram = null;
+                }
+                else
+                {
+                    ram = _ram;
+                    _ram = null;
+                    Volatile.Write(ref _ramLength, 0);
+                }
             }
             if (task is { IsCompleted: false })
             {
